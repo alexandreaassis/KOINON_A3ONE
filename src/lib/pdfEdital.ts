@@ -274,8 +274,11 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet" />
   <!-- v0.0.253: famílias ofertadas no RichTextEditor (e cabeçalhos) agora carregadas
        na janela de impressão — sem isto o navegador cai no fallback silencioso
-       (Aptos→Georgia, Garamond→serif) e o impresso sai com a fonte padrão. -->
+       (Garamond→serif) e o impresso sai com a fonte padrão. -->
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=Archivo:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+  <!-- Aptos NÃO entra nesta carga: é fonte PROPRIETÁRIA da Microsoft (padrão do
+       Office), local do sistema — referenciada por nome na pilha font-family,
+       igual a Times New Roman e Arial. Sem Aptos instalada, cai em Archivo. -->
   <style>
     @page {
       size: A4 portrait;
@@ -290,7 +293,9 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     body {
       margin: 0;
       padding: 0;
-      font-family: "Georgia", "Cambria", "Times New Roman", serif;
+     /* v0.0.254: corpo herdando a pilha da opção "Aptos" — fonte local do
+        Office/Windows; sem ela o fallback segue Archivo (webfont carregada). */
+      font-family: "Aptos", "Aptos Display", "Archivo", "Segoe UI", "Georgia", "Cambria", "Times New Roman", serif;
       color: #002B5E;
       background: #ffffff;
       line-height: 1.5;

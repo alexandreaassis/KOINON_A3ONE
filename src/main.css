@@ -617,11 +617,15 @@ table tbody tr {
 }
 table tbody tr:hover {
   background-color: rgba(243, 247, 252, 0.7) !important;
-} /* Webfont Aptos não existe no Google Fonts (é proprietária da Microsoft);
-   Archivo é a fallback webfont carregada localmente para o seletor "Aptos". */
+}
+/* Webfont Aptos não existe no Google Fonts (é PROPRIETÁRIA da Microsoft,
+   fonte local do Office/Windows): o seletor "Aptos" do RichTextEditor leva
+   a pilha completa no inline style — 'Aptos', 'Aptos Display', 'Archivo',
+   'Segoe UI', sans-serif. Archivo é a fallback webfont carregada; este
+   seletor é rede de segurança para spans cujo inline style não chegou. */
 .rich-editor-content .ProseMirror span[style*='Aptos'],
 .rendered-document-html span[style*='Aptos'] {
-  font-family: 'Aptos', 'Archivo', Georgia, sans-serif;
+  font-family: 'Aptos', 'Aptos Display', 'Archivo', 'Segoe UI', sans-serif;
 }
 
 /* Rich Text Editor Content & Rendered HTML */

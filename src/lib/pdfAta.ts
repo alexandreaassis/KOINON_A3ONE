@@ -175,10 +175,13 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <!-- v0.0.253: famílias ofertadas no RichTextEditor (e cabeçalhos) agora carregadas
        na janela de impressão — sem isto o navegador cai no fallback silencioso
-       (Aptos→Georgia, Garamond→serif) e o impresso sai com a fonte padrão. -->
+       (Garamond→serif) e o impresso sai com a fonte padrão.
+       Aptos NÃO entra nesta carga: é fonte PROPRIETÁRIA da Microsoft (padrão do
+       Office), local do sistema — referenciada por nome na pilha font-family,
+       igual a Times New Roman e Arial. Sem Aptos instalada, cai em Archivo. -->
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <style>
     @page {
@@ -194,7 +197,7 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
     body {
       margin: 0;
       padding: 0;
-      font-family: "Aptos", "Archivo", "Georgia", "Cambria", "Times New Roman", serif;
+      font-family: "Aptos", "Aptos Display", "Archivo", "Segoe UI", "Georgia", "Cambria", "Times New Roman", serif;
       color: #002B5E;
       background: #ffffff;
       line-height: 1.6;

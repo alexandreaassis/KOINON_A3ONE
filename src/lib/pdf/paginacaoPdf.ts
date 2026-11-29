@@ -140,8 +140,9 @@ export function montarContainerCaptura(
 /**
  * v0.0.251 (fontes da tela não acatadas na via ZapSign): a captura offscreen
  * roda num container fora da viewport; se uma fonte web escolhida no editor
- * (Inter, EB Garamond, Aptos…) ainda não estiver carregada no momento do
+ * (Inter, EB Garamond, Poppins…) ainda não estiver carregada no momento do
  * html2canvas, ele rasteriza com a fallback e o PDF sai com outra fonte.
+ * (Aptos é local do sistema — não depende desta espera.)
  * Agora a captura aguarda document.fonts.ready antes de rasterizar.
  * v0.0.253: o aguardo ganhou TIMEOUT DE SEGURANÇA (5s) — document.fonts.ready
  * nunca deve travar a captura; expirou, segue com o que houver (fallback do

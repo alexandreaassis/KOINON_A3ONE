@@ -48,7 +48,13 @@ export interface RichTextEditorProps {
 }
 
 const FONT_FAMILIES = [
-  { label: 'Aptos', value: '"Aptos", "Archivo", Georgia, sans-serif' },
+  // Aptos é fonte PROPRIETÁRIA da Microsoft (padrão do Office) — local do
+  // sistema, NUNCA baixada/embedada. Em máquinas com Windows 11/Office o
+  // navegador a renderiza; onde não existe, cai em Archivo (webfont carregada).
+  {
+    label: 'Aptos (local/Office)',
+    value: '"Aptos", "Aptos Display", "Archivo", "Segoe UI", sans-serif',
+  },
   { label: 'Padrão (Serif)', value: 'Georgia, Cambria, serif' },
   { label: 'Times New Roman', value: '"Times New Roman", Times, serif' },
   { label: 'Arial (Sans)', value: 'Arial, Helvetica, sans-serif' },
