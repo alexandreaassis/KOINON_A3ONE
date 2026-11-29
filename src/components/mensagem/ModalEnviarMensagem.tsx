@@ -23,7 +23,13 @@ import { toast } from '@/hooks/use-toast'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { api } from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
-import { normalizarNumeroWhatsapp, montarLinkWhatsapp } from '@/lib/whatsapp'
+import {
+  normalizarNumeroWhatsapp,
+  montarLinkWhatsapp,
+  montarMensagemAssembleiaAberta,
+  montarLinkWhatsappCompartilhar,
+  URL_ACESSO_KOINON,
+} from '@/lib/whatsapp'
 import {
   aplicarVariaveis,
   modeloPadrao,
@@ -48,6 +54,12 @@ export interface ModalEnviarMensagemProps {
 }
 
 type ModoSelecionado = 'whatsapp' | 'email'
+
+/** Texto pronto de abertura da cabine (montado com o link padrão da plataforma). */
+const mensagemAberturaPronta = montarMensagemAssembleiaAberta(
+  'assembleia',
+  URL_ACESSO_KOINON,
+).replace('"assembleia"', '[TITULO]')
 
 const TIPOS_MODELO: Array<{ valor: TipoModelo; rotulo: string }> = [
   { valor: 'cadastro_aprovado', rotulo: 'Cadastro aprovado' },
@@ -330,6 +342,25 @@ const ModalEnviarMensagem: React.FC<ModalEnviarMensagemProps> = ({
           <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
+          {modo === 'whatsapp' && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={!preview.trim()}
+              onClick={() => {
+                const mensagem = preview.trim() || mensagemAberturaPronta
+                window.open(
+                  montarLinkWhatsappCompartilhar(mensagem),
+                  '_blank',
+                  'noopener,noreferrer',
+                )
+              }}
+              className="border-emerald-500 text-emerald-700 hover:bg-emerald-50 text-xs gap-1.5"
+            >
+              <MessageCircle className="h-3.5 w-3.5" /> Compartilhar no WhatsApp
+            </Button>
+          )}
           {modo === 'whatsapp' ? (
             <Button
               type="button"

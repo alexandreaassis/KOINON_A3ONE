@@ -5,6 +5,10 @@
  * Restrito estritamente a usuários com role = 'mesa'.
  * Se transitar para APURADA, consolida o hash raiz da urna e grava na deliberação.
  * Registra evento correspondente na auditoria encadeada.
+ * Na transição para ABERTA (AGUARDANDO_ABERTURA -> ABERTA), cria notificações
+ * (canal email, tipo deliberacao_aberta) para os credenciamentos aprovados —
+ * e-mail deduplicado por unidade (contato_email, com fallback ao users),
+ * mesmo padrão do bloco da PUBLICADA. Demais transições e auditoria intocadas.
  */
 
 routerAdd('POST', '/backend/v1/deliberacoes/transicao', (e) => {
@@ -101,6 +105,63 @@ routerAdd('POST', '/backend/v1/deliberacoes/transicao', (e) => {
   let eventoAuditoria = null
   if (novoStatus === 'ABERTA') {
     eventoAuditoria = 'assembleia_aberta'
+
+    // Notificar credenciados aprovados de que a assembleia foi aberta
+    // (cabine de votação disponível). Mesmo padrão do bloco da PUBLICADA:
+    // e-mail deduplicado por unidade, com fallback ao users.
+    try {
+      const credAprovados = e.app.findRecordsByFilter(
+        'credenciamentos',
+        "status = 'aprovado'",
+        '',
+        1000,
+        0,
+      )
+
+      const notifColAbr = e.app.findCollectionByNameOrId('notificacoes')
+      const emailsNotificadosAbr = new Set()
+      const linkAppAbr = 'https://koinon.a3one.com.br'
+
+      for (let c of credAprovados) {
+        const uId = c.getString('unidade')
+        let emailDestAbr = ''
+        try {
+          const uRec = e.app.findRecordById('unidades', uId)
+          emailDestAbr = uRec.getString('contato_email')
+        } catch (_) {}
+
+        if (!emailDestAbr) {
+          try {
+            const usersAbr = e.app.findRecordsByFilter('users', 'unidade = {:u}', '', 1, 0, {
+              u: uId,
+            })
+            if (usersAbr && usersAbr.length > 0) emailDestAbr = usersAbr[0].getString('email')
+          } catch (_) {}
+        }
+
+        if (emailDestAbr && emailDestAbr.includes('@') && !emailsNotificadosAbr.has(emailDestAbr)) {
+          emailsNotificadosAbr.add(emailDestAbr)
+          const notifAbr = new Record(notifColAbr)
+          notifAbr.set('destinatario', emailDestAbr)
+          notifAbr.set('canal', 'email')
+          notifAbr.set('tipo', 'deliberacao_aberta')
+          notifAbr.set('titulo', `Assembleia aberta: ${delib.getString('titulo')}`)
+          notifAbr.set(
+            'corpo',
+            `Prezado(a) Condômino(a),\n\n` +
+              `A mesa diretora ABRIU a assembleia "${delib.getString('titulo')}".\n\n` +
+              `A cabine de votação eletrônica já está disponível para as unidades credenciadas. ` +
+              `Acesse a plataforma com o seu e-mail cadastrado e utilize o seu CPF na cabine para exercer seu voto.\n\n` +
+              `Link de acesso: ${linkAppAbr}`,
+          )
+          notifAbr.set('deliberacao', deliberacaoId)
+          notifAbr.set('status', 'pendente')
+          e.app.save(notifAbr)
+        }
+      }
+    } catch (err) {
+      console.log('Erro ao notificar abertura da assembleia:', err)
+    }
   } else if (novoStatus === 'ENCERRADA') {
     eventoAuditoria = 'assembleia_encerrada'
   } else if (novoStatus === 'APURADA') {

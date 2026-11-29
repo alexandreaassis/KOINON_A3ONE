@@ -58,6 +58,23 @@ export function montarMensagemAtaPublicada(dataAssembleia: string): string {
   return `A ata da assembleia${quando} foi publicada e está disponível na plataforma Koinon em ${URL_ACESSO_KOINON}`
 }
 
+/**
+ * Cria a mensagem pronta de abertura da assembleia: a mesa comunica que
+ * a cabine de votação está disponível, com o título e o link preenchidos.
+ */
+export function montarMensagemAssembleiaAberta(titulo: string, link = URL_ACESSO_KOINON): string {
+  const tituloLimpo = titulo.trim() || 'Assembleia Geral'
+  return (
+    `A assembleia "${tituloLimpo}" foi aberta pela mesa diretora. ` +
+    `A cabine de votação está disponível: ${link.trim() || URL_ACESSO_KOINON}`
+  )
+}
+
+/** Deep link wa.me sem número: abre o WhatsApp para o usuário escolher o contato. */
+export function montarLinkWhatsappCompartilhar(mensagem: string): string {
+  return `${URL_WA_ME}?text=${encodeURIComponent(mensagem)}`
+}
+
 /** Copia texto para a área de transferência, com fallback para navegadores antigos. */
 export async function copiarTexto(texto: string): Promise<boolean> {
   try {

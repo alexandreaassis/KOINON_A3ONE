@@ -56,7 +56,15 @@ import {
   Clock,
   Scale,
   AlertTriangle,
+  MessageCircle,
+  Copy,
 } from 'lucide-react'
+import {
+  montarMensagemAssembleiaAberta,
+  montarLinkWhatsappCompartilhar,
+  copiarTexto,
+  URL_ACESSO_KOINON,
+} from '@/lib/whatsapp'
 import { SecaoAreaSindico } from '@/components/mesa/SecaoAreaSindico'
 import { MeetCard } from '@/components/mesa/MeetCard'
 import ModalEnviarMensagem from '@/components/mensagem/ModalEnviarMensagem'
@@ -96,6 +104,28 @@ export const PainelMesaPage: React.FC = () => {
   const [executandoTransicao, setExecutandoTransicao] = useState(false)
 
   const [carregando, setCarregando] = useState(true)
+
+  // Texto pronto de abertura da cabine de votação (compartilhamento manual via WhatsApp)
+  const textoAberturaWhats = deliberacaoAtiva
+    ? montarMensagemAssembleiaAberta(deliberacaoAtiva.titulo, URL_ACESSO_KOINON)
+    : ''
+
+  const compartilharAberturaWhatsapp = () => {
+    if (!textoAberturaWhats.trim()) return
+    window.open(montarLinkWhatsappCompartilhar(textoAberturaWhats), '_blank', 'noopener,noreferrer')
+  }
+
+  const copiarAberturaWhatsapp = async () => {
+    if (!textoAberturaWhats.trim()) return
+    const ok = await copiarTexto(textoAberturaWhats)
+    toast({
+      title: ok ? 'Texto copiado' : 'Não foi possível copiar',
+      description: ok
+        ? 'Cole o comunicado na conversa do WhatsApp da assembleia.'
+        : 'Copie manualmente o texto exibido no bloco.',
+      variant: ok ? 'default' : 'destructive',
+    })
+  }
 
   // Google Meet (Fase 1): envio do link da sala no convite individual
   const [modalConvocacaoAberto, setModalConvocacaoAberto] = useState(false)
@@ -664,6 +694,42 @@ export const PainelMesaPage: React.FC = () => {
                 <Share2 className="mr-1 h-3.5 w-3.5" /> 6. Publicar
               </Button>
             </div>
+
+            {/* Texto pronto de abertura da cabine (compartilhamento manual via WhatsApp) */}
+            {textoAberturaWhats && (
+              <div className="p-3.5 rounded-lg bg-white border border-emerald-200 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <MessageCircle className="h-4 w-4 text-emerald-700" />
+                    <span className="text-xs font-bold text-slate-900 uppercase tracking-wide">
+                      Comunicação de Abertura da Cabine
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-700 break-words">{textoAberturaWhats}</p>
+                  <p className="text-[11px] text-slate-500">
+                    A mensagem usa o link público {URL_ACESSO_KOINON}. O envio pelo WhatsApp é
+                    manual: escolha a conversa na janela que o botão abre.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-2 shrink-0 self-start md:self-center">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={copiarAberturaWhatsapp}
+                    className="text-xs h-8 border-emerald-300 text-emerald-900 hover:bg-emerald-50"
+                  >
+                    <Copy className="mr-1.5 h-3.5 w-3.5 text-emerald-700" /> Copiar texto
+                  </Button>
+                  <Button
+                    size="sm"
+                    onClick={compartilharAberturaWhatsapp}
+                    className="text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
+                  >
+                    <MessageCircle className="mr-1.5 h-3.5 w-3.5" /> Compartilhar no WhatsApp
+                  </Button>
+                </div>
+              </div>
+            )}
 
             {/* Card Google Meet (Fase 1) — criação da sala da assembleia */}
             <MeetCard
