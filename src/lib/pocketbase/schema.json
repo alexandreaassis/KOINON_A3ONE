@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T00:48:04.605Z",
+  "generatedAt": "2026-11-29T01:19:21.470Z",
   "collections": [
     {
       "name": "users",
@@ -2023,6 +2023,24 @@
         },
         {
           "name": "local_data_convocacao",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cabecalho_tag",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cabecalho_condominio",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "cabecalho_subtitulo",
           "type": "text",
           "required": false,
           "system": false

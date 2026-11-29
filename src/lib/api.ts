@@ -526,8 +526,18 @@ export interface EditalDeliberacaoRecord extends RecordModel {
   primeira_convocacao?: string
   segunda_convocacao?: string
   local_texto?: string
-  /** Linha de fecho "Local e Data da Convocação" (ex.: "São Paulo, 15 de janeiro de 2026.") — migração 0057 */
+  /** Linha de fecho "Local e Data da Convocação" (ex.: "São Paulo, 15 de janeiro de 2026.") — migração 0057
+   */
   local_data_convocacao?: string
+  /**
+   * Cabeçalho editável do edital (migração 0058): título, nome do condomínio e
+   * subtítulo das três linhas do topo. Campo vazio/ausente = texto padrão
+   * (título 'Edital Oficial de Convocação'; condomínio = nome cadastrado;
+   * subtítulo 'Assembleia Geral de Condôminos') — nunca omitir a linha.
+   */
+  cabecalho_tag?: string
+  cabecalho_condominio?: string
+  cabecalho_subtitulo?: string
   ordem_dia_custom?: string
   disposicoes_gerais?: string
   regras_participacao?: string

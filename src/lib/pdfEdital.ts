@@ -44,8 +44,17 @@ export interface DadosEditalPdf {
   formatoAssinatura?: 'desenho' | 'texto' | 'em_branco'
   assinaturaVisual?: string
   assinaturaTexto?: string
-  /** true na via gerada em bytes como anexo ZapSign — nota enxuta, sem bloco criptográfico (padrão da ata) */
+  /** true na via gerada em bytes como anexo ZapSign — nota enxuta, sem bloco criptográfico (padrão da ata)
+   */
   viaZapsign?: boolean
+  /**
+   * Cabeçalho editável (migração 0058). Vazio/ausente = texto padrão histórico
+   * ('Edital Oficial de Convocação' / nome do condomínio / 'Assembleia Geral
+   * de Condôminos') — nunca omitir a linha.
+   */
+  cabecalhoTag?: string
+  cabecalhoCondominio?: string
+  cabecalhoSubtitulo?: string
   /**
    * Protocolo "Impressão limpa (sem assinatura eletrônica)": omitir TODO bloco
    * de assinatura eletrônica (ICP-Brasil/MP 2.200-2, hash SHA-256, ZapSign),
@@ -532,11 +541,11 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
             ? `<img src="${dados.logoUrl}" alt="${dados.nomeCondominio}" class="logo-condo" />`
             : ''
         }
-        <div class="header-text">
-          <div class="header-tag">Edital Oficial de Convocação</div>
-          <h1 class="condo-title">${dados.nomeCondominio}</h1>
-          <p class="header-sub">Assembleia Geral de Condôminos</p>
-        </div>
+       <div class="header-text">
+          <div class="header-tag">${dados.cabecalhoTag?.trim() || 'Edital Oficial de Convocação'}</div>
+          <h1 class="condo-title">${dados.cabecalhoCondominio?.trim() || dados.nomeCondominio}</h1>
+         <p class="header-sub">${dados.cabecalhoSubtitulo?.trim() || 'Assembleia Geral de Condôminos'}</p>
+       </div>
         <div class="emission-badge">
           <div><strong>Emissão desta via:</strong> ${dataHoje}</div>
           <div>${horaHoje}</div>

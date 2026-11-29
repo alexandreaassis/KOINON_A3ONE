@@ -119,6 +119,10 @@ export const DocumentosEditalPage: React.FC = () => {
     dataAssembleia: '',
     localTexto: 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
     localDataConvocacao: '',
+    // Cabeçalho editável (migração 0058): '' = exibir texto padrão em todas as vias
+    cabecalhoTag: 'Edital Oficial de Convocação',
+    cabecalhoCondominio: '',
+    cabecalhoSubtitulo: 'Assembleia Geral de Condôminos',
     ordemDiaCustom: '',
     disposicoesGerais:
       'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
@@ -224,6 +228,9 @@ export const DocumentosEditalPage: React.FC = () => {
       segundaConvocacao: form.segundaConvocacao,
       localTexto: form.localTexto,
       localDataConvocacao: form.localDataConvocacao,
+      cabecalhoTag: form.cabecalhoTag,
+      cabecalhoCondominio: form.cabecalhoCondominio,
+      cabecalhoSubtitulo: form.cabecalhoSubtitulo,
       ordemDiaCustom: form.ordemDiaCustom,
       disposicoesGerais: form.disposicoesGerais,
       regrasParticipacao: form.regrasParticipacao,
@@ -334,6 +341,10 @@ export const DocumentosEditalPage: React.FC = () => {
               editalSalvo.local_texto ||
               'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
             localDataConvocacao: editalSalvo.local_data_convocacao || '',
+            // Cabeçalho editável (migração 0058): '' = exibir texto padrão (nunca omitir)
+            cabecalhoTag: editalSalvo.cabecalho_tag ?? 'Edital Oficial de Convocação',
+            cabecalhoCondominio: editalSalvo.cabecalho_condominio ?? '',
+            cabecalhoSubtitulo: editalSalvo.cabecalho_subtitulo ?? 'Assembleia Geral de Condôminos',
             ordemDiaCustom: editalSalvo.ordem_dia_custom || '',
             disposicoesGerais:
               editalSalvo.disposicoes_gerais ||
@@ -393,6 +404,9 @@ export const DocumentosEditalPage: React.FC = () => {
             segundaConvocacao: '19:30',
             localTexto: 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
             localDataConvocacao: '',
+            cabecalhoTag: 'Edital Oficial de Convocação',
+            cabecalhoCondominio: '',
+            cabecalhoSubtitulo: 'Assembleia Geral de Condôminos',
             ordemDiaCustom: '',
             disposicoesGerais:
               'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
@@ -489,6 +503,9 @@ export const DocumentosEditalPage: React.FC = () => {
           segunda_convocacao: currentForm.segundaConvocacao.trim(),
           local_texto: currentForm.localTexto.trim(),
           local_data_convocacao: currentForm.localDataConvocacao.trim(),
+          cabecalho_tag: currentForm.cabecalhoTag.trim(),
+          cabecalho_condominio: currentForm.cabecalhoCondominio.trim(),
+          cabecalho_subtitulo: currentForm.cabecalhoSubtitulo.trim(),
           ordem_dia_custom: ordemDiaSanitizado,
           disposicoes_gerais: disposicoesSanitizado,
           regras_participacao: regrasSanitizado,
@@ -684,6 +701,9 @@ export const DocumentosEditalPage: React.FC = () => {
         segundaConvocacao: formAtualizado.segundaConvocacao.trim(),
         local: formAtualizado.localTexto.trim(),
         localDataConvocacao: formAtualizado.localDataConvocacao.trim(),
+        cabecalhoTag: formAtualizado.cabecalhoTag.trim(),
+        cabecalhoCondominio: formAtualizado.cabecalhoCondominio.trim(),
+        cabecalhoSubtitulo: formAtualizado.cabecalhoSubtitulo.trim(),
         ordemDiaCustom: formAtualizado.ordemDiaCustom.trim(),
         pauta: itensPauta.map((it) => `${it.ordem}. ${it.titulo}`),
         disposicoes: formAtualizado.disposicoesGerais.trim(),
@@ -727,6 +747,9 @@ export const DocumentosEditalPage: React.FC = () => {
           segunda_convocacao: formAtualizado.segundaConvocacao.trim(),
           local_texto: formAtualizado.localTexto.trim(),
           local_data_convocacao: formAtualizado.localDataConvocacao.trim(),
+          cabecalho_tag: formAtualizado.cabecalhoTag.trim(),
+          cabecalho_condominio: formAtualizado.cabecalhoCondominio.trim(),
+          cabecalho_subtitulo: formAtualizado.cabecalhoSubtitulo.trim(),
           ordem_dia_custom: formAtualizado.ordemDiaCustom.trim(),
           disposicoes_gerais: formAtualizado.disposicoesGerais.trim(),
           regras_participacao: formAtualizado.regrasParticipacao.trim(),
@@ -1052,6 +1075,9 @@ export const DocumentosEditalPage: React.FC = () => {
     segundaConvocacao: editalForm.segundaConvocacao,
     localTexto: editalForm.localTexto,
     localDataConvocacao: editalForm.localDataConvocacao,
+    cabecalhoTag: editalForm.cabecalhoTag,
+    cabecalhoCondominio: editalForm.cabecalhoCondominio,
+    cabecalhoSubtitulo: editalForm.cabecalhoSubtitulo,
     itensPauta: itensPauta.map((it) => ({
       ordem: it.ordem,
       titulo: it.titulo,
@@ -1592,6 +1618,79 @@ export const DocumentosEditalPage: React.FC = () => {
                       />
                     </div>
 
+                    {/* Bloco 3a: Cabeçalho editável do edital (migração 0058) */}
+                    <div className="pt-2 border-t border-slate-200 space-y-2">
+                      <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                        Cabeçalho do Edital
+                      </p>
+                      <div className="space-y-1">
+                        <Label htmlFor="edital-cabecalho-tag" className="text-xs text-slate-700">
+                          Título do cabeçalho
+                        </Label>
+                        <Input
+                          id="edital-cabecalho-tag"
+                          type="text"
+                          placeholder="Edital Oficial de Convocação"
+                          value={editalForm.cabecalhoTag}
+                          onChange={(e) =>
+                            notificarAlteracaoEdital({
+                              ...editalForm,
+                              cabecalhoTag: e.target.value,
+                            })
+                          }
+                          className="text-xs h-8"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor="edital-cabecalho-condominio"
+                          className="text-xs text-slate-700"
+                        >
+                          Nome do condomínio
+                        </Label>
+                        <Input
+                          id="edital-cabecalho-condominio"
+                          type="text"
+                          placeholder={nomeCondominio || 'Nome do condomínio cadastrado'}
+                          value={editalForm.cabecalhoCondominio}
+                          onChange={(e) =>
+                            notificarAlteracaoEdital({
+                              ...editalForm,
+                              cabecalhoCondominio: e.target.value,
+                            })
+                          }
+                          className="text-xs h-8"
+                        />
+                        <p className="text-[10px] text-slate-400">
+                          Vazio = nome do condomínio cadastrado no sistema.
+                        </p>
+                      </div>
+                      <div className="space-y-1">
+                        <Label
+                          htmlFor="edital-cabecalho-subtitulo"
+                          className="text-xs text-slate-700"
+                        >
+                          Subtítulo do cabeçalho
+                        </Label>
+                        <Input
+                          id="edital-cabecalho-subtitulo"
+                          type="text"
+                          placeholder="Assembleia Geral de Condôminos"
+                          value={editalForm.cabecalhoSubtitulo}
+                          onChange={(e) =>
+                            notificarAlteracaoEdital({
+                              ...editalForm,
+                              cabecalhoSubtitulo: e.target.value,
+                            })
+                          }
+                          className="text-xs h-8"
+                        />
+                        <p className="text-[10px] text-slate-400">
+                          Vazio = exibe o texto padrão de cada linha; a linha nunca é omitida.
+                        </p>
+                      </div>
+                    </div>
+
                     {/* Bloco 3b: Local e Data da Convocação (linha de fecho do edital) */}
                     <div className="space-y-1">
                       <Label
@@ -1906,17 +2005,17 @@ export const DocumentosEditalPage: React.FC = () => {
                         )}
                         <div>
                           <p className="text-[10px] tracking-widest uppercase text-cyan-300 font-bold">
-                            Edital Oficial de Convocação
+                            {editalForm.cabecalhoTag.trim() || 'Edital Oficial de Convocação'}
                           </p>
                           <h3 className="text-base font-bold text-white leading-tight">
-                            {nomeCondominio}
+                            {editalForm.cabecalhoCondominio.trim() || nomeCondominio}
                           </h3>
                         </div>
                       </div>
 
                       <div className="text-right">
                         <span className="text-[10px] font-mono text-slate-300 block">
-                          Assembleia Geral
+                          {editalForm.cabecalhoSubtitulo.trim() || 'Assembleia Geral'}
                         </span>
                         <Badge
                           variant="outline"

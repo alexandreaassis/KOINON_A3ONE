@@ -95,6 +95,10 @@ export const EditalDocumentoPage: React.FC = () => {
         localTexto:
           editalSalvo?.local_texto || 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
         localDataConvocacao: editalSalvo?.local_data_convocacao || '',
+        // Cabeçalho editável (migração 0058): vazio = texto padrão, nunca omitir a linha
+        cabecalhoTag: editalSalvo?.cabecalho_tag || '',
+        cabecalhoCondominio: editalSalvo?.cabecalho_condominio || '',
+        cabecalhoSubtitulo: editalSalvo?.cabecalho_subtitulo || '',
         itensPauta: itensPauta.map((it) => ({
           ordem: it.ordem,
           titulo: it.titulo,
@@ -212,11 +216,13 @@ export const EditalDocumentoPage: React.FC = () => {
             )}
             <div className="flex-1 text-center">
               <span className="text-[10px] uppercase tracking-widest font-bold text-cyan-800 block">
-                Edital Oficial de Convocação
+                {dadosConsolidados.cabecalhoTag?.trim() || 'Edital Oficial de Convocação'}
               </span>
-              <h1 className="text-xl font-bold text-slate-950 uppercase">{nomeCondominio}</h1>
+              <h1 className="text-xl font-bold text-slate-950 uppercase">
+                {dadosConsolidados.cabecalhoCondominio?.trim() || nomeCondominio}
+              </h1>
               <p className="text-xs font-semibold text-slate-700 uppercase tracking-wide">
-                Assembleia Geral de Condôminos
+                {dadosConsolidados.cabecalhoSubtitulo?.trim() || 'Assembleia Geral de Condôminos'}
               </p>
             </div>
             <div className="text-right text-[11px] font-mono text-slate-600">
