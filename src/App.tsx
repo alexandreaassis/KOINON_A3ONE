@@ -104,449 +104,454 @@ const RootRoute = () => {
   )
 }
 
+// PageErrorBoundary em nível de app: qualquer crash na inicialização (provider,
+// rota ou dado do edital) fica contido aqui — o usuário vê o cartão de erro com
+// ação de recuperação em vez da tela inteiramente branca.
 const App = () => (
-  <BrowserRouter>
-    <AuthProvider>
-      <CondoConfigProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <Routes>
-            {/* Rota Raiz Inteligente */}
-            <Route path="/" element={<RootRoute />} />
+  <PageErrorBoundary>
+    <BrowserRouter>
+      <AuthProvider>
+        <CondoConfigProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <Routes>
+              {/* Rota Raiz Inteligente */}
+              <Route path="/" element={<RootRoute />} />
 
-            {/* Estação de Voto Presencial — FORA do ProtectedRoute: tem login próprio da mesa
+              {/* Estação de Voto Presencial — FORA do ProtectedRoute: tem login próprio da mesa
                 para desbloquear o tablet antes de autenticar o morador */}
-            <Route
-              path="/estacao"
-              element={
-                <Suspense
-                  fallback={
-                    <div className="flex min-h-dvh items-center justify-center bg-slate-50">
-                      <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
-                    </div>
-                  }
-                >
-                  <EstacaoPresencialPage />
-                </Suspense>
-              }
-            />
+              <Route
+                path="/estacao"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="flex min-h-dvh items-center justify-center bg-slate-50">
+                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+                      </div>
+                    }
+                  >
+                    <EstacaoPresencialPage />
+                  </Suspense>
+                }
+              />
 
-            {/* Rotas Públicas de Autenticação */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/esqueci-senha" element={<EsqueciSenhaPage />} />
-            <Route path="/forgot-password" element={<EsqueciSenhaPage />} />
+              {/* Rotas Públicas de Autenticação */}
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/esqueci-senha" element={<EsqueciSenhaPage />} />
+              <Route path="/forgot-password" element={<EsqueciSenhaPage />} />
 
-            {/* Rotas de Redefinição de Senha (com query param ou path param do token) */}
-            <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
-            <Route path="/redefinir-senha/:token" element={<RedefinirSenhaPage />} />
-            <Route path="/reset-password" element={<RedefinirSenhaPage />} />
-            <Route path="/reset-password/:token" element={<RedefinirSenhaPage />} />
-            <Route path="/confirm-password-reset" element={<RedefinirSenhaPage />} />
-            <Route path="/confirm-password-reset/:token" element={<RedefinirSenhaPage />} />
-            <Route path="/auth/confirm-password-reset" element={<RedefinirSenhaPage />} />
-            <Route path="/auth/confirm-password-reset/:token" element={<RedefinirSenhaPage />} />
-            <Route
-              path="/_/#/auth/confirm-password-reset/:token"
-              element={<RedefinirSenhaPage />}
-            />
+              {/* Rotas de Redefinição de Senha (com query param ou path param do token) */}
+              <Route path="/redefinir-senha" element={<RedefinirSenhaPage />} />
+              <Route path="/redefinir-senha/:token" element={<RedefinirSenhaPage />} />
+              <Route path="/reset-password" element={<RedefinirSenhaPage />} />
+              <Route path="/reset-password/:token" element={<RedefinirSenhaPage />} />
+              <Route path="/confirm-password-reset" element={<RedefinirSenhaPage />} />
+              <Route path="/confirm-password-reset/:token" element={<RedefinirSenhaPage />} />
+              <Route path="/auth/confirm-password-reset" element={<RedefinirSenhaPage />} />
+              <Route path="/auth/confirm-password-reset/:token" element={<RedefinirSenhaPage />} />
+              <Route
+                path="/_/#/auth/confirm-password-reset/:token"
+                element={<RedefinirSenhaPage />}
+              />
 
-            {/* Troca obrigatória de senha (conta provisionada, users.deve_trocar_senha) */}
-            <Route path="/trocar-senha" element={<TrocarSenhaObrigatoriaPage />} />
+              {/* Troca obrigatória de senha (conta provisionada, users.deve_trocar_senha) */}
+              <Route path="/trocar-senha" element={<TrocarSenhaObrigatoriaPage />} />
 
-            {/* Confirmação e Verificação de E-mail */}
-            <Route path="/verificar-email" element={<VerificarEmailPage />} />
-            <Route path="/verificar-email/:token" element={<VerificarEmailPage />} />
-            <Route path="/verify-email" element={<VerificarEmailPage />} />
-            <Route path="/verify-email/:token" element={<VerificarEmailPage />} />
-            <Route path="/confirm-verification" element={<VerificarEmailPage />} />
-            <Route path="/confirm-verification/:token" element={<VerificarEmailPage />} />
+              {/* Confirmação e Verificação de E-mail */}
+              <Route path="/verificar-email" element={<VerificarEmailPage />} />
+              <Route path="/verificar-email/:token" element={<VerificarEmailPage />} />
+              <Route path="/verify-email" element={<VerificarEmailPage />} />
+              <Route path="/verify-email/:token" element={<VerificarEmailPage />} />
+              <Route path="/confirm-verification" element={<VerificarEmailPage />} />
+              <Route path="/confirm-verification/:token" element={<VerificarEmailPage />} />
 
-            {/* Rota Pública de Cadastro de Moradores por Unidade */}
-            <Route path="/cadastro/:token" element={<CadastroMoradorPublicoPage />} />
-            <Route path="/assinar/:token" element={<AssinaturaMobilePublicaPage />} />
-            <Route path="/auth/confirm-verification" element={<VerificarEmailPage />} />
-            <Route path="/auth/confirm-verification/:token" element={<VerificarEmailPage />} />
+              {/* Rota Pública de Cadastro de Moradores por Unidade */}
+              <Route path="/cadastro/:token" element={<CadastroMoradorPublicoPage />} />
+              <Route path="/assinar/:token" element={<AssinaturaMobilePublicaPage />} />
+              <Route path="/auth/confirm-verification" element={<VerificarEmailPage />} />
+              <Route path="/auth/confirm-verification/:token" element={<VerificarEmailPage />} />
 
-            {/* Apresentação HTML Animada e Roteiro de Vídeo Institucional (Fora do menu lateral) */}
-            <Route path="/video/cadastro" element={<ApresentacaoVideoCadastroPage />} />
-            <Route path="/video" element={<ApresentacaoVideoCadastroPage />} />
+              {/* Apresentação HTML Animada e Roteiro de Vídeo Institucional (Fora do menu lateral) */}
+              <Route path="/video/cadastro" element={<ApresentacaoVideoCadastroPage />} />
+              <Route path="/video" element={<ApresentacaoVideoCadastroPage />} />
 
-            {/* Rotas Protegidas - Módulo do Morador */}
-            <Route
-              path="/situacao"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <MinhaSituacaoPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/credenciamento"
-              element={<Navigate to="/morador/credenciamento" replace />}
-            />
-            {/* Credenciamento no Módulo do Morador: mesma tela usada pela Mesa, unidade explícita */}
-            <Route
-              path="/morador/credenciamento"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <CredenciamentoPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/credenciamento"
-              element={<Navigate to="/morador/credenciamento" replace />}
-            />
-            <Route
-              path="/votacao"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <VotacaoPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/recibo"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <ReciboPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/documentos-assembleia"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <DocumentosAssembleiaMoradorPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/ata-assembleia"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <AtaMoradorPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/ata-assembleia/:id"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <AtaMoradorPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/morador/manual"
-              element={
-                <ProtectedRoute>
-                  <AppLayout>
-                    <ManualMoradorPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
+              {/* Rotas Protegidas - Módulo do Morador */}
+              <Route
+                path="/situacao"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <MinhaSituacaoPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/credenciamento"
+                element={<Navigate to="/morador/credenciamento" replace />}
+              />
+              {/* Credenciamento no Módulo do Morador: mesma tela usada pela Mesa, unidade explícita */}
+              <Route
+                path="/morador/credenciamento"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <CredenciamentoPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/credenciamento"
+                element={<Navigate to="/morador/credenciamento" replace />}
+              />
+              <Route
+                path="/votacao"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <VotacaoPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/recibo"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <ReciboPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/documentos-assembleia"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <DocumentosAssembleiaMoradorPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/ata-assembleia"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <AtaMoradorPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/ata-assembleia/:id"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <AtaMoradorPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/morador/manual"
+                element={
+                  <ProtectedRoute>
+                    <AppLayout>
+                      <ManualMoradorPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Manual do Módulo da Mesa Diretora */}
-            <Route
-              path="/mesa/manual"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <ManualMesaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
+              {/* Manual do Módulo da Mesa Diretora */}
+              <Route
+                path="/mesa/manual"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <ManualMesaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Rotas Protegidas - Módulo da Mesa Diretora */}
-            <Route
-              path="/mesa"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <PainelMesaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/ata"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <AtaAssembleiaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/ata/:id"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <AtaAssembleiaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/documentos"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <DocumentosEditalPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/presenca"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <ListaPresencaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/credenciamentos"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <CredenciaisPendentesPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/deliberacoes"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <DeliberacoesPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/auditoria"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <AuditoriaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/relatorios"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <RelatoriosMesaPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            {/* Painel de Apuração ao Vivo — contagem em tempo real por pauta */}
-            <Route
-              path="/mesa/apuracao"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <Suspense
-                      fallback={
-                        <div className="flex min-h-dvh items-center justify-center">
-                          <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
-                        </div>
-                      }
-                    >
-                      <ApuracaoAoVivoPage />
-                    </Suspense>
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            {/* Visão de Impressão Dedicada do Boletim de Urna (layout limpo, sem sidebar) */}
-            <Route
-              path="/mesa/auditoria/boletim/:deliberacaoId"
-              element={
-                <ProtectedRoute requireMesa>
-                  <BoletimUrnaDocumentoPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/auditoria/boletim"
-              element={
-                <ProtectedRoute requireMesa>
-                  <BoletimUrnaDocumentoPage />
-                </ProtectedRoute>
-              }
-            />
-            {/* Visão de Impressão Dedicada do Manual de Uso da Lista de Presença A4 */}
-            <Route
-              path="/mesa/presenca/manual"
-              element={
-                <ProtectedRoute requireMesa>
-                  <ManualPresencaPage />
-                </ProtectedRoute>
-              }
-            />
-            {/* Visão de Impressão Dedicada da Ata de Assembleia A4 */}
-            <Route
-              path="/mesa/ata/imprimir/:id"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AtaImprimirPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/ata/imprimir"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AtaImprimirPage />
-                </ProtectedRoute>
-              }
-            />
-            {/* Visões de Impressão Dedicadas: Edital Oficial A4, Informativo de Deliberações e Dossiê Completo Cartório */}
-            <Route
-              path="/mesa/documentos/edital/:deliberacaoId"
-              element={
-                <ProtectedRoute requireMesa>
-                  <EditalDocumentoPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/documentos/edital"
-              element={
-                <ProtectedRoute requireMesa>
-                  <EditalDocumentoPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/documentos/informativo/:deliberacaoId"
-              element={
-                <ProtectedRoute requireMesa>
-                  <InformativoDeliberacoesPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/documentos/informativo"
-              element={
-                <ProtectedRoute requireMesa>
-                  <InformativoDeliberacoesPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/auditoria/dossie/:deliberacaoId"
-              element={
-                <ProtectedRoute requireMesa>
-                  <DossieCartorioPage />
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/mesa/auditoria/dossie"
-              element={
-                <ProtectedRoute requireMesa>
-                  <DossieCartorioPage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Rotas Protegidas - Módulo da Mesa Diretora */}
+              <Route
+                path="/mesa"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <PainelMesaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/ata"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <AtaAssembleiaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/ata/:id"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <AtaAssembleiaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/documentos"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <DocumentosEditalPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/presenca"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <ListaPresencaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/credenciamentos"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <CredenciaisPendentesPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/deliberacoes"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <DeliberacoesPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/auditoria"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <AuditoriaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/relatorios"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <RelatoriosMesaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              {/* Painel de Apuração ao Vivo — contagem em tempo real por pauta */}
+              <Route
+                path="/mesa/apuracao"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <Suspense
+                        fallback={
+                          <div className="flex min-h-dvh items-center justify-center">
+                            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+                          </div>
+                        }
+                      >
+                        <ApuracaoAoVivoPage />
+                      </Suspense>
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              {/* Visão de Impressão Dedicada do Boletim de Urna (layout limpo, sem sidebar) */}
+              <Route
+                path="/mesa/auditoria/boletim/:deliberacaoId"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <BoletimUrnaDocumentoPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/auditoria/boletim"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <BoletimUrnaDocumentoPage />
+                  </ProtectedRoute>
+                }
+              />
+              {/* Visão de Impressão Dedicada do Manual de Uso da Lista de Presença A4 */}
+              <Route
+                path="/mesa/presenca/manual"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <ManualPresencaPage />
+                  </ProtectedRoute>
+                }
+              />
+              {/* Visão de Impressão Dedicada da Ata de Assembleia A4 */}
+              <Route
+                path="/mesa/ata/imprimir/:id"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AtaImprimirPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/ata/imprimir"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AtaImprimirPage />
+                  </ProtectedRoute>
+                }
+              />
+              {/* Visões de Impressão Dedicadas: Edital Oficial A4, Informativo de Deliberações e Dossiê Completo Cartório */}
+              <Route
+                path="/mesa/documentos/edital/:deliberacaoId"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <EditalDocumentoPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/documentos/edital"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <EditalDocumentoPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/documentos/informativo/:deliberacaoId"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <InformativoDeliberacoesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/documentos/informativo"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <InformativoDeliberacoesPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/auditoria/dossie/:deliberacaoId"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <DossieCartorioPage />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/auditoria/dossie"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <DossieCartorioPage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Visão de Impressão Dedicada do Manual de Cadastro por Link da Unidade A4 */}
-            <Route
-              path="/admin/cadastros/manual"
-              element={
-                <ProtectedRoute requireMesa>
-                  <ManualCadastroLinkPage />
-                </ProtectedRoute>
-              }
-            />
+              {/* Visão de Impressão Dedicada do Manual de Cadastro por Link da Unidade A4 */}
+              <Route
+                path="/admin/cadastros/manual"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <ManualCadastroLinkPage />
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* Rotas Protegidas - Módulo de Administração */}
-            <Route
-              path="/admin/configuracoes"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <AppLayout>
-                    <ConfiguracoesPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/cadastros"
-              element={
-                <ProtectedRoute requireMesa>
-                  <AppLayout>
-                    <CadastrosUnidadesPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/usuarios"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <AppLayout>
-                    <GestaoUsuariosPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/historico"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <AppLayout>
-                    <HistoricoAlteracoesPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/admin/parametros"
-              element={
-                <ProtectedRoute requireAdmin>
-                  <AppLayout>
-                    <ParametrosConvencaoPage />
-                  </AppLayout>
-                </ProtectedRoute>
-              }
-            />
+              {/* Rotas Protegidas - Módulo de Administração */}
+              <Route
+                path="/admin/configuracoes"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AppLayout>
+                      <ConfiguracoesPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/cadastros"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <CadastrosUnidadesPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/usuarios"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AppLayout>
+                      <GestaoUsuariosPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/historico"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AppLayout>
+                      <HistoricoAlteracoesPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/parametros"
+                element={
+                  <ProtectedRoute requireAdmin>
+                    <AppLayout>
+                      <ParametrosConvencaoPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
 
-            {/* 404 Não Encontrado */}
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </TooltipProvider>
-      </CondoConfigProvider>
-    </AuthProvider>
-  </BrowserRouter>
+              {/* 404 Não Encontrado */}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </TooltipProvider>
+        </CondoConfigProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </PageErrorBoundary>
 )
 
 export default App
