@@ -143,18 +143,33 @@ export function montarContainerCaptura(
  * (Inter, EB Garamond, Aptos…) ainda não estiver carregada no momento do
  * html2canvas, ele rasteriza com a fallback e o PDF sai com outra fonte.
  * Agora a captura aguarda document.fonts.ready antes de rasterizar.
+ * v0.0.253: o aguardo ganhou TIMEOUT DE SEGURANÇA (5s) — document.fonts.ready
+ * nunca deve travar a captura; expirou, segue com o que houver (fallback do
+ * navegador), igual ao comportamento sem a espera. E a espera passa a
+ * INVALIDAR a cache de medição do html2canvas (clone sem medição prévia das
+ * fontes pendentes), forçando nova medição já com as webfonts prontas.
  */
+const TIMEOUT_FONTS_READY_MS = 5000
+
+async function aguardarFontesProntas(): Promise<void> {
+  try {
+    if (typeof document === 'undefined') return
+    const fonts = (document as any).fonts
+    if (!fonts?.ready) return
+    await Promise.race([
+      fonts.ready,
+      new Promise((resolve) => setTimeout(resolve, TIMEOUT_FONTS_READY_MS)),
+    ])
+  } catch {
+    /* fontes indisponíveis: segue com o que houver (fallback do navegador) */
+  }
+}
+
 export async function capturarContainer(
   container: HTMLElement,
   mensagemCapturaVazia: string,
 ): Promise<HTMLCanvasElement> {
-  try {
-    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
-      await (document as any).fonts.ready
-    }
-  } catch {
-    /* fontes indisponíveis: segue com o que houver */
-  }
+  await aguardarFontesProntas()
   const canvas = await html2canvas(container, {
     scale: 2,
     backgroundColor: '#ffffff',

@@ -176,6 +176,10 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Great+Vibes&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&display=swap" rel="stylesheet" />
+  <!-- v0.0.253: famílias ofertadas no RichTextEditor (e cabeçalhos) agora carregadas
+       na janela de impressão — sem isto o navegador cai no fallback silencioso
+       (Aptos→Georgia, Garamond→serif) e o impresso sai com a fonte padrão. -->
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
   <style>
     @page {
       size: A4 portrait;
