@@ -526,6 +526,8 @@ export interface EditalDeliberacaoRecord extends RecordModel {
   primeira_convocacao?: string
   segunda_convocacao?: string
   local_texto?: string
+  /** Linha de fecho "Local e Data da Convocação" (ex.: "São Paulo, 15 de janeiro de 2026.") — migração 0057 */
+  local_data_convocacao?: string
   ordem_dia_custom?: string
   disposicoes_gerais?: string
   regras_participacao?: string

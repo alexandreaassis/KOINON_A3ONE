@@ -118,6 +118,7 @@ export const DocumentosEditalPage: React.FC = () => {
     segundaConvocacao: '19:30',
     dataAssembleia: '',
     localTexto: 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
+    localDataConvocacao: '',
     ordemDiaCustom: '',
     disposicoesGerais:
       'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
@@ -222,6 +223,7 @@ export const DocumentosEditalPage: React.FC = () => {
       primeiraConvocacao: form.primeiraConvocacao,
       segundaConvocacao: form.segundaConvocacao,
       localTexto: form.localTexto,
+      localDataConvocacao: form.localDataConvocacao,
       ordemDiaCustom: form.ordemDiaCustom,
       disposicoesGerais: form.disposicoesGerais,
       regrasParticipacao: form.regrasParticipacao,
@@ -331,6 +333,7 @@ export const DocumentosEditalPage: React.FC = () => {
             localTexto:
               editalSalvo.local_texto ||
               'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
+            localDataConvocacao: editalSalvo.local_data_convocacao || '',
             ordemDiaCustom: editalSalvo.ordem_dia_custom || '',
             disposicoesGerais:
               editalSalvo.disposicoes_gerais ||
@@ -389,6 +392,7 @@ export const DocumentosEditalPage: React.FC = () => {
             primeiraConvocacao: '19:00',
             segundaConvocacao: '19:30',
             localTexto: 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
+            localDataConvocacao: '',
             ordemDiaCustom: '',
             disposicoesGerais:
               'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
@@ -484,6 +488,7 @@ export const DocumentosEditalPage: React.FC = () => {
           primeira_convocacao: currentForm.primeiraConvocacao.trim(),
           segunda_convocacao: currentForm.segundaConvocacao.trim(),
           local_texto: currentForm.localTexto.trim(),
+          local_data_convocacao: currentForm.localDataConvocacao.trim(),
           ordem_dia_custom: ordemDiaSanitizado,
           disposicoes_gerais: disposicoesSanitizado,
           regras_participacao: regrasSanitizado,
@@ -678,6 +683,7 @@ export const DocumentosEditalPage: React.FC = () => {
         primeiraConvocacao: formAtualizado.primeiraConvocacao.trim(),
         segundaConvocacao: formAtualizado.segundaConvocacao.trim(),
         local: formAtualizado.localTexto.trim(),
+        localDataConvocacao: formAtualizado.localDataConvocacao.trim(),
         ordemDiaCustom: formAtualizado.ordemDiaCustom.trim(),
         pauta: itensPauta.map((it) => `${it.ordem}. ${it.titulo}`),
         disposicoes: formAtualizado.disposicoesGerais.trim(),
@@ -720,6 +726,7 @@ export const DocumentosEditalPage: React.FC = () => {
           primeira_convocacao: formAtualizado.primeiraConvocacao.trim(),
           segunda_convocacao: formAtualizado.segundaConvocacao.trim(),
           local_texto: formAtualizado.localTexto.trim(),
+          local_data_convocacao: formAtualizado.localDataConvocacao.trim(),
           ordem_dia_custom: formAtualizado.ordemDiaCustom.trim(),
           disposicoes_gerais: formAtualizado.disposicoesGerais.trim(),
           regras_participacao: formAtualizado.regrasParticipacao.trim(),
@@ -1044,6 +1051,7 @@ export const DocumentosEditalPage: React.FC = () => {
     primeiraConvocacao: editalForm.primeiraConvocacao,
     segundaConvocacao: editalForm.segundaConvocacao,
     localTexto: editalForm.localTexto,
+    localDataConvocacao: editalForm.localDataConvocacao,
     itensPauta: itensPauta.map((it) => ({
       ordem: it.ordem,
       titulo: it.titulo,
@@ -1584,6 +1592,32 @@ export const DocumentosEditalPage: React.FC = () => {
                       />
                     </div>
 
+                    {/* Bloco 3b: Local e Data da Convocação (linha de fecho do edital) */}
+                    <div className="space-y-1">
+                      <Label
+                        htmlFor="edital-local-data-convocacao"
+                        className="text-xs text-slate-700 font-semibold"
+                      >
+                        Local e Data da Convocação
+                      </Label>
+                      <Input
+                        id="edital-local-data-convocacao"
+                        type="text"
+                        placeholder="Ex: São Paulo, 15 de janeiro de 2026."
+                        value={editalForm.localDataConvocacao}
+                        onChange={(e) =>
+                          notificarAlteracaoEdital({
+                            ...editalForm,
+                            localDataConvocacao: e.target.value,
+                          })
+                        }
+                        className="text-xs h-8"
+                      />
+                      <p className="text-[10px] text-slate-400">
+                        Linha de fecho do edital, exibida acima da assinatura.
+                      </p>
+                    </div>
+
                     {/* Bloco 4: Ordem do Dia Customizada (Opcional) */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between">
@@ -2008,8 +2042,16 @@ export const DocumentosEditalPage: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Assinatura do Convocante com Bloco Compacto v0.0.21 e Assinatura Gráfica */}
-                    <div className="pt-8 border-t-2 border-slate-900 font-sans text-center">
+                    {/* Fecho: Local e Data da Convocação (linha acima da assinatura) */}
+                    {editalForm.localDataConvocacao &&
+                      editalForm.localDataConvocacao.trim().length > 0 && (
+                        <div className="mt-4 font-sans text-[11px] text-slate-800">
+                          <SafeHtml content={editalForm.localDataConvocacao} />
+                        </div>
+                      )}
+
+                    {/* Assinatura do Convocante: sem linha divisória entre o bloco de Regras Regimentais e a assinatura */}
+                    <div className="pt-4 font-sans text-center">
                       <BlocoAssinaturaCompacto
                         nome={editalForm.sindicoNome || 'Síndico / Mesa Diretora'}
                         cpf={editalForm.sindicoCpf}

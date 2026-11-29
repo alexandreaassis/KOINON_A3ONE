@@ -94,6 +94,7 @@ export const EditalDocumentoPage: React.FC = () => {
         segundaConvocacao: editalSalvo?.segunda_convocacao || '19:30',
         localTexto:
           editalSalvo?.local_texto || 'Salão de Festas do Condomínio / Plataforma Virtual Koinon',
+        localDataConvocacao: editalSalvo?.local_data_convocacao || '',
         itensPauta: itensPauta.map((it) => ({
           ordem: it.ordem,
           titulo: it.titulo,
@@ -317,8 +318,15 @@ export const EditalDocumentoPage: React.FC = () => {
           )}
         </div>
 
-        {/* Rodapé e Assinatura Eletrônica */}
-        <div className="mt-12 pt-8 border-t-2 border-slate-900 font-sans text-center break-inside-avoid">
+        {/* Fecho: Local e Data da Convocação (sem linha divisória até a assinatura) */}
+        {dadosConsolidados.localDataConvocacao && dadosConsolidados.localDataConvocacao.trim() && (
+          <div className="mt-10 font-sans text-[11px] text-slate-800">
+            <SafeHtml content={dadosConsolidados.localDataConvocacao} />
+          </div>
+        )}
+
+        {/* Rodapé e Assinatura Eletrônica — sem linha divisória entre as regras e a assinatura */}
+        <div className="mt-4 pt-4 font-sans text-center break-inside-avoid">
           <BlocoAssinaturaCompacto
             nome={dadosConsolidados.sindicoNome}
             cpf={dadosConsolidados.sindicoCpf}

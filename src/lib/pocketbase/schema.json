@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-27T19:14:43.064Z",
+  "generatedAt": "2026-11-29T00:48:04.605Z",
   "collections": [
     {
       "name": "users",
@@ -2018,6 +2018,12 @@
         {
           "name": "zapsign_pdf_assinado",
           "type": "file",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "local_data_convocacao",
+          "type": "text",
           "required": false,
           "system": false
         }

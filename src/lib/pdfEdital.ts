@@ -15,6 +15,8 @@ export interface DadosEditalPdf {
   primeiraConvocacao: string
   segundaConvocacao: string
   localTexto: string
+  /** Linha de fecho "Local e Data da Convocação" (ex.: "São Paulo, 15 de janeiro de 2026.") */
+  localDataConvocacao?: string
   itensPauta: Array<{ ordem: number; titulo: string; texto?: string }>
   ordemDiaCustom?: string
   disposicoesGerais: string
@@ -442,7 +444,6 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     .signature-area {
       margin-top: 36px;
       padding-top: 20px;
-      border-top: 2px solid #002B5E;
       text-align: center;
       font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       page-break-inside: avoid;
@@ -603,6 +604,14 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     ${blocoInstrucoesAcesso}
 
     ${fraseAdocao}
+
+    ${
+      dados.localDataConvocacao && dados.localDataConvocacao.trim().length > 0
+        ? `<div style="margin: 16px 0 0 0; font-size: 10.5pt; color: #1E293B;">
+             ${converterTextoParaHtmlSeguro(dados.localDataConvocacao)}
+           </div>`
+        : ''
+    }
 
     <div class="signature-area">
       <div class="signature-box">
