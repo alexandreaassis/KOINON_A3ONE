@@ -5,10 +5,15 @@
  * árvore React e o usuário vê apenas uma tela branca (ex.: o bug da
  * /morador/credenciamento com tipo_vinculo vindo como array). Aqui o erro fica
  * contido na área da rota ativa, com mensagem clara e ação de recuperação.
+ *
+ * O cartão é renderizado via createPortal(document.body): um erro dentro de um
+ * layout que usa position:fixed/overflow:hidden (AppLayout, modais) não esconde
+ * o cartão atrás de um contêiner que o esvaziou — ele sempre aparece por cima
+ * (z-index máximo), nunca tela branca com o erro "renderizado mas invisível".
  */
 import React from 'react'
-import { Button } from '@/components/ui/button'
-import { AlertTriangle, RotateCcw, Home } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import { AlertTriangle } from 'lucide-react'
 
 interface ErrorBoundaryProps {
   children: React.ReactNode
@@ -18,11 +23,23 @@ interface ErrorBoundaryState {
   erro: Error | null
 }
 
+/** Mensagem legível mesmo quando o erro lançado não é um Error (string, objeto, undefined). */
+const mensagemLegivel = (erro: unknown): string => {
+  if (erro instanceof Error && erro.message) return erro.message
+  if (typeof erro === 'string' && erro.trim()) return erro
+  if (erro && typeof erro === 'object') {
+    const msg = (erro as { message?: unknown }).message
+    if (typeof msg === 'string' && msg.trim()) return msg
+  }
+  return 'Erro de renderização desconhecido (sem mensagem).'
+}
+
 export class PageErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { erro: null }
 
-  static getDerivedStateFromError(erro: Error): ErrorBoundaryState {
-    return { erro }
+  static getDerivedStateFromError(erro: unknown): ErrorBoundaryState {
+    const embalado = erro instanceof Error ? erro : new Error(mensagemLegivel(erro))
+    return { erro: embalado }
   }
 
   componentDidCatch(erro: Error, info: React.ErrorInfo) {
@@ -43,36 +60,108 @@ export class PageErrorBoundary extends React.Component<ErrorBoundaryProps, Error
 
   render() {
     if (this.state.erro) {
-      return (
-        <div className="flex min-h-dvh items-center justify-center bg-[#F3F7FC] p-4 text-[#002B5E]">
-          <div className="max-w-md w-full rounded-[14px] border border-[#5A6B82]/25 bg-white p-6 shadow-[0_4px_24px_rgba(0,43,94,0.06)] text-center">
-            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-red-100 text-red-600">
-              <AlertTriangle className="h-7 w-7" aria-hidden="true" />
+      const cartao = (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 2147483647,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            background: '#F3F7FC',
+            padding: '16px',
+            color: '#002B5E',
+            fontFamily: 'Poppins, system-ui, sans-serif',
+          }}
+        >
+          <div
+            style={{
+              maxWidth: '28rem',
+              width: '100%',
+              borderRadius: '14px',
+              border: '1px solid rgba(90,107,130,.25)',
+              background: '#fff',
+              padding: '24px',
+              boxShadow: '0 4px 24px rgba(0,43,94,0.06)',
+              textAlign: 'center',
+            }}
+          >
+            <div
+              style={{
+                margin: '0 auto 12px',
+                width: 56,
+                height: 56,
+                borderRadius: 9999,
+                background: '#fee2e2',
+                color: '#dc2626',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <AlertTriangle style={{ width: 28, height: 28 }} aria-hidden="true" />
             </div>
-            <h1 className="text-lg font-bold text-slate-900">Algo deu errado nesta tela</h1>
-            <p className="mt-2 text-sm text-slate-600">
+            <h1 style={{ fontSize: 18, fontWeight: 700, color: '#0f172a', margin: 0 }}>
+              Algo deu errado nesta tela
+            </h1>
+            <p style={{ margin: '8px 0 0', fontSize: 14, color: '#475569' }}>
               Ocorreu um erro inesperado ao exibir esta página. Os demais módulos continuam
               disponíveis — tente recarregar.
             </p>
-            {this.state.erro.message ? (
-              <p className="mt-3 rounded-md bg-slate-50 border border-slate-200 p-2 text-[11px] font-mono text-slate-500 break-words">
-                {this.state.erro.message}
-              </p>
-            ) : null}
-            <div className="mt-5 flex flex-col gap-2">
-              <Button
-                onClick={this.recarregar}
-                className="bg-[#0066FF] hover:bg-[#0052CC] text-white font-medium"
-              >
-                <RotateCcw className="mr-2 h-4 w-4" /> Recarregar página
-              </Button>
-              <Button variant="outline" onClick={this.voltarInicio}>
-                <Home className="mr-2 h-4 w-4" /> Voltar para o início
-              </Button>
-            </div>
+            <p
+              style={{
+                margin: '12px 0 0',
+                padding: 8,
+                borderRadius: 6,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                fontFamily: 'monospace',
+                fontSize: 11,
+                color: '#64748b',
+                wordBreak: 'break-word',
+              }}
+            >
+              {mensagemLegivel(this.state.erro)}
+            </p>
+            <button
+              onClick={this.recarregar}
+              style={{
+                marginTop: 20,
+                width: '100%',
+                padding: '8px 16px',
+                borderRadius: 8,
+                border: 0,
+                background: '#0066FF',
+                color: '#fff',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              Recarregar página
+            </button>
+            <button
+              onClick={this.voltarInicio}
+              style={{
+                marginTop: 8,
+                width: '100%',
+                padding: '8px 16px',
+                borderRadius: 8,
+                border: '1px solid rgba(90,107,130,.25)',
+                background: '#fff',
+                color: '#002B5E',
+                fontWeight: 500,
+                cursor: 'pointer',
+              }}
+            >
+              Voltar para o início
+            </button>
           </div>
         </div>
       )
+      // Portal no document.body: o cartão sobrevive mesmo se um ancestral do
+      // ponto do erro remover/vaziar o contêiner onde o boundary foi montado.
+      return createPortal(cartao, document.body)
     }
     return this.props.children
   }

@@ -34,6 +34,37 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined)
 const UNIDADE_STORAGE_KEY = 'lagoazul_unidade_selecionada'
 
 /**
+ * Acesso a storage blindado: Safari privado e iframes de preview com
+ * cookies/storage bloqueados lançam SecurityError em QUALQUER acesso a
+ * localStorage — inclusive dentro de useEffect. Se isso escapar, o boot da
+ * sessão morre e isLoading nunca resolve, deixando a tela vazia/branca.
+ * Aqui o storage indisponível degrada graciosamente (sem persistir).
+ */
+const storageSeguro = {
+  getItem(chave: string): string | null {
+    try {
+      return localStorage.getItem(chave)
+    } catch {
+      return null
+    }
+  },
+  setItem(chave: string, valor: string) {
+    try {
+      localStorage.setItem(chave, valor)
+    } catch {
+      /* storage indisponível — segue sem persistir */
+    }
+  },
+  removeItem(chave: string) {
+    try {
+      localStorage.removeItem(chave)
+    } catch {
+      /* storage indisponível — segue sem limpar */
+    }
+  },
+}
+
+/**
  * Carrega TODAS as unidades às quais o usuário responde:
  * campo multi-relação users.unidades (novo) unificado com o legado users.unidade.
  * Sem vínculo real (morador OU gestor mesa/admin), nenhuma unidade é atribuída:
@@ -58,13 +89,20 @@ const carregarUnidadesDoUsuario = async (authUser: UserRecord): Promise<UnidadeR
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserRecord | null>(() => {
-    return (pb.authStore.record as unknown as UserRecord) || null
+    try {
+      return (pb.authStore.record as unknown as UserRecord) || null
+    } catch {
+      // authStore indisponível (storage bloqueado) — sessão vazia, tela de login
+      return null
+    }
   })
   const [unidadesDisponiveis, setUnidadesDisponiveis] = useState<UnidadeRecord[]>([])
   const [unidadeSelecionada, setUnidadeSelecionada] = useState<UnidadeRecord | null>(null)
   const [sessaoAtivaId, setSessaoAtivaId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine)
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true,
+  )
 
   // Monitoramento de conectividade (rede do navegador e eventos de rede do PocketBase)
   useEffect(() => {
@@ -89,50 +127,64 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   // Sincroniza usuário e recarrega unidades se autenticado
   const carregarDadosIniciais = async () => {
-    if (pb.authStore.isValid && pb.authStore.record) {
-      const authUser = pb.authStore.record as unknown as UserRecord
-      setUser(authUser)
+    // Blindagem do boot: NENHUM caminho pode escapar sem setIsLoading(false) —
+    // uma exceção aqui deixaria o app eternamente no splash/tela vazia.
+    try {
+      if (pb.authStore.isValid && pb.authStore.record) {
+        const authUser = pb.authStore.record as unknown as UserRecord
+        setUser(authUser)
 
-      // Releitura da sessão: vínculos de unidade e outras alterações feitas pelo
-      // admin em /admin/usuarios aparecem sem novo logout/login. Fallback gracioso:
-      // se a releitura falhar (offline etc.), segue com a foto do authStore.
-      let authUserEfetivo = authUser
-      try {
-        const rec = await pb.collection('users').getOne<UserRecord>(authUser.id)
-        if (rec) {
-          authUserEfetivo = { ...authUser, ...rec } as UserRecord
-          pb.authStore.save(pb.authStore.token, authUserEfetivo as unknown as RecordModel)
-          setUser(authUserEfetivo)
+        // Releitura da sessão: vínculos de unidade e outras alterações feitas pelo
+        // admin em /admin/usuarios aparecem sem novo logout/login. Fallback gracioso:
+        // se a releitura falhar (offline etc.), segue com a foto do authStore.
+        let authUserEfetivo = authUser
+        try {
+          const rec = await pb.collection('users').getOne<UserRecord>(authUser.id)
+          if (rec) {
+            authUserEfetivo = { ...authUser, ...rec } as UserRecord
+            try {
+              pb.authStore.save(pb.authStore.token, authUserEfetivo as unknown as RecordModel)
+            } catch {
+              /* storage bloqueado — segue com a sessão em memória */
+            }
+            setUser(authUserEfetivo)
+          }
+        } catch (err) {
+          console.warn('Releitura do usuário autenticado falhou; seguindo com a foto local:', err)
         }
-      } catch (err) {
-        console.warn('Releitura do usuário autenticado falhou; seguindo com a foto local:', err)
-      }
 
-      try {
-        const unidades = await carregarUnidadesDoUsuario(authUserEfetivo)
-        setUnidadesDisponiveis(unidades)
+        try {
+          const unidades = await carregarUnidadesDoUsuario(authUserEfetivo)
+          setUnidadesDisponiveis(unidades)
 
-        if (unidades.length > 0) {
-          // Restaurar unidade selecionada se houver no localStorage; senão, a primeira vinculada
-          const storedUnidadeId = localStorage.getItem(UNIDADE_STORAGE_KEY)
-          const encontrada = storedUnidadeId
-            ? unidades.find((u) => u.id === storedUnidadeId)
-            : undefined
-          const padrao = encontrada || unidades[0]
-          setUnidadeSelecionada(padrao)
-          localStorage.setItem(UNIDADE_STORAGE_KEY, padrao.id)
-        } else {
-          // Sem unidade vinculada: nenhuma unidade ativa padrão
-          setUnidadeSelecionada(null)
+          if (unidades.length > 0) {
+            // Restaurar unidade selecionada se houver no localStorage; senão, a primeira vinculada
+            const storedUnidadeId = storageSeguro.getItem(UNIDADE_STORAGE_KEY)
+            const encontrada = storedUnidadeId
+              ? unidades.find((u) => u.id === storedUnidadeId)
+              : undefined
+            const padrao = encontrada || unidades[0]
+            setUnidadeSelecionada(padrao)
+            storageSeguro.setItem(UNIDADE_STORAGE_KEY, padrao.id)
+          } else {
+            // Sem unidade vinculada: nenhuma unidade ativa padrão
+            setUnidadeSelecionada(null)
+          }
+        } catch (err) {
+          console.error('Erro ao carregar unidades:', err)
         }
-      } catch (err) {
-        console.error('Erro ao carregar unidades:', err)
+      } else {
+        setUser(null)
+        setUnidadeSelecionada(null)
       }
-    } else {
+    } catch (erro) {
+      // Última linha de defesa: boot da sessão nunca derruba a árvore React
+      console.error('[Koinon] Falha ao inicializar a sessão:', erro)
       setUser(null)
       setUnidadeSelecionada(null)
+    } finally {
+      setIsLoading(false)
     }
-    setIsLoading(false)
   }
 
   useEffect(() => {
@@ -153,7 +205,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const selecionarUnidade = (unidade: UnidadeRecord) => {
     setUnidadeSelecionada(unidade)
-    localStorage.setItem(UNIDADE_STORAGE_KEY, unidade.id)
+    storageSeguro.setItem(UNIDADE_STORAGE_KEY, unidade.id)
   }
 
   /**
@@ -236,7 +288,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (unidades.length > 0) {
         // Revalida a unidade persistida no localStorage contra as unidades reais do usuário
-        const storedUnidadeId = localStorage.getItem(UNIDADE_STORAGE_KEY)
+        const storedUnidadeId = storageSeguro.getItem(UNIDADE_STORAGE_KEY)
         const aindaValida = storedUnidadeId
           ? unidades.find((u) => u.id === storedUnidadeId)
           : undefined
@@ -244,7 +296,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         const validaAtual = atual && unidades.some((u) => u.id === atual.id) ? atual : undefined
         const padrao = validaAtual || unidades[0]
         setUnidadeSelecionada(padrao)
-        localStorage.setItem(UNIDADE_STORAGE_KEY, padrao.id)
+        storageSeguro.setItem(UNIDADE_STORAGE_KEY, padrao.id)
       } else {
         // Sem unidade vinculada: nenhuma unidade ativa padrão
         setUnidadeSelecionada(null)
@@ -257,11 +309,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }
 
   const logout = () => {
-    pb.authStore.clear()
+    try {
+      pb.authStore.clear()
+    } catch {
+      /* storage indisponível — segue com o estado local limpo */
+    }
     setUser(null)
     setUnidadeSelecionada(null)
     setSessaoAtivaId(null)
-    localStorage.removeItem(UNIDADE_STORAGE_KEY)
+    storageSeguro.removeItem(UNIDADE_STORAGE_KEY)
   }
 
   const solicitarRedefinicaoSenha = async (email: string): Promise<boolean> => {
@@ -291,7 +347,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       const rec = await pb.collection('users').getOne<UserRecord>(pb.authStore.record!.id)
       const mesclado = { ...(pb.authStore.record as unknown as UserRecord), ...rec } as UserRecord
-      pb.authStore.save(pb.authStore.token, mesclado as unknown as RecordModel)
+      try {
+        pb.authStore.save(pb.authStore.token, mesclado as unknown as RecordModel)
+      } catch {
+        /* storage bloqueado — segue com a sessão em memória */
+      }
       setUser(mesclado)
     } catch (err) {
       console.warn('Falha ao atualizar usuário local:', err)
