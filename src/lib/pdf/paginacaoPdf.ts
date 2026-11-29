@@ -137,11 +137,24 @@ export function montarContainerCaptura(
   return { container, documento }
 }
 
-/** Renderiza o container em canvas em alta resolução (scale 2). */
+/**
+ * v0.0.251 (fontes da tela não acatadas na via ZapSign): a captura offscreen
+ * roda num container fora da viewport; se uma fonte web escolhida no editor
+ * (Inter, EB Garamond, Aptos…) ainda não estiver carregada no momento do
+ * html2canvas, ele rasteriza com a fallback e o PDF sai com outra fonte.
+ * Agora a captura aguarda document.fonts.ready antes de rasterizar.
+ */
 export async function capturarContainer(
   container: HTMLElement,
   mensagemCapturaVazia: string,
 ): Promise<HTMLCanvasElement> {
+  try {
+    if (typeof document !== 'undefined' && (document as any).fonts?.ready) {
+      await (document as any).fonts.ready
+    }
+  } catch {
+    /* fontes indisponíveis: segue com o que houver */
+  }
   const canvas = await html2canvas(container, {
     scale: 2,
     backgroundColor: '#ffffff',
