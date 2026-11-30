@@ -68,6 +68,19 @@ const normalizarIdentificador = (valor?: string | null): string =>
     .replace(/(\d+)/g, (m) => m.padStart(10, '0'))
     .toLowerCase()
 
+/** Texto de unidade ("Bloco A – 101") usado no modelo e no histórico de envios. */
+const unidadeTextoCad = (cad: CadastroUnidadeRecord, unidades: UnidadeRecord[]): string => {
+  const unid = unidades.find((u) => u.id === cad.unidade)
+  if (!unid) return ''
+  return [normalizarBloco(unid.bloco, unid.tipo_unidade), unid.identificador]
+    .filter(Boolean)
+    .join(' – ')
+}
+
+/** Contato WhatsApp preferido: celular da unidade; fallback ao telefone do cadastro. */
+const contatoCad = (cad: CadastroUnidadeRecord, unidades: UnidadeRecord[]): string =>
+  unidades.find((u) => u.id === cad.unidade)?.contato_celular || cad.telefone || ''
+
 export const CredenciaisPendentesPage: React.FC = () => {
   const { user } = useAuth()
   const { rotuloUnidade, modelosMensagem } = useCondoConfig()
@@ -107,14 +120,50 @@ export const CredenciaisPendentesPage: React.FC = () => {
   // Envio manual por WhatsApp (cadastro aprovado) — sem integração de API
   const [dialogWhatsAberto, setDialogWhatsAberto] = useState(false)
   const [nomeWhats, setNomeWhats] = useState('')
-  const [telefoneWhats, setTelefoneWhats] = useState<string | null>(null)
+  const [unidadeWhats, setUnidadeWhats] = useState('')
+  const [contatoWhatsEditavel, setContatoWhatsEditavel] = useState('')
   const [mensagemWhats, setMensagemWhats] = useState('')
 
-  const abrirWhatsappCadastro = (nome: string, telefone?: string) => {
+  const abrirWhatsappCadastro = (
+    nome: string,
+    unidadeTxt: string,
+    contatoBruto?: string | null,
+  ) => {
     setNomeWhats(nome)
-    setTelefoneWhats(telefone || null)
-    setMensagemWhats(montarTextoInicial(modelosMensagem, 'whatsapp', 'cadastro_aprovado', { nome }))
+    setUnidadeWhats(unidadeTxt)
+    setContatoWhatsEditavel(contatoBruto || '')
+    setMensagemWhats(
+      montarTextoInicial(modelosMensagem, 'whatsapp', 'cadastro_aprovado', {
+        nome,
+        unidade: unidadeTxt,
+      }),
+    )
     setDialogWhatsAberto(true)
+  }
+
+  /** Registra o disparo manual no Histórico (mesmo registro dos demais envios). */
+  const registrarEnvioWhatsapp = async (dados: {
+    mensagem: string
+    contatoInternacional: string
+  }) => {
+    try {
+      await api.enviarMensagemDireta({
+        canal: 'whatsapp',
+        destinatario: dados.contatoInternacional,
+        destinatario_nome: nomeWhats,
+        unidade: unidadeWhats,
+        mensagem: dados.mensagem,
+        modelo: 'Cadastro aprovado (WhatsApp)',
+        tela: 'Aprovação de Cadastros',
+      })
+      toast({
+        title: 'Disparo registrado',
+        description: 'O envio manual ficou registrado no Histórico de envios.',
+      })
+    } catch (err) {
+      // Falha de registro não impede o disparo manual pelo wa.me
+      console.warn('Aviso ao registrar disparo de WhatsApp no histórico:', err)
+    }
   }
 
   // Enviar mensagem individual (WhatsApp e/ou e-mail, modelos de Configurações)
@@ -197,9 +246,7 @@ export const CredenciaisPendentesPage: React.FC = () => {
       setCadEmAnalise(null)
       carregarDados()
       // Atalho de envio manual por WhatsApp (e-mail pode falhar — caixa cheia, endereço errado)
-      if (cad.telefone) {
-        abrirWhatsappCadastro(cad.nome, cad.telefone)
-      }
+      abrirWhatsappCadastro(cad.nome, unidadeTextoCad(cad, unidades), contatoCad(cad, unidades))
     } catch (err: any) {
       toast({
         title: 'Erro ao aprovar cadastro',
@@ -1077,15 +1124,21 @@ export const CredenciaisPendentesPage: React.FC = () => {
                       >
                         <Send className="mr-1 h-3.5 w-3.5" /> Enviar mensagem
                       </Button>
-                      {cad.telefone && (
+                      {statusCad === 'aprovado' && (
                         <Button
                           size="sm"
                           variant="outline"
-                          onClick={() => abrirWhatsappCadastro(cad.nome, cad.telefone)}
-                          title="Enviar mensagem manualmente pelo WhatsApp (sem integração)"
+                          onClick={() =>
+                            abrirWhatsappCadastro(
+                              cad.nome,
+                              unidadeTextoCad(cad, unidades),
+                              contatoCad(cad, unidades),
+                            )
+                          }
+                          title="Avisar por WhatsApp (envio manual pelo WhatsApp Oficial — wa.me)"
                           className="border-emerald-300 text-emerald-700 hover:bg-emerald-50 text-xs h-8"
                         >
-                          <MessageCircle className="mr-1 h-3.5 w-3.5" /> WhatsApp
+                          <MessageCircle className="mr-1 h-3.5 w-3.5" /> Avisar por WhatsApp
                         </Button>
                       )}
                     </div>
@@ -1386,11 +1439,21 @@ export const CredenciaisPendentesPage: React.FC = () => {
       <DialogWhatsapp
         aberto={dialogWhatsAberto}
         onFechar={() => setDialogWhatsAberto(false)}
-        titulo={`Enviar por WhatsApp — ${nomeWhats || 'morador'}`}
-        descricao="A mensagem abaixo é apenas um modelo pronto: edite antes de enviar se quiser."
-        contato={telefoneWhats ? normalizarNumeroWhatsapp(telefoneWhats) : null}
+        titulo={`Avisar por WhatsApp — ${nomeWhats || 'morador'}`}
+        descricao="A mensagem abaixo segue o modelo de cadastro aprovado (Configurações › Modelos de mensagem): edite antes de enviar se quiser."
+        contatoEditavel
+        valorContato={contatoWhatsEditavel}
+        onContatoChange={setContatoWhatsEditavel}
+        contato={
+          contatoWhatsEditavel.trim() !== '' ? normalizarNumeroWhatsapp(contatoWhatsEditavel) : null
+        }
         mensagem={mensagemWhats}
         onMensagemChange={setMensagemWhats}
+        rotuloModelo="Cadastro aprovado (WhatsApp)"
+        destinatarioNome={nomeWhats}
+        unidade={unidadeWhats}
+        tela="Aprovação de Cadastros"
+        onRegistrarEnvio={registrarEnvioWhatsapp}
       />
 
       {/* Enviar mensagem individual (WhatsApp e/ou e-mail) por cadastro */}
