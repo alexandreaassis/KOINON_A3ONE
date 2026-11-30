@@ -77,7 +77,9 @@ export const VotacaoPage: React.FC = () => {
   const [tokenVoto, setTokenVoto] = useState<string | null>(null)
   const [celularMascara, setCelularMascara] = useState('')
   const [otpCodigo, setOtpCodigo] = useState('')
+  // Fallback: código só volta a aparecer na tela quando a unidade NÃO tem e-mail algum
   const [devOtpCode, setDevOtpCode] = useState<string | null>(null)
+  const [emailMascara, setEmailMascara] = useState('')
   const [tentativasRestantes, setTentativasRestantes] = useState(3)
   const [segundosRestantes, setSegundosRestantes] = useState(300)
   const [bloqueadoProgressivo, setBloqueadoProgressivo] = useState(false)
@@ -211,14 +213,16 @@ export const VotacaoPage: React.FC = () => {
 
       setSessaoId(resp.sessaoId)
       setCelularMascara(resp.celularMascara)
+      setEmailMascara(resp.emailMascara || '')
       setSegundosRestantes(resp.expiraEmSegundos || 300)
-      if (resp.devOtpCode) {
-        setDevOtpCode(resp.devOtpCode)
-      }
+      // Banner (fallback): apenas quando o hook não conseguiu entregar por e-mail
+      setDevOtpCode(resp.devOtpCode || null)
       setPasso('2fa_otp')
       toast({
         title: 'Código OTP Gerado',
-        description: `Código enviado para o telefone ${resp.celularMascara}.`,
+        description: resp.emailMascara
+          ? `Código enviado para o e-mail ${resp.emailMascara}. Ele expira em 5 minutos.`
+          : `Código gerado para homologação da mesa (unidade sem e-mail cadastrado).`,
       })
     } catch (err: any) {
       console.error('Erro ao solicitar OTP:', err)
@@ -653,8 +657,10 @@ export const VotacaoPage: React.FC = () => {
               Passo 2: Verificação em Dois Fatores (Fator Posse)
             </CardTitle>
             <CardDescription className="text-xs text-slate-500">
-              Digite o código de 6 dígitos enviado para o número cadastrado da unidade:{' '}
-              <strong>{celularMascara}</strong>
+              {emailMascara
+                ? 'Digite o código de 6 dígitos enviado para o e-mail '
+                : 'Digite o código de 6 dígitos gerado para homologação da mesa (unidade sem e-mail cadastrado):'}
+              {emailMascara && <strong>{emailMascara}</strong>}
             </CardDescription>
           </CardHeader>
 
@@ -687,11 +693,12 @@ export const VotacaoPage: React.FC = () => {
                 />
               </div>
 
-              {/* Banner de código de homologação da assembleia */}
+              {/* Banner de FALLBACK: apenas quando a unidade não tem e-mail algum.
+                  Com e-mail, o código chega por notificação transacional (tipo otp_codigo). */}
               {devOtpCode && (
                 <div className="p-2.5 rounded-md bg-amber-50 border border-amber-300 text-amber-900 text-xs text-center">
                   <span className="font-semibold">
-                    Ambiente de Demonstração / Homologação da Mesa:
+                    Unidade sem e-mail cadastrado — código para homologação da mesa:
                   </span>
                   <div className="font-mono text-sm font-extrabold text-amber-950 mt-0.5">
                     Código OTP: {devOtpCode}

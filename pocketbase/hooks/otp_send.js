@@ -2,6 +2,11 @@
  * Hook POST /backend/v1/otp/send
  * Valida vínculo aprovado do CPF + unidade, gera OTP de 6 dígitos (validade 5 min),
  * guarda hash do OTP na sessão, registra evento otp_enviado.
+ * Entrega do código: notificação transacional (canal email, tipo otp_codigo) para o
+ * contato da unidade — contato_email com fallback ao users — mesmo padrão dos blocos
+ * deliberacao_publicada/deliberacao_aberta. Só se NÃO houver e-mail algum o hook
+ * devolve devOtpCode para o banner de demonstração da mesa (fallback).
+ * O código OTP nunca é logado nem devolvido em texto puro quando entregue por e-mail.
  */
 
 routerAdd('POST', '/backend/v1/otp/send', (e) => {
@@ -199,12 +204,64 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
   sessaoRec.set('status', 'ativa')
   e.app.save(sessaoRec)
 
-  // 9. Registrar evento na auditoria
+  // 9. Resolver e-mail de destino da unidade (contato_email, fallback ao users)
+  let emailDestino = ''
+  try {
+    emailDestino = (unidadeRec.getString('contato_email') || '').trim()
+  } catch (_) {}
+
+  if (!emailDestino) {
+    try {
+      const usersUnidade = e.app.findRecordsByFilter('users', 'unidade = {:u}', '', 1, 0, {
+        u: unidadeId,
+      })
+      if (usersUnidade && usersUnidade.length > 0) {
+        emailDestino = (usersUnidade[0].getString('email') || '').trim()
+      }
+    } catch (_) {}
+  }
+
+  const temEmailValido = Boolean(emailDestino && emailDestino.includes('@'))
+
+  // 10. Entrega do código: notificação transacional por e-mail (fila notificacoes)
+  let emailMascara = ''
+  if (temEmailValido) {
+    const partesEmail = emailDestino.split('@')
+    const localEmail = partesEmail[0] || ''
+    const dominioEmail = partesEmail[1] || ''
+    emailMascara = localEmail.substring(0, 2) + '•••' + '@' + (dominioEmail || '…')
+
+    try {
+      const notifCol = e.app.findCollectionByNameOrId('notificacoes')
+      const notif = new Record(notifCol)
+      notif.set('destinatario', emailDestino)
+      notif.set('canal', 'email')
+      notif.set('tipo', 'otp_codigo')
+      notif.set('titulo', 'Seu código Koinon')
+      notif.set(
+        'corpo',
+        `Prezado(a) Condômino(a),\n\n` +
+          `Use o código abaixo para confirmar sua identidade e liberar a cabine de votação eletrônica:\n\n` +
+          `Código de verificação: ${otpCode}\n\n` +
+          `Este código é de uso único, pessoal e intransferível. Ele expira em 5 minutos.\n` +
+          `Se você não solicitou este código, ignore esta mensagem e procure a mesa diretora.`,
+      )
+      notif.set('deliberacao', deliberacaoId)
+      notif.set('status', 'pendente')
+      e.app.save(notif)
+    } catch (err) {
+      console.log('Erro ao enfileirar e-mail do código OTP:', err)
+    }
+  }
+
+  // 11. Registrar evento na auditoria (sem o código em texto puro)
   try {
     registrarAuditoria(e.app, {
       evento: 'otp_enviado',
       unidade: unidadeId,
-      fator: 'SMS/WhatsApp OTP gerado',
+      fator: temEmailValido
+        ? 'OTP gerado e entregue por e-mail'
+        : 'OTP gerado (fallback demonstração mesa)',
       dispositivo: e.requestInfo().headers['user-agent'] || 'navegador',
     })
   } catch (err) {
@@ -212,14 +269,19 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
   }
 
   const celular = unidadeRec.getString('contato_celular') || ''
-  let celularMascara = '•••• •••• ' + (celular.slice(-4) || '0000')
+  const celularMascara = '•••• •••• ' + (celular.slice(-4) || '0000')
 
   return e.json(200, {
     success: true,
     sessaoId: sessaoRec.id,
     celularMascara: celularMascara,
+    emailMascara: emailMascara,
     expiraEmSegundos: 300,
-    devOtpCode: otpCode,
-    message: 'Enviamos um código de verificação para o número cadastrado da unidade.',
+    // Fallback: unidade sem e-mail algum — código volta para o banner da mesa
+    // para não travar o fluxo de votação. Com e-mail, nunca sai daqui.
+    devOtpCode: temEmailValido ? '' : otpCode,
+    message: temEmailValido
+      ? 'Enviamos um código de verificação para o e-mail cadastrado da unidade. Ele expira em 5 minutos.'
+      : 'Código de verificação gerado. A unidade não possui e-mail cadastrado — exibido no painel da mesa para homologação.',
   })
 })

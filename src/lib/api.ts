@@ -1407,7 +1407,10 @@ export const api = {
       success: boolean
       sessaoId: string
       celularMascara: string
+      /** E-mail de destino mascarado (ex.: jo•••@gmail.com); vazio se a unidade não tem e-mail */
+      emailMascara?: string
       expiraEmSegundos: number
+      /** Só presente no fallback: unidade sem e-mail algum (banner de homologação da mesa) */
       devOtpCode?: string
       message: string
     }>('/backend/v1/otp/send', {
