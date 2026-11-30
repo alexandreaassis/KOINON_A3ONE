@@ -39,6 +39,7 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 import {
   Users,
   CheckCircle2,
@@ -189,7 +190,7 @@ export const CredenciaisPendentesPage: React.FC = () => {
   const carregarDados = async () => {
     setCarregando(true)
     try {
-      const [creds, cads, unids, procs] = await Promise.all([
+      const [creds, cads, unids, procs] = await Promise.allSettled([
         api.getCredenciamentos(),
         api.getCadastrosUnidades(),
         api.getUnidades(),
@@ -199,12 +200,43 @@ export const CredenciaisPendentesPage: React.FC = () => {
           return [] as SolicitacaoProcuracaoRecord[]
         }),
       ])
-      setCredenciamentos(creds)
-      setCadastrosPublicos(cads)
-      setUnidades(unids)
-      setSolicitacoesProcuracao(procs)
-    } catch (err) {
-      console.error('Erro ao carregar dados de credenciamentos/cadastros:', err)
+      let falhas: string[] = []
+      if (creds.status === 'fulfilled') setCredenciamentos(creds.value)
+      else {
+        console.error('Erro ao carregar credenciamentos:', creds.reason)
+        falhas.push('credenciamentos de votação')
+      }
+      if (cads.status === 'fulfilled') setCadastrosPublicos(cads.value)
+      else {
+        console.error('Erro ao carregar cadastros:', cads.reason)
+        falhas.push('cadastros de moradores')
+      }
+      if (unids.status === 'fulfilled') setUnidades(unids.value)
+      else {
+        console.error('Erro ao carregar unidades:', unids.reason)
+        falhas.push('unidades')
+      }
+      if (procs.status === 'fulfilled') setSolicitacoesProcuracao(procs.value)
+      else {
+        console.error('Erro ao carregar solicitações de procuração:', procs.reason)
+        falhas.push('solicitações de procuração')
+      }
+
+      if (falhas.length > 0) {
+        const motivo = getErrorMessage(
+          (
+            [creds, cads, unids].find((r) => r.status === 'rejected') as
+              | PromiseRejectedResult
+              | undefined
+          )?.reason,
+          'Falha ao buscar registros no servidor.',
+        )
+        setErroCarregamento(
+          `${motivo}${falhas.length > 1 ? ` (itens afetados: ${falhas.join(', ')})` : ''}`,
+        )
+      } else {
+        setErroCarregamento(null)
+      }
     } finally {
       setCarregando(false)
     }
@@ -212,7 +244,11 @@ export const CredenciaisPendentesPage: React.FC = () => {
 
   useEffect(() => {
     carregarDados()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  // Banner de falha no carregamento — nunca esconder o erro atrás de lista vazia
+  const [erroCarregamento, setErroCarregamento] = useState<string | null>(null)
 
   const aprovar = async (cred: CredenciamentoRecord) => {
     if (!user) return
@@ -848,6 +884,27 @@ export const CredenciaisPendentesPage: React.FC = () => {
             })}
           </div>
           <div className="pr-24">Ações</div>
+        </div>
+      )}
+
+      {/* Banner de falha no carregamento — nunca esconder o erro atrás de lista vazia */}
+      {erroCarregamento && (
+        <div
+          role="alert"
+          className="flex items-start gap-2 p-3 rounded-lg bg-red-50 border border-red-300 text-xs text-red-900"
+        >
+          <AlertTriangle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" />
+          <span>
+            <strong>Não foi possível carregar a lista:</strong> {erroCarregamento}
+          </span>
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto h-7 text-xs shrink-0"
+            onClick={carregarDados}
+          >
+            Tentar novamente
+          </Button>
         </div>
       )}
 

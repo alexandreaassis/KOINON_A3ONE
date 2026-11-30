@@ -149,8 +149,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             }
             setUser(authUserEfetivo)
           }
-        } catch (err) {
-          console.warn('Releitura do usuário autenticado falhou; seguindo com a foto local:', err)
+        } catch (err: any) {
+          const status = err?.status ?? err?.response?.status
+          if (pb.authStore.isValid && (status === 401 || status === 403 || status === 404)) {
+            // Sessão local que o servidor NÃO aceita mais (token expirado/revogado
+            // ou registro removido): getOne do próprio usuário volta 401/404 e as
+            // listas protegidas por regra voltam 200 com itens vazios — todas as
+            // telas ficariam "vazias" sem explicação. Encerra a sessão para o
+            // ProtectedRoute conduzir ao login.
+            try {
+              pb.authStore.clear()
+            } catch {
+              /* storage indisponível — segue com estado local limpo */
+            }
+            setUser(null)
+            setUnidadeSelecionada(null)
+          } else {
+            console.warn('Releitura do usuário autenticado falhou; seguindo com a foto local:', err)
+          }
         }
 
         try {
