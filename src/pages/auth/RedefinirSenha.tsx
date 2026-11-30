@@ -18,6 +18,7 @@ import { KoinonLogo } from '@/components/brand/KoinonLogo'
 import { KoinonSymbol } from '@/components/brand/KoinonSymbol'
 import { Lock, CheckCircle2, AlertTriangle, ArrowLeft, Eye, EyeOff } from 'lucide-react'
 import { EndossoA3One } from '@/components/brand/EndossoA3One'
+import { MSG_REQUISITOS_SENHA, msgErroPadraoSenha, senhaAtendePadrao } from '@/lib/senha'
 
 export const RedefinirSenhaPage: React.FC = () => {
   const [searchParams] = useSearchParams()
@@ -78,8 +79,8 @@ export const RedefinirSenhaPage: React.FC = () => {
       return
     }
 
-    if (novaSenha.length < 8) {
-      setErro('A nova senha deve possuir no mínimo 8 caracteres.')
+    if (!senhaAtendePadrao(novaSenha)) {
+      setErro(msgErroPadraoSenha())
       return
     }
 
@@ -171,14 +172,18 @@ export const RedefinirSenhaPage: React.FC = () => {
 
                   <div className="space-y-1.5">
                     <Label htmlFor="novaSenha" className="text-xs font-medium text-[#002B5E]">
-                      Nova Senha (mínimo 8 caracteres)
+                      Nova Senha
                     </Label>
+                    <p id="requisitos-senha" className="text-[11px] text-[#5A6B82]">
+                      {MSG_REQUISITOS_SENHA}
+                    </p>
                     <div className="relative">
                       <Lock className="absolute left-3 top-3 h-4 w-4 text-[#5A6B82]" />
                       <Input
                         id="novaSenha"
                         type={mostrarNovaSenha ? 'text' : 'password'}
                         required
+                        aria-describedby="requisitos-senha"
                         placeholder="••••••••"
                         value={novaSenha}
                         onChange={(e) => setNovaSenha(e.target.value)}

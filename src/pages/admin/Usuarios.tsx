@@ -38,6 +38,7 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
 import { formatarCpf, validarCpf, limparCpf, mascararCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
+import { msgErroPadraoSenha, senhaAtendePadrao } from '@/lib/senha'
 import {
   Users,
   UserPlus,
@@ -286,10 +287,10 @@ export const GestaoUsuariosPage: React.FC = () => {
       return
     }
 
-    if (novoSenha && novoSenha.length < 8) {
+    if (novoSenha && !senhaAtendePadrao(novoSenha)) {
       toast({
-        title: 'Senha muito curta',
-        description: 'A senha informada deve ter pelo menos 8 caracteres.',
+        title: 'Senha fora do padrão',
+        description: msgErroPadraoSenha(),
         variant: 'destructive',
       })
       return
@@ -1152,7 +1153,9 @@ export const GestaoUsuariosPage: React.FC = () => {
                 <Label className="text-xs font-medium text-[#12314F]">
                   Senha Inicial (Opcional)
                 </Label>
-                <span className="text-[10px] text-[#5C6B7A]">Mínimo 8 caracteres</span>
+                <span className="text-[10px] text-[#5C6B7A]">
+                  Mínimo 8 caracteres, com letra, número e símbolo
+                </span>
               </div>
               <div className="relative">
                 <Input

@@ -7,7 +7,8 @@
  * (users.deve_trocar_senha = true):
  * - Requer sessão autenticada (token do authStore no header Authorization).
  * - Valida a senha atual autenticando com e-mail + senha no PocketBase.
- * - Exige senha nova forte (mín. 10 caracteres com letra, número e símbolo)
+ * - Exige senha nova no padrão da plataforma (mín. 8 caracteres com letra,
+ *   número e símbolo — mesmo padrão do gerador de senha temporária)
  *   e confirmação idêntica.
  * - Seta password + passwordConfirm e limpa deve_trocar_senha = false na
  *   MESMA gravação (o hook provisionamento_acesso só mantém a flag quando a
@@ -23,7 +24,8 @@ routerAdd(
   (e) => {
     // ---- auxiliares inline (convenção JSVM) ----
     function senhaForte(s) {
-      if (!s || s.length < 10) return false
+      // Padrão vigente (v0.0.260): mínimo 8 caracteres com letra, número e símbolo.
+      if (!s || s.length < 8) return false
       return /[a-zA-Z]/.test(s) && /\d/.test(s) && /[^a-zA-Z0-9]/.test(s)
     }
 
@@ -51,7 +53,8 @@ routerAdd(
     if (!senhaForte(novaSenha)) {
       resposta(400, {
         success: false,
-        message: 'A nova senha deve ter ao menos 10 caracteres, com letras, números e um símbolo.',
+        message:
+          'A nova senha deve ter no mínimo 8 caracteres, com pelo menos uma letra, um número e um símbolo.',
       })
       return
     }

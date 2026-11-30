@@ -17,6 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { KoinonSymbol } from '@/components/brand/KoinonSymbol'
 import { EndossoA3One } from '@/components/brand/EndossoA3One'
 import { useAuth } from '@/context/AuthContext'
+import { MSG_REQUISITOS_SENHA, msgErroPadraoSenha, senhaAtendePadrao } from '@/lib/senha'
 import { KeyRound, AlertTriangle, Eye, EyeOff, LogOut, Loader2 } from 'lucide-react'
 
 /**
@@ -54,13 +55,8 @@ export const TrocarSenhaObrigatoriaPage: React.FC = () => {
 
   const validarLocal = (): string | null => {
     if (!senhaAtual) return 'Informe a senha temporária recebida por e-mail.'
-    if (
-      novaSenha.length < 10 ||
-      !/[a-zA-Z]/.test(novaSenha) ||
-      !/\d/.test(novaSenha) ||
-      !/[^a-zA-Z0-9]/.test(novaSenha)
-    ) {
-      return 'A nova senha deve ter ao menos 10 caracteres, com letras, números e um símbolo (ex.: ! @ # %).'
+    if (!senhaAtendePadrao(novaSenha)) {
+      return msgErroPadraoSenha()
     }
     if (novaSenha !== confirmacao) return 'A confirmação não corresponde à nova senha.'
     return null
@@ -204,7 +200,7 @@ export const TrocarSenhaObrigatoriaPage: React.FC = () => {
                     </button>
                   </div>
                   <p id="requisitos-senha" className="text-[11px] text-[#5A6B82]">
-                    Mínimo de 10 caracteres, com letras, números e um símbolo.
+                    {MSG_REQUISITOS_SENHA}
                   </p>
                 </div>
 
