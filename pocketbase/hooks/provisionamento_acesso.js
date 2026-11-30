@@ -49,8 +49,21 @@ onRecordUpdate((e) => {
       }
     }
 
+    // Padrão de senha temporária (pedido da mesa): EXATAMENTE 8 caracteres,
+    // com no mínimo uma letra e um símbolo garantidos (o resto pode conter
+    // letras, números e símbolos). Sem l/I/O/0 e sem 1/| para o morador
+    // ditar e copiar sem confusão.
     function gerarSenhaTemporaria() {
-      return $security.randomString(18) + 'Aa1!' + $security.randomString(2)
+      const letras = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ'
+      const numeros = '23456789'
+      const simbolos = '!@#$%&*?-'
+      const aleatorio = (pool) => pool.charAt(Math.floor(Math.random() * pool.length))
+      // 5 aleatórios + 1 letra + 1 número + 1 símbolo = 8 no total
+      const todos = letras + numeros + simbolos
+      let senha = ''
+      for (let i = 0; i < 5; i++) senha += aleatorio(todos)
+      senha += aleatorio(letras) + aleatorio(numeros) + aleatorio(simbolos)
+      return senha
     }
 
     function rotuloUnidade(app, unidadeId) {

@@ -293,10 +293,27 @@ routerAdd('POST', '/backend/v1/admin/usuarios/criar', (e) => {
     }
   }
 
-  // Gerar senha forte ou usar informada
+  // Gerar senha temporária ou usar a informada pela mesa/admin.
+  // Padrão de senha automática (pedido da mesa): EXATAMENTE 8 caracteres,
+  // com no mínimo uma letra e um símbolo garantidos (o resto pode conter
+  // letras, números e símbolos). Sem l/I/O/0 e sem 1/| para o morador
+  // ditar e copiar sem confusão.
+  function gerarSenhaTemporaria() {
+    const letras = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ'
+    const numeros = '23456789'
+    const simbolos = '!@#$%&*?-'
+    const aleatorio = (pool) => pool.charAt(Math.floor(Math.random() * pool.length))
+    // 5 aleatórios + 1 letra + 1 número + 1 símbolo = 8 no total
+    const todos = letras + numeros + simbolos
+    let senha = ''
+    for (let i = 0; i < 5; i++) senha += aleatorio(todos)
+    senha += aleatorio(letras) + aleatorio(numeros) + aleatorio(simbolos)
+    return senha
+  }
+
   let senhaFinal = (body.password || '').trim()
   if (!senhaFinal || senhaFinal.length < 8) {
-    senhaFinal = $security.randomString(16) + 'Aa1!'
+    senhaFinal = gerarSenhaTemporaria()
   }
 
   const usersCol = e.app.findCollectionByNameOrId('_pb_users_auth_')
@@ -642,6 +659,12 @@ routerAdd('POST', '/backend/v1/admin/usuarios/atualizar', (e) => {
   if (novoNome) userAlvo.set('name', novoNome)
   if (novoRole) userAlvo.set('role', novoRole)
   userAlvo.set('ativo', novoAtivo)
+  // Troca de senha definida pela mesa/admin (se enviada pelo painel). A flag
+  // deve_trocar_senha NÃO é limpa aqui: senha definida por terceiro continua
+  // exigindo troca no primeiro uso (mesma filosofia do provisionamento).
+  if (typeof body.password === 'string' && body.password.trim().length >= 8) {
+    userAlvo.setPassword(body.password.trim())
+  }
   if (body.cpf !== undefined) {
     userAlvo.set('cpf', cpf || '')
   }
