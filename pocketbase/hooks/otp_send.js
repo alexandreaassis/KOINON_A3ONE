@@ -223,14 +223,19 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
 
   const temEmailValido = Boolean(emailDestino && emailDestino.includes('@'))
 
-  // 10. Entrega do código: notificação transacional por e-mail (fila notificacoes)
+  // 10. Entrega do código: notificação transacional por e-mail (fila notificacoes).
+  // O hook da fila (notificacoes_email.js) dispara no onRecordCreate e envia DE FORMA
+  // SÍNCRONA: quando `e.app.save(notif)` retorna, o registro já tem status final.
+  // Se o envio falhar, a cabine precisa saber — a resposta volta com sucesso=false.
   let emailMascara = ''
+  let emailEnviado = false
   if (temEmailValido) {
     const partesEmail = emailDestino.split('@')
     const localEmail = partesEmail[0] || ''
     const dominioEmail = partesEmail[1] || ''
     emailMascara = localEmail.substring(0, 2) + '•••' + '@' + (dominioEmail || '…')
 
+    let notifRec = null
     try {
       const notifCol = e.app.findCollectionByNameOrId('notificacoes')
       const notif = new Record(notifCol)
@@ -249,8 +254,23 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
       notif.set('deliberacao', deliberacaoId)
       notif.set('status', 'pendente')
       e.app.save(notif)
+      notifRec = notif
     } catch (err) {
       console.log('Erro ao enfileirar e-mail do código OTP:', err)
+    }
+
+    if (notifRec) {
+      const statusFila = notifRec.getString('status')
+      if (statusFila === 'enviada') {
+        emailEnviado = true
+      } else {
+        const erroEnvio = notifRec.getString('mensagem_erro') || ''
+        console.log(
+          'Envio do e-mail OTP falhou — status da fila: ' +
+            statusFila +
+            (erroEnvio ? ' — ' + erroEnvio : ''),
+        )
+      }
     }
   }
 
@@ -260,7 +280,9 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
       evento: 'otp_enviado',
       unidade: unidadeId,
       fator: temEmailValido
-        ? 'OTP gerado e entregue por e-mail'
+        ? emailEnviado
+          ? 'OTP gerado e entregue por e-mail'
+          : 'OTP gerado — FALHA na entrega por e-mail'
         : 'OTP gerado (fallback demonstração mesa)',
       dispositivo: e.requestInfo().headers['user-agent'] || 'navegador',
     })
@@ -270,6 +292,16 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
 
   const celular = unidadeRec.getString('contato_celular') || ''
   const celularMascara = '•••• •••• ' + (celular.slice(-4) || '0000')
+
+  // Unidade COM e-mail mas entrega falhou: nunca deixar a cabine esperando um
+  // e-mail que não vai chegar. A sessão criada fica ativa mas a resposta é 502.
+  if (temEmailValido && !emailEnviado) {
+    return e.json(502, {
+      success: false,
+      message:
+        'Não foi possível enviar o e-mail com o código de verificação. Tente novamente em instantes ou procure a mesa diretora.',
+    })
+  }
 
   return e.json(200, {
     success: true,

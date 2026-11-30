@@ -230,8 +230,13 @@ export const VotacaoPage: React.FC = () => {
         getErrorMessage(err) ||
         err?.message ||
         'Verifique o CPF informado e a situação cadastral da unidade.'
+      // Envio do e-mail falhou no servidor (OTP gerado, mas e-mail não saiu):
+      // informar explicitamente, para o usuário não ficar esperando o código.
+      const falhouEnvioEmail =
+        /não foi possível enviar o e-mail/i.test(mensagemErro) ||
+        /não foi possível enviar o e-mail/i.test(err?.response?.message || '')
       toast({
-        title: 'Falha na validação',
+        title: falhouEnvioEmail ? 'Falha no envio do e-mail' : 'Falha na validação',
         description: mensagemErro,
         variant: 'destructive',
       })
