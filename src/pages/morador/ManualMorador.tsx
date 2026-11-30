@@ -41,11 +41,11 @@ const NARRACOES: Record<string, string> = {
   intro:
     'Bem-vindo ao Manual do Módulo do Morador do Koinon. Aqui você aprende, em linguagem simples, como funciona cada página do seu módulo. A assembleia eletrônica acontece em seis passos: você se cadastra, credencia, vota, recebe o recibo, e a mesa apura os votos e publica a ata. Vamos por partes!',
   situacao:
-    'A página Minha Situação é o painel de controle do morador. Nela você vê se o seu cadastro já foi aprovado pela mesa, a sua situação financeira de forma informativa, e os avisos da assembleia, como o botão para ir ao credenciamento quando a votação começa. Se o seu cadastro acabou de ser aprovado, lembre-se: a sua conta já existe, e a senha temporária que chegou por e-mail deve ser trocada no primeiro acesso.',
+    'A página Minha Situação é o painel de controle do morador. Nela você vê se o seu credenciamento já foi aprovado pela mesa, os dados da sua unidade e os avisos da assembleia: o status do seu voto, o atalho para a cabine quando a votação abre e o link para o recibo depois que você vota. Quando a mesa abre a assembleia, os credenciados aprovados recebem um e-mail automático de aviso — e é aí que esta página vira o centro das atenções. Se o seu cadastro acabou de ser aprovado, lembre-se: a sua conta já existe, e a senha temporária que chegou por e-mail deve ser trocada no primeiro acesso.',
   credenciamento:
-    'O credenciamento é a confirmação de que você, e somente você, vai participar da assembleia. Você confere seus dados, anexa um documento se a mesa pedir, e recebe por e-mail um código de seis números chamado O T P. Digite o código na tela e pronto: a mesa aprova o seu credenciamento, e você aparece na lista de presença, presencial ou remoto. Recebeu procuração de outro condômino? Na mesma página você pode solicitar o credenciamento como procurador: escolhe a assembleia, busca a unidade representada, anexa a procuração e o documento com foto e informa o seu C P F. A mesa homologa, e a unidade representada entra na presença da assembleia.',
+    'O credenciamento é a confirmação de que você, e somente você, vai participar da assembleia. Você confere seus dados, informa o C P F do titular, que será usado na votação, anexa o documento que comprova o vínculo e envia. A mesa diretora analisa e aprova — aí você entra na lista de presença, presencial ou remoto. A verificação de identidade de verdade acontece na hora de votar: a cabine pede o C P F e envia um código de seis números, o O T P, para o celular cadastrado da unidade. Recebeu procuração de outro condômino? Na mesma página você pode solicitar o credenciamento como procurador: escolhe a assembleia, busca a unidade representada, anexa a procuração e o documento com foto e informa o seu C P F. A mesa homologa, e a unidade representada entra na presença da assembleia.',
   votacao:
-    'A cabine de votação é o local mais protegido do sistema. Cada item da pauta aparece com as opções favorável, contrário e abstenção, e em algumas votações também nulo e branco. Cada unidade tem um voto. Seu voto é secreto: ninguém consegue ver o que você escolheu, nem a mesa. Depois de confirmar, o voto não pode ser alterado, e você recebe um recibo.',
+    'A cabine de votação é o local mais protegido do sistema. Antes de entrar, você confirma o C P F do titular credenciado e digita um código de seis números, o O T P, que chega ao celular cadastrado da unidade — vale cinco minutos, são três tentativas. Dentro da cabine, cada item da pauta aparece com as opções favorável, contrário e abstenção, e em algumas votações também nulo e branco. Cada unidade tem um voto. Seu voto é secreto: ninguém consegue ver o que você escolheu, nem a mesa. Depois de confirmar, o voto não pode ser alterado, e você recebe um recibo.',
   recibo:
     'O recibo é o comprovante do seu voto. Ele mostra o código de conferência, um código exclusivo da sua cédula, e a impressão digital, chamada hash, que funciona como a digital do dedo, garantindo que o voto não foi alterado. Guarde esse código: ele permite conferir o seu voto na apuração sem revelar em quem você votou.',
   documentos:
@@ -63,7 +63,7 @@ const SECOES: SecaoManual[] = [
     rota: '/situacao',
     icone: LayoutDashboard,
     resumo:
-      'O retrato do seu vínculo com o condomínio e o aviso de quando a assembleia vai começar.',
+      'O painel de controle do morador: status do credenciamento, avisos da assembleia, botão para a cabine de votação e acesso ao recibo.',
   },
   {
     id: 'credenciamento',
@@ -71,14 +71,15 @@ const SECOES: SecaoManual[] = [
     rota: '/morador/credenciamento',
     icone: UserCheck,
     resumo:
-      'A validação da sua participação, com documento e código de segurança por e-mail — e, quem recebeu procuração, pede o credenciamento como procurador na mesma página.',
+      'A validação da sua participação, com documentos comprobatórios do vínculo — e, quem recebeu procuração, pede o credenciamento como procurador na mesma página.',
   },
   {
     id: 'votacao',
     titulo: 'Votação — a cabine de voto secreto',
     rota: '/votacao',
     icone: Vote,
-    resumo: 'Onde você emite seu voto, com privacidade total e um voto por unidade.',
+    resumo:
+      'Onde você emite seu voto, com privacidade total e um voto por unidade. Para entrar: CPF do titular e código de uso único enviado ao celular cadastrado da unidade.',
   },
   {
     id: 'recibo',
@@ -100,7 +101,8 @@ const SECOES: SecaoManual[] = [
     titulo: 'Documentos da Assembleia',
     rota: '/documentos-assembleia',
     icone: FolderOpen,
-    resumo: 'Edital, pauta, prestação de contas e anexos — tudo em um só lugar.',
+    resumo:
+      'Edital de convocação e anexos publicados pela mesa — tudo em um só lugar, liberado quando a convocação sai.',
   },
   {
     id: 'ata',
@@ -214,6 +216,13 @@ const ManualMoradorPage: React.FC = () => {
             tiver recebido o e-mail, use a opção “Esqueci minha senha” na tela de login para definir
             a sua senha.
           </CaixaImportante>
+          <CaixaDica>
+            Aviso de abertura: no momento em que a mesa abre a assembleia, todas as unidades
+            credenciadas e aprovadas recebem automaticamente um e-mail com o assunto “Assembleia
+            aberta: {'{título da assembleia}'}, avisando que a cabine de votação está liberada e
+            trazendo o link de acesso à plataforma. Recebeu esse e-mail? É hora de entrar no Koinon
+            e votar.
+          </CaixaDica>
           <MockupFluxoCompleto />
           <CaixaImportante>
             Nada no sistema substitui a mesa diretora: em qualquer etapa, a conferência final é
@@ -359,14 +368,15 @@ const MockupSecao: React.FC<{ id: string; onIrPara: (rota: string) => void }> = 
             },
             {
               n: 2,
-              titulo: 'Seu cadastro',
-              texto: 'Nome, unidade e vínculo com o condomínio, e se a mesa já aprovou o cadastro.',
+              titulo: 'Dados da sua unidade',
+              texto:
+                'Identificador, titular, celular e e-mail de contato da unidade — e o status do credenciamento: aprovado (apto a votar), em análise ou rejeitado, com o motivo informado pela mesa.',
             },
             {
               n: 3,
-              titulo: 'Situação financeira',
+              titulo: 'Status do voto',
               texto:
-                'Resumo informativo de pendências. Não substitui o boleto nem o extrato oficial do condomínio.',
+                'Depois que a unidade vota, o painel mostra “Voto Computado com Sucesso” com o atalho para o recibo. Se a mesa registrou presença presencial no salão, aparece um aviso: o voto remoto fica bloqueado para evitar duplicidade.',
             },
             {
               n: 4,
@@ -397,39 +407,39 @@ const MockupSecao: React.FC<{ id: string; onIrPara: (rota: string) => void }> = 
           itens={[
             {
               n: 1,
-              titulo: 'Seus dados',
+              titulo: 'Qualificação do votante e CPF do titular',
               texto:
-                'CPF e vínculo com a unidade (proprietário, inquilino etc.). Confira com calma antes de seguir.',
+                'Escolha o vínculo (condômino, locatário, promitente comprador, usufrutuário, procurador…) e informe o CPF do titular — é ele que será exigido na cabine de votação. Confira com calma antes de seguir.',
             },
             {
               n: 2,
-              titulo: 'Documento (se a mesa pedir)',
+              titulo: 'Documentos comprobatórios',
               texto:
-                'Foto ou PDF de um documento que comprove o vínculo. Anexar é simples, como enviar uma foto no WhatsApp.',
+                'Foto ou PDF do documento com foto e do comprovante de propriedade ou procuração (até 5 MB cada). Anexar é simples, como enviar uma foto no WhatsApp.',
             },
             {
               n: 3,
-              titulo: 'Código de segurança (OTP)',
+              titulo: 'Envio e análise pela mesa',
               texto:
-                'Chega por e-mail. São seis números que valem por poucos minutos. Digite-os na tela para provar que é você.',
+                'Enviado o formulário, o credenciamento fica “em análise”. A mesa diretora confere os documentos e aprova (ou rejeita, com o motivo). Aprovado, você entra na lista de presença da assembleia. O credenciamento usa sempre a unidade ativa selecionada no menu lateral — troque a unidade no menu antes de credenciar.',
             },
             {
               n: 4,
-              titulo: 'Aprovação da mesa',
+              titulo: 'Reenvio e atualização',
               texto:
-                'Depois do código, a mesa diretora confirma seu credenciamento. Aí você entra na lista de presença da assembleia. O credenciamento usa sempre a unidade ativa selecionada no menu lateral — troque a unidade no menu antes de credenciar.',
+                'Errou algum dado? Você pode reenviar o formulário: o vínculo anterior volta para análise. E se a assembleia ainda não tiver convocação publicada, o botão fica bloqueado até a mesa publicar o edital.',
             },
           ]}
         />
         <CaixaImportante>
-          OTP é a sigla de “senha de uso único”. Pense nela como aquele código que o banco manda no
-          celular para confirmar uma transferência: serve uma vez, dura pouco e ninguém mais deve
-          usá-lo. No Koinon ele chega por e-mail.
+          O credenciamento não pede código de segurança. A verificação de identidade de verdade
+          acontece na hora de votar: a cabine pede o CPF do titular credenciado e envia um código de
+          uso único (OTP, a “senha de uso único” que o banco manda no celular) ao celular cadastrado
+          da unidade.
         </CaixaImportante>
         <CaixaDica>
-          Não achou o código? Olhe a caixa de spam/lixo eletrônico e confira se o e-mail cadastrado
-          está correto. Ainda nada? Peça à mesa para reenviar — e mantenha a tela aberta enquanto
-          espera.
+          Credenciamento em análise há muito tempo? Fale com a mesa diretora — é ela quem aprova.
+          Enquanto isso, acompanhe o status na página Minha Situação.
         </CaixaDica>
         <BlocoProcuracaoManual />
       </div>
@@ -453,23 +463,29 @@ const MockupSecao: React.FC<{ id: string; onIrPara: (rota: string) => void }> = 
           itens={[
             {
               n: 1,
+              titulo: 'Entrada na cabine: CPF + código de uso único',
+              texto:
+                'Antes de votar, a cabine pede o CPF do titular credenciado (fator conhecimento) e um código de 6 dígitos enviado ao celular cadastrado da unidade (fator posse). O código vale 5 minutos, são 3 tentativas — excedeu, a unidade fica bloqueada por 10 minutos.',
+            },
+            {
+              n: 2,
               titulo: 'Item da pauta',
               texto:
                 'Cada item em votação aparece um de cada vez, com a descrição completa da proposta.',
             },
             {
-              n: 2,
+              n: 3,
               titulo: 'Sua escolha',
               texto:
                 'Favorável (concordo), Contrário (discordo) ou Abstenção (não vou opinar, mas estou presente). Em algumas votações aparecem também Nulo e Branco.',
             },
             {
-              n: 3,
+              n: 4,
               titulo: 'Confirmar voto',
               texto: 'Confira bem antes de tocar: confirmado o voto, não dá para mudar nem apagar.',
             },
             {
-              n: 4,
+              n: 5,
               titulo: 'Sigilo garantido',
               texto:
                 'O sistema separa a sua identidade do conteúdo do voto. Ninguém — nem a mesa — consegue descobrir em que você votou.',
@@ -806,8 +822,12 @@ const FaqCurto: React.FC = () => {
       r: 'Na tela de login, toque em “Esqueci minha senha”. Você receberá um e-mail para criar uma nova. Se o e-mail não chegar em alguns minutos, confira o spam.',
     },
     {
-      p: 'Não recebi o código OTP no meu e-mail.',
-      r: 'Espere um minuto e confira a caixa de spam. Ainda nada? Peça à mesa para reenviar o código. Cada código vale por pouco tempo — se demorar demais, peça um novo.',
+      p: 'Não recebi o código de verificação (OTP).',
+      r: 'O código de uso único é enviado ao celular cadastrado da unidade no momento da votação. Espere um minuto, confira o sinal do telefone e o número cadastrado — a tela mostra o número parcialmente oculto. Ainda nada? Peça à mesa para conferir o contato da unidade e tentar novamente. O código vale 5 minutos e são 3 tentativas; excedeu, a unidade fica bloqueada por 10 minutos.',
+    },
+    {
+      p: 'Como fico sabendo que a votação abriu?',
+      r: 'No momento em que a mesa abre a assembleia, o Koinon envia automaticamente um e-mail com o assunto “Assembleia aberta: {"{título da assembleia}"}” para cada unidade credenciada e aprovada, avisando que a cabine de votação está liberada e com o link de acesso à plataforma. Recebeu o e-mail? Entre em Minha Situação e toque em Iniciar Votação Eletrônica.',
     },
     {
       p: 'Já votei, mas me arrependi. Posso mudar o voto?',
