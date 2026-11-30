@@ -53,14 +53,14 @@ const NARRACOES: Record<string, string> = {
   intro:
     'Bem-vindo ao Manual do Módulo da Mesa Diretora do Koinon. Aqui você aprende, em linguagem simples, como funciona cada página do módulo que conduz a assembleia eletrônica. A mesa aprova cadastros e credenciamentos, instala a assembleia com o quórum, conduz a votação na urna, apura os resultados, redige a ata com assinaturas eletrônicas e arquiva tudo no dossiê e na auditoria. Vamos por partes!',
   painel:
-    'O Painel da Mesa é a sua central de comando. Ele mostra, de relance, as pendências de aprovação de cadastros e credenciamentos, o quórum de instalação da assembleia ao vivo, e a deliberação ativa, com a etapa em que ela está, do aguardo ao resultado publicado. Cada botão importante pede confirmação antes de agir: nada acontece de uma vez.',
+    'O Painel da Mesa é a sua central de comando. Ele mostra, de relance, as pendências de aprovação de cadastros e credenciamentos, o quórum de instalação da assembleia ao vivo, e a deliberação ativa, com a etapa em que ela está, do aguardo ao resultado publicado. No mesmo painel, a mesa cria a sala do Google Meet da assembleia — depois de a credencial ser configurada em Configurações — e, no momento da abertura, usa o bloco de Comunicação de Abertura da Cabine, com texto pronto para copiar e compartilhar no WhatsApp; o e-mail de abertura parte sozinho para os credenciados aprovados. Cada botão importante pede confirmação antes de agir: nada acontece de uma vez.',
   credenciamentos:
     'Em Credenciamentos, a mesa analisa o cadastro público enviado por link e decide quem participa da assembleia. A tela tem três abas: cadastros de moradores, credenciais de assembleia e solicitações de procuração. No topo, cartões de resumo mostram pendentes, aprovados, rejeitados e pendências antigas. Pendentes aparecem destacados em âmbar, e a busca aceita nome, unidade, C P F ou e-mail, com ou sem pontos. A lista de cadastros pode ser classificada por unidade, por nome ou por data de nascimento. Ao aprovar, o morador recebe conta de acesso com senha temporária por e-mail — obrigatória a troca no primeiro login; ao rejeitar, informe o motivo, que é registrado no histórico. Em cada cadastro, o botão Enviar mensagem abre o diálogo de mensagem direta: nome, telefone, e-mail e unidade já preenchidos, escolha do canal — WhatsApp ou e-mail — e do modelo de Configurações, com o texto chegando pronto para revisar e editar. Na aba de solicitações de procuração, a mesa visualiza os anexos enviados pelo morador, aprova, rejeita com motivo obrigatório, vê quando o próprio solicitante cancelou e é alertada quando um mesmo procurador acumula mais de cinco unidades. Toda aprovação alimenta o quórum e a lista de presença da assembleia.',
   presenca:
     'A Lista de Presença é o retrato oficial de quem está na assembleia. Cada pessoa aprovada entra com nome, unidade, vínculo e um selo: verde para presencial, azul para remoto e âmbar para procuração. O quórum de instalação é calculado ao vivo. Atingido o quórum, o botão de instalar a assembleia é liberado. Cada linha também recebe assinatura eletrônica com carimbo de hash.',
   documentos:
-    'Em Documentos e Edital, a mesa prepara e distribui os papéis oficiais da assembleia. O edital de convocação é gerado com data, hora, local ou link e os itens da pauta, e depois publicado para os moradores. A pauta organiza as deliberações com seus anexos. Após a apuração, o informativo de deliberações resume o que foi decidido. A distribuição usa os canais de e-mail e WhatsApp configurados no sistema.',
-  ata: 'A Ata é o registro oficial da assembleia. Nela, a mesa escreve com o editor rico, que tem negrito, listas e citações, e pode pedir ajuda à inteligência artificial para redigir os resultados — sempre revisando antes de usar. Feito o texto, a mesa escolhe o fechamento: impressão limpa do P D F, sem selo de rascunho, para assinatura em papel ou envio à ZapSign — e também a assinatura eletrônica na tela, desenhando, digitando ou carimando, sempre com carimbo de hash. Publicada a ata, todos os moradores têm acesso ao documento completo.',
+    'Em Documentos e Edital, a mesa prepara e distribui os papéis oficiais da assembleia. O edital de convocação é gerado com data, hora, local ou link e os itens da pauta, e depois publicado para os moradores. O cabeçalho do edital é editável — título, nome do condomínio e subtítulo, além da linha de local e data da convocação — com salvamento automático: campo em branco volta ao valor padrão. A pauta organiza as deliberações com seus anexos. Após a apuração, o informativo de deliberações resume o que foi decidido. A distribuição usa os canais de e-mail e WhatsApp configurados no sistema.',
+  ata: 'A Ata é o registro oficial da assembleia. Nela, a mesa escreve com o editor rico, que tem negrito, listas, citações e escolha de fonte — inclusive a Aptos, do Office —, e pode pedir ajuda à inteligência artificial para redigir os resultados — sempre revisando antes de usar. Feito o texto, a mesa escolhe o fechamento: impressão limpa do P D F, sem selo de rascunho, para assinatura em papel ou envio à ZapSign — e também a assinatura eletrônica na tela, desenhando, digitando ou carimando, sempre com carimbo de hash. Publicada a ata, todos os moradores têm acesso ao documento completo.',
   deliberacoes:
     'Em Deliberações e Pautas, a mesa cadastra a assembleia, monta a pauta item a item e conduz cada deliberação: abre a votação, acompanha em tempo real, encerra e apura. É também daqui que sai a botoeira que o Painel espelha. Cada transição de etapa fica registrada com data e hora para a auditoria.',
   apuracao_ao_vivo:
@@ -86,7 +86,7 @@ const SECOES: SecaoManual[] = [
     rota: '/mesa',
     icone: LayoutDashboard,
     resumo:
-      'Visão geral do dia da assembleia: pendências, quórum ao vivo e a deliberação ativa em uma só tela.',
+      'Visão geral do dia da assembleia: pendências, quórum ao vivo e a deliberação ativa em uma só tela. Inclui a criação da sala do Google Meet e o bloco de comunicação de abertura da assembleia.',
   },
   {
     id: 'aprovacao_cadastros',
@@ -126,7 +126,7 @@ const SECOES: SecaoManual[] = [
     rota: '/mesa/documentos',
     icone: ScrollText,
     resumo:
-      'Edital de convocação, pauta com anexos e informativo de deliberações, gerados e distribuídos pelo sistema.',
+      'Edital de convocação com cabeçalho editável (título, nome do condomínio, subtítulo e local e data da convocação, com autosave), pauta com anexos e informativo de deliberações, gerados e distribuídos pelo sistema.',
   },
   {
     id: 'ata',
@@ -184,6 +184,7 @@ const MARCADORES: Record<string, { n: number; x: number; y: number }[]> = {
     { n: 1, x: 24, y: 18 },
     { n: 2, x: 70, y: 34 },
     { n: 3, x: 50, y: 74 },
+    { n: 4, x: 74, y: 60 },
   ],
   credenciamentos: [
     { n: 1, x: 50, y: 10 },
@@ -202,6 +203,7 @@ const MARCADORES: Record<string, { n: number; x: number; y: number }[]> = {
     { n: 2, x: 72, y: 40 },
     { n: 3, x: 26, y: 66 },
     { n: 4, x: 74, y: 86 },
+    { n: 5, x: 50, y: 78 },
   ],
   ata: [
     { n: 1, x: 50, y: 26 },
