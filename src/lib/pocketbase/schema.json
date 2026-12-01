@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T02:53:53.590Z",
+  "generatedAt": "2026-12-01T15:15:25.742Z",
   "collections": [
     {
       "name": "users",
@@ -912,7 +912,8 @@
             "zapsign_documento_criado",
             "zapsign_assinatura_parcial",
             "zapsign_documento_concluido",
-            "zapsign_fallback_manual"
+            "zapsign_fallback_manual",
+            "presenca_removida"
           ]
         },
         {

@@ -237,6 +237,20 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
   const delibDefaultLocatario = delib.getBool('locatario_pode_votar')
   const defaultRegraDelib = delibDefaultLocatario ? 'morador_vota_sempre' : 'somente_proprietario'
 
+  // 4.b Proteção dupla contra cédula com opção vazia (primeira barreira, fora da
+  // transação): recusa o lote inteiro antes de consumir o token de voto.
+  for (let i = 0; i < votos.length; i++) {
+    const v = votos[i]
+    const opcaoBruta = typeof v.opcao === 'string' ? v.opcao.trim() : ''
+    if (!v.itemId || !opcaoBruta) {
+      return e.json(400, {
+        success: false,
+        message:
+          'Cédula incompleta: há item de pauta sem opção de voto selecionada. Selecione Favorável, Contrário, Abstenção ou um candidato em TODOS os itens antes de confirmar.',
+      })
+    }
+  }
+
   for (let v of votos) {
     let itemRec
     try {
@@ -405,7 +419,10 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
         recibo_codigo: reciboCodigo,
       })
 
-      const hashCedula = calcularSha256(ultimoHashCedula + ':' + cedulaPayload)
+      // Captura o hash ANTERIOR de verdade ANTES de sobrescrever o ponteiro:
+      // hash_anterior[n] deve ser igual a hash_cedula[n-1] (a trilha fecha).
+      const hashAnteriorCedula = ultimoHashCedula
+      const hashCedula = calcularSha256(hashAnteriorCedula + ':' + cedulaPayload)
       ultimoHashCedula = hashCedula
       hashesCedulas.push(hashCedula)
 
@@ -422,7 +439,7 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       cedRec.set('unidade_hash', unidadeHash)
       cedRec.set('opcao', opcao) // 'candidato:<índice>' é permitido em item do modo eleição (0054)
       cedRec.set('timestamp', dataHoraAgora)
-      cedRec.set('hash_anterior', ultimoHashCedula)
+      cedRec.set('hash_anterior', hashAnteriorCedula)
       cedRec.set('hash_cedula', hashCedula)
       cedRec.set('recibo_codigo', reciboCodigo)
       cedRec.set('vinculo_votante', vinculoVotante)

@@ -481,6 +481,7 @@ export interface AuditoriaEventRecord extends RecordModel {
     | 'ata_publicada'
     | 'audio_transcricao'
     | 'documento_extracao'
+    | 'presenca_removida'
   data_hora?: string
   unidade?: string
   fator?: string
@@ -1364,6 +1365,18 @@ export const api = {
       unidade: unidadeId,
       tipo: 'presencial',
       data_hora: new Date().toISOString(),
+    })
+  },
+
+  /**
+   * Remove uma presença INDEVIDA de uma deliberação em votação (caso: credenciamento
+   * cancelado após voto de teste). Rota da Mesa via hook presenca_remover.js, que
+   * recusa após APURADA/PUBLICADA e grava o evento 'presenca_removida' na auditoria.
+   */
+  async removerPresenca(presencaId: string, motivo?: string) {
+    return pb.send<{ success: boolean; message: string }>('/backend/v1/presencas/remover', {
+      method: 'POST',
+      body: { presencaId, motivo: motivo || '' },
     })
   },
 

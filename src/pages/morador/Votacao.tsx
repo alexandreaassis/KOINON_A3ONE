@@ -306,13 +306,27 @@ export const VotacaoPage: React.FC = () => {
   // Exigir declaração de representante legal quando votante for locatário E houver pauta restrita a proprietários
   const exigeDeclaracaoRepresentante = isLocatario && temPautaSomenteProprietarios
 
-  // Verificar se todos os itens foram votados
+  // Verificar se todos os itens foram votados — opção precisa existir e não ser
+  // vazia (barreira de front contra cédula incompleta; o hook recusa de novo).
   const todosVotados =
-    itensPauta.length > 0 && itensPauta.every((item) => votosSelecionados[item.id])
+    itensPauta.length > 0 &&
+    itensPauta.every((item) => {
+      const opcao = votosSelecionados[item.id]
+      return typeof opcao === 'string' && opcao.trim() !== ''
+    })
 
   // 3. Confirmar e Registrar Cédula na Urna Criptográfica
   const handleConfirmarVotoFinal = async () => {
     if (!deliberacao || !tokenVoto) return
+    if (!todosVotados) {
+      toast({
+        title: 'Cédula incompleta',
+        description:
+          'Selecione a opção de voto (Favorável, Contrário, Abstenção ou candidato) em todos os itens antes de confirmar.',
+        variant: 'destructive',
+      })
+      return
+    }
     if (!isOnline) {
       toast({
         title: 'Modo Offline',
@@ -1138,7 +1152,9 @@ export const VotacaoPage: React.FC = () => {
             <Button
               size="sm"
               disabled={
-                enviandoVoto || (exigeDeclaracaoRepresentante && !declaracaoRepresentanteLegal)
+                enviandoVoto ||
+                !todosVotados ||
+                (exigeDeclaracaoRepresentante && !declaracaoRepresentanteLegal)
               }
               onClick={handleConfirmarVotoFinal}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold"

@@ -11,6 +11,7 @@ import {
   type CadastroUnidadeRecord,
 } from '@/lib/api'
 import { formatarCpf, validarCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import {
   formatarIdentificadorUnidade,
@@ -58,6 +59,7 @@ import {
   AlertTriangle,
   MessageCircle,
   Copy,
+  UserX,
 } from 'lucide-react'
 import {
   montarMensagemAssembleiaAberta,
@@ -81,6 +83,11 @@ export const PainelMesaPage: React.FC = () => {
   // Registro de presença presencial
   const [unidadePresencialId, setUnidadePresencialId] = useState<string>('')
   const [salvandoPresenca, setSalvandoPresenca] = useState(false)
+
+  // Remoção de presença indevida (ex.: credenciamento cancelado após voto de teste)
+  const [presencaParaRemover, setPresencaParaRemover] = useState<PresencaRecord | null>(null)
+  const [motivoRemocaoPresenca, setMotivoRemocaoPresenca] = useState('')
+  const [removendoPresenca, setRemovendoPresenca] = useState(false)
 
   // Edição da Mesa Diretora (Presidente e Secretário)
   const [modalMesaAberto, setModalMesaAberto] = useState(false)
@@ -233,6 +240,34 @@ export const PainelMesaPage: React.FC = () => {
   const quorumExigido = deliberacaoAtiva?.quorum_instalacao || 27 // 50% + 1
   const percentualQuorum = Math.min(100, Math.round((totalPresentes / quorumExigido) * 100))
   const quorumAtingido = totalPresentes >= quorumExigido
+
+  // Remoção de presença indevida (ex.: credenciamento cancelado após voto de teste).
+  // Ação registrada na trilha de auditoria pelo hook (evento 'presenca_removida').
+  const ehDeliberacaoEmVotacao =
+    deliberacaoAtiva?.status === 'ABERTA' || deliberacaoAtiva?.status === 'EM_VOTACAO'
+
+  const confirmarRemocaoPresenca = async () => {
+    if (!presencaParaRemover || !deliberacaoAtiva) return
+    setRemovendoPresenca(true)
+    try {
+      const resp = await api.removerPresenca(presencaParaRemover.id, motivoRemocaoPresenca)
+      toast({
+        title: 'Presença removida',
+        description: resp.message || 'A presença foi removida e a ação registrada na auditoria.',
+      })
+      setPresencaParaRemover(null)
+      setMotivoRemocaoPresenca('')
+      await selecionarDeliberacao(deliberacaoAtiva.id)
+    } catch (err: any) {
+      toast({
+        title: 'Não foi possível remover a presença',
+        description: getErrorMessage(err, 'Erro ao remover a presença indevida.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setRemovendoPresenca(false)
+    }
+  }
 
   // Lista de credenciados presentes elegíveis para a Mesa Diretora
   const sindicoPodePresidir = config?.sindico_pode_presidir_mesa ?? false
@@ -854,16 +889,32 @@ export const PainelMesaPage: React.FC = () => {
                             ({unid?.responsavel_nome || 'Condômino'})
                           </span>
                         </div>
-                        <Badge
-                          variant="outline"
-                          className={`shrink-0 text-center leading-normal ${
-                            p.tipo === 'presencial'
-                              ? 'border-amber-400 text-amber-800 bg-amber-50 text-[10px]'
-                              : 'border-cyan-400 text-cyan-800 bg-cyan-50 text-[10px]'
-                          }`}
-                        >
-                          {p.tipo === 'presencial' ? 'Física' : 'Remota'}
-                        </Badge>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Badge
+                            variant="outline"
+                            className={`text-center leading-normal ${
+                              p.tipo === 'presencial'
+                                ? 'border-amber-400 text-amber-800 bg-amber-50 text-[10px]'
+                                : 'border-cyan-400 text-cyan-800 bg-cyan-50 text-[10px]'
+                            }`}
+                          >
+                            {p.tipo === 'presencial' ? 'Física' : 'Remota'}
+                          </Badge>
+                          {p.tipo === 'remoto' && ehDeliberacaoEmVotacao && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 px-2 text-[10px] text-red-700 hover:text-red-800 hover:bg-red-50"
+                              onClick={() => {
+                                setMotivoRemocaoPresenca('')
+                                setPresencaParaRemover(p)
+                              }}
+                              aria-label={`Remover presença indevida de ${unid ? formatarIdentificadorUnidade(unid.identificador, unid.tipo_unidade, rotuloUnidade) : p.unidade}`}
+                            >
+                              <UserX className="h-3 w-3 mr-1" /> Remover
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     )
                   })
@@ -1190,6 +1241,96 @@ export const PainelMesaPage: React.FC = () => {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Remoção de Presença Indevida */}
+      <Dialog
+        open={!!presencaParaRemover}
+        onOpenChange={(aberto) => {
+          if (!aberto) {
+            setPresencaParaRemover(null)
+            setMotivoRemocaoPresenca('')
+          }
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-bold text-slate-900 flex items-center gap-2">
+              <UserX className="h-5 w-5 text-red-600" /> Remover Presença Indevida
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-600">
+              A presença sai da lista e da contagem de quórum. A ação é registrada na trilha de
+              auditoria (quem removeu, quando e qual unidade) e não pode ser desfeita.
+            </DialogDescription>
+          </DialogHeader>
+
+          {presencaParaRemover && (
+            <div className="py-2 text-xs space-y-2">
+              <p>
+                <strong>Unidade:</strong>{' '}
+                {(() => {
+                  const unid = unidades.find((u) => u.id === presencaParaRemover.unidade)
+                  return unid
+                    ? formatarIdentificadorUnidade(
+                        unid.identificador,
+                        unid.tipo_unidade,
+                        rotuloUnidade,
+                      )
+                    : presencaParaRemover.unidade
+                })()}
+                {' — '}
+                {unidades.find((u) => u.id === presencaParaRemover.unidade)?.responsavel_nome ||
+                  'Condômino'}
+              </p>
+              <p>
+                <strong>Tipo:</strong> {presencaParaRemover.tipo === 'remoto' ? 'Remota' : 'Física'}
+              </p>
+              <p>
+                <strong>Deliberação:</strong> {deliberacaoAtiva?.titulo}
+              </p>
+              <div className="space-y-1.5 pt-1">
+                <Label htmlFor="motivo-remocao-presenca" className="text-[11px] font-semibold">
+                  Motivo (registra na auditoria)
+                </Label>
+                <Input
+                  id="motivo-remocao-presenca"
+                  value={motivoRemocaoPresenca}
+                  onChange={(ev) => setMotivoRemocaoPresenca(ev.target.value)}
+                  placeholder="Ex.: credenciamento cancelado após voto de teste"
+                  maxLength={200}
+                  autoComplete="off"
+                />
+              </div>
+              <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                Atenção: cédulas já depositadas pela unidade permanecem na urna (cadeia SHA-256 não
+                permite exclusão). Se a unidade voltar a votar, a presença será recriada.
+              </p>
+            </div>
+          )}
+
+          <DialogFooter className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={removendoPresenca}
+              onClick={() => {
+                setPresencaParaRemover(null)
+                setMotivoRemocaoPresenca('')
+              }}
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              disabled={removendoPresenca}
+              onClick={confirmarRemocaoPresenca}
+              className="bg-red-600 hover:bg-red-700 text-white font-semibold"
+            >
+              <UserX className="mr-1.5 h-3.5 w-3.5" />
+              {removendoPresenca ? 'Removendo...' : 'Remover presença'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
