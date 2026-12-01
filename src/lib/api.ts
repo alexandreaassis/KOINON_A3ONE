@@ -1776,6 +1776,7 @@ export const api = {
   async atualizarUsuarioGestao(dados: {
     id: string
     name?: string
+    email?: string
     role?: UserRole
     cpf?: string
     unidade?: string

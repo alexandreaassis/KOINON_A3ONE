@@ -514,6 +514,40 @@ routerAdd('POST', '/backend/v1/admin/usuarios/atualizar', (e) => {
   const cpf =
     rawCpf !== undefined ? rawCpf.replace(/\D/g, '').slice(0, 11) : userAlvo.getString('cpf')
 
+  // E-mail da conta (opcional): validação de formato e unicidade antes de gravar.
+  // Permite à mesa corrigir o e-mail de acesso sem tocar no banco.
+  let emailAlterado = false
+  let emailFinal = emailAlvo
+  if (body.email !== undefined) {
+    const novoEmailRaw = String(body.email || '')
+      .trim()
+      .toLowerCase()
+    if (!novoEmailRaw) {
+      return e.json(400, { success: false, message: 'O e-mail da conta não pode ficar vazio.' })
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(novoEmailRaw)) {
+      return e.json(400, {
+        success: false,
+        message: 'E-mail inválido. Informe um endereço no formato nome@dominio.',
+      })
+    }
+    if (novoEmailRaw !== emailAlvo) {
+      try {
+        const existente = e.app.findAuthRecordByEmail('_pb_users_auth_', novoEmailRaw)
+        if (existente && existente.id !== userAlvo.id) {
+          return e.json(400, {
+            success: false,
+            message: 'Este e-mail já está em uso por outra conta. Escolha um endereço diferente.',
+          })
+        }
+      } catch (_) {
+        // E-mail livre
+      }
+      emailFinal = novoEmailRaw
+      emailAlterado = true
+    }
+  }
+
   // Campo multi-relação users.unidades (aceita array de ids ou string separada por vírgula)
   let unidadesIds = []
   let unidadesAlteradas = false
@@ -657,6 +691,14 @@ routerAdd('POST', '/backend/v1/admin/usuarios/atualizar', (e) => {
 
   // Aplicar alterações
   if (novoNome) userAlvo.set('name', novoNome)
+  if (emailAlterado) {
+    userAlvo.setEmail(emailFinal)
+    // Ao mudar o e-mail, a conta volta a exigir verificação de endereço:
+    // o usuário recebe o aviso padrão do PocketBase no próximo acesso.
+    try {
+      userAlvo.set('verified', false)
+    } catch (_) {}
+  }
   if (novoRole) userAlvo.set('role', novoRole)
   userAlvo.set('ativo', novoAtivo)
   // Troca de senha definida pela mesa/admin (se enviada pelo painel). A flag
@@ -696,6 +738,9 @@ routerAdd('POST', '/backend/v1/admin/usuarios/atualizar', (e) => {
   }
   if (roleAnterior !== novoRole) {
     descricaoMudanca += ` | Perfil: ${roleAnterior} -> ${novoRole}`
+  }
+  if (emailAlterado) {
+    descricaoMudanca += ` | E-mail: ${emailAlvo} -> ${emailFinal}`
   }
 
   registrarAuditoria(e.app, {

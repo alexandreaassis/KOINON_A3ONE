@@ -7,6 +7,7 @@ import {
   type UserRole,
   type UnidadeRecord,
   type LogAcessoRecord,
+  type CadastroUnidadeRecord,
 } from '@/lib/api'
 import {
   formatarIdentificadorUnidade,
@@ -44,6 +45,7 @@ import {
   UserPlus,
   KeyRound,
   Shield,
+  AlertTriangle,
   CheckCircle2,
   XCircle,
   Search,
@@ -66,6 +68,9 @@ import {
 import ModalEnviarMensagem from '@/components/mensagem/ModalEnviarMensagem'
 
 const ITENS_POR_PAGINA = 10
+
+// Formato mínimo de e-mail: algo@algo.tld (sem espaços)
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 /**
  * Resolve TODAS as unidades de um usuário: multi-relação users.unidades
@@ -105,6 +110,7 @@ export const GestaoUsuariosPage: React.FC = () => {
 
   const [usuarios, setUsuarios] = useState<UserRecord[]>([])
   const [unidades, setUnidades] = useState<UnidadeRecord[]>([])
+  const [cadastros, setCadastros] = useState<CadastroUnidadeRecord[]>([])
   const [carregando, setCarregando] = useState(true)
 
   // Filtros e busca
@@ -131,6 +137,8 @@ export const GestaoUsuariosPage: React.FC = () => {
   const [modalEditarAberto, setModalEditarAberto] = useState(false)
   const [usuarioEditando, setUsuarioEditando] = useState<UserRecord | null>(null)
   const [editNome, setEditNome] = useState('')
+  const [editEmail, setEditEmail] = useState('')
+  const [editEmailErro, setEditEmailErro] = useState<string | null>(null)
   const [editCpf, setEditCpf] = useState('')
   const [editCpfErro, setEditCpfErro] = useState<string | null>(null)
   const [editRole, setEditRole] = useState<UserRole>('morador')
@@ -153,9 +161,10 @@ export const GestaoUsuariosPage: React.FC = () => {
   const carregar = useCallback(async () => {
     setCarregando(true)
     try {
-      const [todosUsersRes, undsRes] = await Promise.allSettled([
+      const [todosUsersRes, undsRes, cadRes] = await Promise.allSettled([
         api.getTodosUsuarios(),
         api.getUnidades(),
+        api.getCadastrosUnidades({ statusAprovacao: 'aprovado' }),
       ])
 
       if (todosUsersRes.status === 'fulfilled') {
@@ -174,6 +183,12 @@ export const GestaoUsuariosPage: React.FC = () => {
         setUnidades(undsRes.value || [])
       } else {
         console.warn('Aviso ao carregar unidades:', undsRes.reason)
+      }
+
+      if (cadRes.status === 'fulfilled') {
+        setCadastros(cadRes.value || [])
+      } else {
+        console.warn('Aviso ao carregar cadastros de unidade:', cadRes.reason)
       }
     } catch (err) {
       console.error('Erro inesperado em carregar:', err)
@@ -265,10 +280,32 @@ export const GestaoUsuariosPage: React.FC = () => {
     setModalNovoAberto(true)
   }
 
+  // Aviso de descompasso: e-mail da conta diverge do e-mail do cadastro aprovado
+  // da unidade vinculada (ex.: rzlondrina@hotmail.com na conta, rzlondrina@gmail.com
+  // no cadastro da unidade) — ajuda a mesa a perceber a divergência antes de salvar.
+  const avisoDivergenciaEmail = useMemo(() => {
+    if (!usuarioEditando || !editEmail) return null
+    const emailConta = editEmail.trim().toLowerCase()
+    const cadastrosVinculados = cadastros.filter((c) =>
+      unidadesDeUsuario(usuarioEditando).includes(String(c.unidade || '')),
+    )
+    const divergentes = cadastrosVinculados.filter((c) => {
+      const emailCadastro = (c.email || '').trim().toLowerCase()
+      return emailCadastro && emailCadastro !== emailConta
+    })
+    if (divergentes.length === 0) return null
+    const pares = divergentes
+      .map((c) => `${c.responsavel_nome || 'cadastro'}: ${(c.email || '').trim().toLowerCase()}`)
+      .join('; ')
+    return `Atenção: o e-mail da conta (${emailConta}) difere do e-mail informado no cadastro da unidade vinculada (${pares}). Confirme com o morador qual endereço é o correto antes de salvar.`
+  }, [usuarioEditando, editEmail, cadastros])
+
   // Abrir Modal de Edição
   const abrirEditarUsuario = (u: UserRecord) => {
     setUsuarioEditando(u)
     setEditNome(u.name || '')
+    setEditEmail(u.email || '')
+    setEditEmailErro(null)
     setEditCpf(formatarCpf(u.cpf || ''))
     setEditCpfErro(null)
     setEditRole(u.role || 'morador')
@@ -343,6 +380,25 @@ export const GestaoUsuariosPage: React.FC = () => {
       return
     }
 
+    const emailNovo = editEmail.trim().toLowerCase()
+    if (!emailNovo) {
+      setEditEmailErro('Informe o e-mail da conta.')
+      return
+    }
+    if (!EMAIL_REGEX.test(emailNovo)) {
+      setEditEmailErro('E-mail inválido. Use o formato nome@dominio (ex.: morador@email.com).')
+      return
+    }
+    const duplicado = usuarios.find(
+      (u) => u.id !== usuarioEditando.id && (u.email || '').trim().toLowerCase() === emailNovo,
+    )
+    if (duplicado) {
+      setEditEmailErro(
+        `Este e-mail já está em uso por ${duplicado.name || 'outra conta'}. Escolha um endereço diferente.`,
+      )
+      return
+    }
+
     // Regras de segurança no front para feedback imediato
     if (currentUser?.id === usuarioEditando.id) {
       if (!editAtivo) {
@@ -385,6 +441,7 @@ export const GestaoUsuariosPage: React.FC = () => {
       const res = await api.atualizarUsuarioGestao({
         id: usuarioEditando.id,
         name: editNome.trim(),
+        email: emailNovo,
         role: editRole,
         cpf: rawCpf,
         unidades: editUnidadesIds,
@@ -1357,12 +1414,32 @@ export const GestaoUsuariosPage: React.FC = () => {
             </div>
 
             <div className="space-y-1">
-              <Label className="text-xs font-medium text-[#12314F]">E-mail (fixo)</Label>
+              <Label htmlFor="edit-email" className="text-xs font-medium text-[#12314F]">
+                E-mail
+              </Label>
               <Input
-                disabled
-                value={usuarioEditando?.email || ''}
-                className="text-xs h-9 border-[#D5DCE5] bg-[#F1F4F8]/50 text-[#5C6B7A] rounded-[10px] cursor-not-allowed"
+                id="edit-email"
+                type="email"
+                required
+                autoComplete="email"
+                value={editEmail}
+                onChange={(e) => {
+                  setEditEmail(e.target.value)
+                  setEditEmailErro(null)
+                }}
+                className={`text-xs h-9 border-[#D5DCE5] bg-white rounded-[10px] ${
+                  editEmailErro ? 'border-[#C75B39]' : ''
+                }`}
               />
+              {editEmailErro && (
+                <p className="text-[10px] text-[#C75B39] font-medium">{editEmailErro}</p>
+              )}
+              {avisoDivergenciaEmail && !editEmailErro && (
+                <div className="flex items-start gap-1.5 rounded-[8px] border border-[#B8860B]/40 bg-[#B8860B]/10 p-2">
+                  <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0 text-[#8a6a08]" />
+                  <p className="text-[10px] leading-snug text-[#6b5206]">{avisoDivergenciaEmail}</p>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
