@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-01T02:23:19.510Z",
+  "generatedAt": "2026-12-01T02:27:34.732Z",
   "collections": [
     {
       "name": "users",
@@ -632,13 +632,6 @@
           "system": false
         },
         {
-          "name": "opcao",
-          "type": "select",
-          "required": true,
-          "system": false,
-          "selectValues": ["favoravel", "contrario", "abstencao", "nulo", "branco"]
-        },
-        {
           "name": "timestamp",
           "type": "date",
           "required": false,
@@ -693,6 +686,12 @@
           "name": "declaracao_representante_legal",
           "type": "bool",
           "required": false,
+          "system": false
+        },
+        {
+          "name": "opcao",
+          "type": "text",
+          "required": true,
           "system": false
         }
       ],
