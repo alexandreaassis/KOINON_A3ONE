@@ -2,11 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   api,
+  normalizarModalidadePresencial,
   type DeliberacaoRecord,
   type ApuracaoItemResult,
   type ApuracaoResponse,
+  type ItemPautaRecord,
   type LancamentoFisicoRecord,
 } from '@/lib/api'
+import { PainelLancamentoFisico } from '@/pages/mesa/PainelLancamentoFisico'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -43,6 +46,7 @@ import {
   Video,
   Handshake,
   ChevronLeft,
+  PenLine,
 } from 'lucide-react'
 
 /** Quórum da pauta normalizado em % e rótulo legível. */
@@ -144,6 +148,7 @@ const ApuracaoAoVivoPage: React.FC = () => {
   const navigate = useNavigate()
   const [deliberacao, setDeliberacao] = useState<DeliberacaoRecord | null>(null)
   const [deliberacoes, setDeliberacoes] = useState<DeliberacaoRecord[]>([])
+  const [itens, setItens] = useState<ItemPautaRecord[]>([])
   const [apuracao, setApuracao] = useState<ApuracaoResponse['apuracao'] | null>(null)
   const [lancamentosFisicos, setLancamentosFisicos] = useState<LancamentoFisicoRecord[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -242,6 +247,28 @@ const ApuracaoAoVivoPage: React.FC = () => {
   useRealtime('lancamentos_fisicos', agendarRefetchDebounced, !!deliberacao)
   useRealtime('deliberacoes', agendarRefetchDebounced, !!deliberacao)
 
+  // Itens de pauta da deliberação monitorada — alimenta o painel de
+  // lançamento manual dos votos físicos (modalidade_presencial = 'manual').
+  useEffect(() => {
+    if (!deliberacao) {
+      setItens([])
+      return
+    }
+    let cancelado = false
+    api
+      .getItensPauta(deliberacao.id)
+      .then((lista) => {
+        if (!cancelado) setItens(lista)
+      })
+      .catch(() => {
+        if (!cancelado) setItens([])
+      })
+    return () => {
+      cancelado = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deliberacao?.id])
+
   const linhas: LinhaPautaApurada[] = useMemo(() => {
     if (!apuracao) return []
     const porItemFisico = new Map<string, LancamentoFisicoRecord>()
@@ -283,6 +310,11 @@ const ApuracaoAoVivoPage: React.FC = () => {
   const totalElegiveis = apuracao?.totalUnidadesElegiveis || 0
   const totalComparecimentos = apuracao?.totalComparecimentos || 0
   const presencas = apuracao?.presencas || { presencial: 0, remoto: 0, total: 0 }
+
+  // Painel de cédulas físicas só existe na modalidade 'manual' (migration 0053);
+  // na modalidade 'estacao' a urna presencial lança os votos diretamente.
+  const modalidadeManual =
+    !!deliberacao && normalizarModalidadePresencial(deliberacao.modalidade_presencial) === 'manual'
 
   const trocarDeliberacao = async (id: string) => {
     const d = deliberacoes.find((x) => x.id === id) || null
@@ -437,6 +469,32 @@ const ApuracaoAoVivoPage: React.FC = () => {
               </span>
             </p>
           </div>
+        )}
+
+        {/* Lançamento manual dos votos físicos — só na modalidade 'manual'
+            (na 'estacao' a urna presencial registra os votos diretamente). */}
+        {modalidadeManual && deliberacao && linhas.length > 0 && (
+          <Card className="border-[#0066FF]/30">
+            <CardHeader className="pb-2">
+              <CardTitle className="flex items-center gap-2 text-sm font-bold text-[#002B5E]">
+                <PenLine className="h-4 w-4 text-[#0066FF]" />
+                Cédulas físicas — lançamento pela mesa
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <PainelLancamentoFisico
+                deliberacao={deliberacao}
+                itens={itens}
+                onSalvo={() => {
+                  if (deliberacaoIdRef.current) {
+                    window.setTimeout(() => {
+                      if (montadoRef.current) recarregar(deliberacaoIdRef.current!, true)
+                    }, DEBOUNCE_MS)
+                  }
+                }}
+              />
+            </CardContent>
+          </Card>
         )}
       </div>
     </div>
