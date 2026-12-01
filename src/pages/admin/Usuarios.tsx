@@ -295,7 +295,7 @@ export const GestaoUsuariosPage: React.FC = () => {
     })
     if (divergentes.length === 0) return null
     const pares = divergentes
-      .map((c) => `${c.responsavel_nome || 'cadastro'}: ${(c.email || '').trim().toLowerCase()}`)
+      .map((c) => `${c.nome || 'cadastro'}: ${(c.email || '').trim().toLowerCase()}`)
       .join('; ')
     return `Atenção: o e-mail da conta (${emailConta}) difere do e-mail informado no cadastro da unidade vinculada (${pares}). Confirme com o morador qual endereço é o correto antes de salvar.`
   }, [usuarioEditando, editEmail, cadastros])
