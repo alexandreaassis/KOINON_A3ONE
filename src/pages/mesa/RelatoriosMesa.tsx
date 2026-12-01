@@ -1,6 +1,12 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { api, type DeliberacaoRecord, type UnidadeRecord, type ApuracaoResponse } from '@/lib/api'
+import {
+  api,
+  type DeliberacaoRecord,
+  type UnidadeRecord,
+  type ApuracaoResponse,
+  type LancamentoFisicoRecord,
+} from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
@@ -105,6 +111,13 @@ export const RelatoriosMesaPage: React.FC = () => {
     }
   }, [])
 
+  // Lançamentos físicos da deliberação selecionada (votos da mesa no plenário).
+  // Entram na consolidação do PDF (digital + físico), mesmo critério da
+  // Apuração ao Vivo. O gerador soma APENAS favoraveis/contrarios/abstencoes
+  // do lançamento — os votos por candidato já vêm consolidados do hook
+  // apuracao_boletim.js (nunca somar de novo).
+  const [lancamentosFisicos, setLancamentosFisicos] = useState<LancamentoFisicoRecord[]>([])
+
   // Carregar apuração ao trocar seleção
   useEffect(() => {
     if (!deliberacaoSelecionadaId) return
@@ -113,9 +126,15 @@ export const RelatoriosMesaPage: React.FC = () => {
     const carregarApuracao = async () => {
       setCarregandoApuracao(true)
       try {
-        const apuracaoData = await api.getApuracao(deliberacaoSelecionadaId)
+        const [apuracaoData, lanc] = await Promise.all([
+          api.getApuracao(deliberacaoSelecionadaId),
+          api
+            .getLancamentosFisicos(deliberacaoSelecionadaId)
+            .catch(() => [] as LancamentoFisicoRecord[]),
+        ])
         if (!cancel) {
           setApuracaoAtiva(apuracaoData)
+          setLancamentosFisicos(lanc)
           // Atualizar o item no comparativo com dados reais
           setResumosComparativos((prev) =>
             prev.map((item) => {
@@ -154,7 +173,7 @@ export const RelatoriosMesaPage: React.FC = () => {
 
   const deliberacaoAtual = deliberacoes.find((d) => d.id === deliberacaoSelecionadaId) || null
 
-  const handleGerarPdf = () => {
+  const handleGerarPdf = async () => {
     if (!deliberacaoAtual || !apuracaoAtiva) {
       toast({
         title: 'Dados não consolidados',
@@ -166,18 +185,19 @@ export const RelatoriosMesaPage: React.FC = () => {
 
     setGerandoPdf(true)
     try {
-      imprimirOuBaixarPdfConsolidado({
+      const { totalPaginas } = await imprimirOuBaixarPdfConsolidado({
         nomeCondominio,
         logoUrl,
         rotuloUnidade,
         deliberacao: deliberacaoAtual,
         apuracao: apuracaoAtiva.apuracao,
         unidades,
+        lancamentosFisicos,
         solicitanteNome: user?.name,
       })
       toast({
         title: 'Relatório gerado',
-        description: 'A janela de impressão A4 foi aberta para emissão do PDF.',
+        description: `PDF de ${totalPaginas} página(s) baixado com numeração "Página X de N".`,
       })
     } catch (err: any) {
       toast({

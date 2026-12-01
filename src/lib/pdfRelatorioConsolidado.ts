@@ -305,17 +305,15 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   <meta charset="utf-8" />
   <title>Relatório Consolidado de Assembleia — ${escapeHtml(dados.nomeCondominio)}</title>
   <style>
+    /* A numeração real de páginas ("Página X de N") NÃO vem daqui: o CSS
+       @page @bottom-center { content: counter(page) } não renderiza no
+       Chromium (rodapé saía vazio). Ela é gravada pelo jsPDF em
+       gerarPdfRelatorioConsolidadoBytes.ts (getNumberOfPages + setPage + text),
+       mesmo pipeline do edital e da lista de presença. */
     @page {
       size: A4 portrait;
       margin: 12mm 14mm 18mm 14mm;
-      /* Numeração real de páginas (renderizada pelo motor de impressão) */
-      @bottom-center {
-        content: "Página " counter(page) " de " counter(pages);
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-        font-size: 7.5pt;
-        color: #64748B;
-      }
-ec    }
+    }
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
@@ -597,7 +595,7 @@ ec    }
     </div>
   </div>
 
-  <!-- Rodapé Institucional (a numeração de páginas vem do @bottom-center) -->
+  <!-- Rodapé Institucional (a numeração de páginas é gravada pelo jsPDF) -->
   <div class="footer-doc">
     <div>
       Koinon — Sistema de Deliberação Eletrônica Condominial • Padrão A3ONE Soluções Integradas
@@ -611,27 +609,33 @@ ec    }
 </html>`
 }
 
-export function imprimirOuBaixarPdfConsolidado(dados: DadosRelatorioConsolidadoPdf): void {
-  const html = gerarHtmlRelatorioConsolidado(dados)
-  const printWindow = window.open('', '_blank', 'width=1000,height=800')
-
-  if (!printWindow) {
-    alert('A janela de impressão foi bloqueada pelo navegador. Permita pop-ups para gerar o PDF.')
-    return
-  }
-
-  printWindow.document.open()
-  printWindow.document.write(html)
-  printWindow.document.close()
-
-  printWindow.onload = () => {
-    setTimeout(() => {
-      try {
-        printWindow.focus()
-        printWindow.print()
-      } catch (err) {
-        console.error('Falha ao disparar print:', err)
-      }
-    }, 350)
-  }
+/**
+ * Gera o Relatório Consolidado em PDF com o pipeline jsPDF do projeto
+ * (montarContainerCaptura → capturarContainer → paginarCanvasPorBloco) e
+ * dispara o DOWNLOAD do arquivo — com o rodapé real "Página X de N" gravado
+ * pelo jsPDF em TODAS as páginas (o @bottom-center/counter(page) do CSS não
+ * renderiza no Chromium, rodapé saía vazio).
+ *
+ * A função continua síncrona do ponto de vista do chamador — a captura/
+ * paginação roda assíncrona em segundo plano; erros de geração são
+ * sinalizados pelo retorno da promise (o chamador pode aguardá-la).
+ */
+export function imprimirOuBaixarPdfConsolidado(
+  dados: DadosRelatorioConsolidadoPdf,
+): Promise<{ nomeArquivo: string; totalPaginas: number }> {
+  // Import dinâmico: o gerador de bytes importa gerarHtmlRelatorioConsolidado
+  // daqui — o carregamento tardio evita o ciclo de import no bundle.
+  return import('@/lib/pdf/gerarPdfRelatorioConsolidadoBytes')
+    .then(({ gerarPdfRelatorioConsolidadoBytes }) => gerarPdfRelatorioConsolidadoBytes(dados))
+    .then((prova) => {
+      const url = URL.createObjectURL(prova.blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = prova.nomeArquivo
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      setTimeout(() => URL.revokeObjectURL(url), 5000)
+      return { nomeArquivo: prova.nomeArquivo, totalPaginas: prova.totalPaginas }
+    })
 }
