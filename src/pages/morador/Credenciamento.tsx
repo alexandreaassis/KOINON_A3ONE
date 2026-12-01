@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { PainelProcuracao } from './credenciamento/PainelProcuracao'
 import { useAuth } from '@/context/AuthContext'
 import { useCondoConfig } from '@/context/CondoConfigContext'
@@ -33,6 +33,7 @@ import { toast } from '@/hooks/use-toast'
 import { formatarCpf, validarCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
 import { formatarIdentificadorUnidade, formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
 import { resolverNomeTitular } from '@/lib/titularUnidade'
+import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 import {
   UserCheck,
   UploadCloud,
@@ -62,20 +63,45 @@ export const CredenciamentoPage: React.FC = () => {
   // Unidade ativa do morador (selecionada no menu lateral)
   const unidadeAtiva = unidadeSelecionada
 
-  // Estado da Convocação / Edital publicado da deliberação ativa
+  // TODAS as assembleias EM_VOTACAO (pode haver mais de uma simultânea) e a
+  // selecionada — mesmo padrão da cabine /votacao (v0.0.272).
+  const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
   const [, setEditalAtivo] = useState<EditalDeliberacaoRecord | null>(null)
   const [convocacaoPublicada, setConvocacaoPublicada] = useState<boolean>(false)
   const [verificandoEdital, setVerificandoEdital] = useState<boolean>(true)
 
-  // Carrega deliberação ativa e valida se a convocação/edital está publicado
+  // Carrega TODAS as deliberações EM_VOTACAO, escolhe a assembleia em que a
+  // unidade ainda PODE votar (sem comparecimento e sem presença presencial —
+  // caso da unidade 1102 com presença presencial na assembleia mais recente) e
+  // valida se a convocação/edital da selecionada está publicado.
   useEffect(() => {
     let ativo = true
     const verificarConvocacao = async () => {
       setVerificandoEdital(true)
       try {
-        const delib = await api.getDeliberacaoAtiva()
+        const delibs = await api.getDeliberacoesEmVotacao()
         if (!ativo) return
+        setDeliberacoesAbertas(delibs)
+
+        let delib = delibs[0] ?? null
+        if (delibs.length > 1 && unidadeAtiva) {
+          const [comps, presencasPorDelib] = await Promise.all([
+            Promise.all(
+              delibs.map((d) => api.getComparecimento(d.id, unidadeAtiva.id).catch(() => null)),
+            ),
+            Promise.all(delibs.map((d) => api.getPresencas(d.id).catch(() => []))),
+          ])
+          if (!ativo) return
+          const idxLivre = delibs.findIndex((d, i) => {
+            const presencas = Array.isArray(presencasPorDelib[i]) ? presencasPorDelib[i] : []
+            return (
+              !comps[i] &&
+              !presencas.some((p) => p.unidade === unidadeAtiva.id && p.tipo === 'presencial')
+            )
+          })
+          if (idxLivre >= 0) delib = delibs[idxLivre]
+        }
         setDeliberacaoAtiva(delib)
 
         if (delib) {
@@ -107,7 +133,37 @@ export const CredenciamentoPage: React.FC = () => {
     return () => {
       ativo = false
     }
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unidadeAtiva?.id])
+
+  // Ao trocar de assembleia no seletor: recalcular convocação publicada da
+  // escolhida (a validação do formulário é por deliberação).
+  const trocarDeliberacao = useCallback(
+    async (id: string) => {
+      const alvo = deliberacoesAbertas.find((d) => d.id === id)
+      if (!alvo || alvo.id === deliberacaoAtiva?.id) return
+      setDeliberacaoAtiva(alvo)
+      setVerificandoEdital(true)
+      try {
+        const edital = await api.getEditalPorDeliberacao(alvo.id)
+        const isPublicado =
+          edital?.status === 'publicado' ||
+          alvo.status === 'ABERTA' ||
+          alvo.status === 'EM_VOTACAO' ||
+          alvo.status === 'ENCERRADA' ||
+          alvo.status === 'APURADA' ||
+          alvo.status === 'PUBLICADA'
+        setConvocacaoPublicada(isPublicado)
+      } catch (err) {
+        console.error('Erro ao verificar edital da assembleia selecionada:', err)
+        setConvocacaoPublicada(false)
+      } finally {
+        setVerificandoEdital(false)
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    },
+    [deliberacoesAbertas, deliberacaoAtiva?.id],
+  )
 
   // Carrega credenciamento existente para a unidade ativa no formulário
   useEffect(() => {
@@ -268,6 +324,13 @@ export const CredenciamentoPage: React.FC = () => {
           promitente ou procurador).
         </p>
       </div>
+
+      {/* Seletor entre assembleias simultâneas EM_VOTACAO (some com 1 só) */}
+      <SeletorDeliberacao
+        delibs={deliberacoesAbertas}
+        selecionadaId={deliberacaoAtiva?.id ?? null}
+        onSelecionar={trocarDeliberacao}
+      />
 
       {/* Alerta de Bloqueio: Convocação Não Publicada */}
       {!verificandoEdital && !convocacaoPublicada && (

@@ -140,14 +140,11 @@ export const PainelProcuracao: React.FC<PainelProcuracaoProps> = ({ deliberacaoA
     let ativo = true
     const carregar = async () => {
       try {
-        const todas = await api.getDeliberacoes()
+        // Mesmo critério do seletor de assembleia: só assembleias com votação
+        // aberta (EM_VOTACAO) — procuração vale para a deliberação em votação.
+        const abertas = await api.getDeliberacoesEmVotacao()
         if (!ativo) return
-        const vigentes = todas
-          .filter((d) => {
-            const s = d.status || ''
-            return s !== 'PUBLICADA' && s !== 'ENCERRADA'
-          })
-          .slice(0, 10)
+        const vigentes = abertas.slice(0, 10)
         setAssembleias(
           vigentes.map((d) => ({ id: d.id, titulo: d.titulo, status: d.status || '' })),
         )

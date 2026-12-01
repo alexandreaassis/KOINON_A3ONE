@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import {
   api,
   type DeliberacaoRecord,
@@ -36,9 +36,13 @@ import {
   Vote,
   Sparkles,
 } from 'lucide-react'
+import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 
 export const DocumentosAssembleiaMoradorPage: React.FC = () => {
   const { nomeCondominio } = useCondoConfig()
+  // TODAS as assembleias EM_VOTACAO (pode haver mais de uma simultânea) e a
+  // selecionada — mesmo padrão da cabine /votacao (v0.0.272).
+  const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
   const [documentos, setDocumentos] = useState<DocumentoPautaRecord[]>([])
   const [carregando, setCarregando] = useState(true)
@@ -47,23 +51,71 @@ export const DocumentosAssembleiaMoradorPage: React.FC = () => {
   const [docModal, setDocModal] = useState<DocumentoPautaRecord | null>(null)
 
   useEffect(() => {
+    let ativo = true
     const carregar = async () => {
       setCarregando(true)
       try {
-        const delib = await api.getDeliberacaoAtiva()
-        setDeliberacaoAtiva(delib)
-        if (delib) {
-          const docs = await api.getDocumentosPauta(delib.id)
-          setDocumentos(docs)
-        }
+        const delibs = await api.getDeliberacoesEmVotacao()
+        if (!ativo) return
+        setDeliberacoesAbertas(delibs)
+        setDeliberacaoAtiva(delibs[0] ?? null)
       } catch (err) {
-        console.error('Erro ao carregar documentos da assembleia:', err)
+        console.error('Erro ao carregar assembleias em votação:', err)
+        // Fallback: comportamento anterior (apenas a mais recente)
+        try {
+          const delib = await api.getDeliberacaoAtiva()
+          if (!ativo) return
+          setDeliberacoesAbertas(delib ? [delib] : [])
+          setDeliberacaoAtiva(delib)
+        } catch (errFallback) {
+          console.error('Erro no fallback de assembleia ativa:', errFallback)
+        }
       } finally {
-        setCarregando(false)
+        if (ativo) setCarregando(false)
       }
     }
     carregar()
+    return () => {
+      ativo = false
+    }
   }, [])
+
+  // Documentos sempre amarrados à assembleia selecionada no seletor.
+  useEffect(() => {
+    let ativo = true
+    const carregarDocs = async () => {
+      if (!deliberacaoAtiva) {
+        setDocumentos([])
+        return
+      }
+      try {
+        const docs = await api.getDocumentosPauta(deliberacaoAtiva.id)
+        if (!ativo) return
+        setDocumentos(docs)
+      } catch (err) {
+        console.error('Erro ao carregar documentos da assembleia:', err)
+      } finally {
+        if (ativo) setCarregando(false)
+      }
+    }
+    carregarDocs()
+    return () => {
+      ativo = false
+    }
+  }, [deliberacaoAtiva?.id])
+
+  // Ao trocar de assembleia no seletor: trocar o conjunto de documentos.
+  const trocarDeliberacao = useCallback(
+    (id: string) => {
+      if (id === deliberacaoAtiva?.id) return
+      const alvo = deliberacoesAbertas.find((d) => d.id === id) || null
+      if (!alvo) return
+      setCarregando(true)
+      setDeliberacaoAtiva(alvo)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deliberacoesAbertas, deliberacaoAtiva?.id],
+  )
 
   const getArquivoUrl = (doc: DocumentoPautaRecord) => {
     if (!doc.arquivo) return ''
@@ -116,6 +168,13 @@ export const DocumentosAssembleiaMoradorPage: React.FC = () => {
           candidatos em pauta no {nomeCondominio}.
         </p>
       </div>
+
+      {/* Seletor entre assembleias simultâneas EM_VOTACAO (some com 1 só) */}
+      <SeletorDeliberacao
+        delibs={deliberacoesAbertas}
+        selecionadaId={deliberacaoAtiva?.id ?? null}
+        onSelecionar={trocarDeliberacao}
+      />
 
       {deliberacaoAtiva ? (
         <div className="space-y-4">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/context/AuthContext'
 import { useCondoConfig } from '@/context/CondoConfigContext'
@@ -38,6 +38,7 @@ import {
   AlertTriangle,
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
+import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 
 export const MinhaSituacaoPage: React.FC = () => {
   const { user, unidadeSelecionada } = useAuth()
@@ -45,6 +46,9 @@ export const MinhaSituacaoPage: React.FC = () => {
   const navigate = useNavigate()
 
   const [credenciamento, setCredenciamento] = useState<CredenciamentoRecord | null>(null)
+  // TODAS as assembleias EM_VOTACAO (pode haver mais de uma simultânea) e a
+  // selecionada — mesmo padrão da cabine /votacao (v0.0.272).
+  const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
   const [comprovante, setComprovante] = useState<ComprovanteRecord | null>(null)
   const [jaVotou, setJaVotou] = useState(false)
@@ -63,13 +67,38 @@ export const MinhaSituacaoPage: React.FC = () => {
       }
       setCarregando(true)
       try {
-        const [cred, delib] = await Promise.all([
+        const [cred, delibs] = await Promise.all([
           api.getCredenciamentoPorUnidade(unidadeSelecionada.id),
-          api.getDeliberacaoAtiva(),
+          api.getDeliberacoesEmVotacao(),
         ])
 
         if (!ativo) return
         setCredenciamento(cred)
+        setDeliberacoesAbertas(delibs)
+
+        // Priorizar a assembleia em que a unidade ainda PODE votar (sem
+        // comparecimento e sem presença presencial naquela deliberação) —
+        // nunca presa na mais recente (caso da unidade 1102).
+        let delib = delibs[0] ?? null
+        if (delibs.length > 1) {
+          const [comps, presencasPorDelib] = await Promise.all([
+            Promise.all(
+              delibs.map((d) =>
+                api.getComparecimento(d.id, unidadeSelecionada.id).catch(() => null),
+              ),
+            ),
+            Promise.all(delibs.map((d) => api.getPresencas(d.id).catch(() => []))),
+          ])
+          if (!ativo) return
+          const idxLivre = delibs.findIndex((d, i) => {
+            const presencas = Array.isArray(presencasPorDelib[i]) ? presencasPorDelib[i] : []
+            return (
+              !comps[i] &&
+              !presencas.some((p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial')
+            )
+          })
+          if (idxLivre >= 0) delib = delibs[idxLivre]
+        }
         setDeliberacaoAtiva(delib)
 
         if (delib) {
@@ -100,6 +129,37 @@ export const MinhaSituacaoPage: React.FC = () => {
       ativo = false
     }
   }, [unidadeSelecionada])
+
+  // Ao trocar de assembleia no seletor: recarregar status (voto/presença) da
+  // escolhida — o banner reflete a assembleia selecionada.
+  const trocarDeliberacao = useCallback(
+    async (id: string) => {
+      if (!unidadeSelecionada) return
+      const alvo = deliberacoesAbertas.find((d) => d.id === id)
+      if (!alvo || alvo.id === deliberacaoAtiva?.id) return
+      setDeliberacaoAtiva(alvo)
+      setJaVotou(false)
+      setIsPresencial(false)
+      setComprovante(null)
+      try {
+        const comp = await api.getComparecimento(alvo.id, unidadeSelecionada.id)
+        setJaVotou(!!comp)
+
+        const presencas = await api.getPresencas(alvo.id)
+        setIsPresencial(
+          presencas.some((p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial'),
+        )
+
+        const comps = await api.getComprovantesPorUnidade(unidadeSelecionada.id)
+        const compDelib = comps.find((c) => c.deliberacao === alvo.id)
+        setComprovante(compDelib || comps[0] || null)
+      } catch (err) {
+        console.error('Erro ao carregar status da assembleia selecionada:', err)
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [deliberacoesAbertas, deliberacaoAtiva?.id, unidadeSelecionada],
+  )
 
   // Nome do titular da unidade: cadastros_unidade → fallback responsavel_nome.
   useEffect(() => {
@@ -280,6 +340,13 @@ export const MinhaSituacaoPage: React.FC = () => {
         </div>
       </div>
 
+      {/* Seletor entre assembleias simultâneas EM_VOTACAO (some com 1 só) */}
+      <SeletorDeliberacao
+        delibs={deliberacoesAbertas}
+        selecionadaId={deliberacaoAtiva?.id ?? null}
+        onSelecionar={trocarDeliberacao}
+      />
+
       {/* Grid: Dados da Unidade + Status de Credenciamento */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Card: Dados Cadastrais da Unidade */}
@@ -375,7 +442,8 @@ export const MinhaSituacaoPage: React.FC = () => {
                 <AlertDescription className="text-xs">
                   A mesa diretora registrou a presença física do representante desta unidade no
                   local da assembleia. Para evitar duplicidade de votos, o canal de votação
-                  eletrônica remota está bloqueado.
+                  eletrônica remota está bloqueado. Se houver outra assembleia em votação, escolha-a
+                  no seletor acima.
                 </AlertDescription>
               </Alert>
             )}
@@ -387,7 +455,8 @@ export const MinhaSituacaoPage: React.FC = () => {
                     <p className="text-sm font-bold text-emerald-950">Voto Computado com Sucesso</p>
                     <p className="text-xs text-emerald-800">
                       Sua unidade já participou desta deliberação. O voto é irretratável e protegido
-                      por chave criptográfica.
+                      por chave criptográfica. Se houver outra assembleia em votação, escolha-a no
+                      seletor acima.
                     </p>
                   </div>
                 </div>
@@ -453,8 +522,8 @@ export const MinhaSituacaoPage: React.FC = () => {
           <div>
             <h4 className="font-semibold text-slate-900 mb-1">Duplo Fator de Posse (OTP)</h4>
             <p>
-              O voto só é liberado após verificação por código SMS/WhatsApp exclusivo enviado ao
-              celular cadastrado da unidade.
+              O voto só é liberado após verificação por código exclusivo enviado ao e-mail/celular
+              cadastrado da unidade.
             </p>
           </div>
         </div>
