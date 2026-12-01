@@ -350,17 +350,10 @@ export const DocumentosEditalPage: React.FC = () => {
               editalSalvo.disposicoes_gerais ||
               'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
             regrasParticipacao: editalSalvo.regras_participacao || defaultRegras,
-            sindicoNome:
-              editalSalvo.sindico_nome ||
-              assEdital?.assinante_nome ||
-              delibAtual.mesa_presidente_nome ||
-              '',
-            sindicoCpf: formatarCpf(
-              editalSalvo.sindico_cpf ||
-                assEdital?.assinante_cpf ||
-                delibAtual.mesa_presidente_cpf ||
-                '',
-            ),
+            // O assinante do edital é SEMPRE o convocante (nome + CPF do
+            // convocante) — nunca o Presidente da Mesa, que assina apenas a ata.
+            sindicoNome: editalSalvo.sindico_nome || assEdital?.assinante_nome || '',
+            sindicoCpf: formatarCpf(editalSalvo.sindico_cpf || assEdital?.assinante_cpf || ''),
             cargoConvocante:
               editalSalvo.cargo_convocante || `Representante Legal do ${nomeCondominio}`,
           })
@@ -411,10 +404,10 @@ export const DocumentosEditalPage: React.FC = () => {
             disposicoesGerais:
               'Os condôminos poderão votar presencialmente ou por meio da Plataforma Virtual Koinon. É admitida representação por procuração com firma reconhecida ou assinatura eletrônica idônea.',
             regrasParticipacao: defaultRegras,
-            sindicoNome: assEdital?.assinante_nome || delibAtual.mesa_presidente_nome || '',
-            sindicoCpf: formatarCpf(
-              assEdital?.assinante_cpf || delibAtual.mesa_presidente_cpf || '',
-            ),
+            // O assinante do edital é SEMPRE o convocante (nome + CPF do
+            // convocante) — nunca o Presidente da Mesa, que assina apenas a ata.
+            sindicoNome: assEdital?.assinante_nome || '',
+            sindicoCpf: formatarCpf(assEdital?.assinante_cpf || ''),
             cargoConvocante: `Representante Legal do ${nomeCondominio}`,
           })
 

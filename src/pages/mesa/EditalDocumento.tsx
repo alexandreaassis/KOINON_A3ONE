@@ -111,17 +111,11 @@ export const EditalDocumentoPage: React.FC = () => {
         regrasParticipacao:
           editalSalvo?.regras_participacao ||
           `• Quórum de aprovação por matéria: ${deliberacao.quorum_materia || 'Maioria simples'}.\n• Voto de condômino inadimplente: ${deliberacao.inadimplente_pode_votar ? 'Permitido' : 'Vedado'} (conforme convenção).\n• Voto de locatário: ${deliberacao.locatario_pode_votar ? 'Permitido' : 'Vedado'}.\n• Modalidade de voto: ${deliberacao.tipo_cedula === 'secreta' ? 'Cédula Secreta com criptografia SHA-256' : 'Votação Aberta Nominal'}.`,
+        // O assinante do edital é SEMPRE o convocante (nome + CPF do
+        // convocante) — nunca o Presidente da Mesa, que assina apenas a ata.
         sindicoNome:
-          editalSalvo?.sindico_nome ||
-          assinatura?.assinante_nome ||
-          deliberacao.mesa_presidente_nome ||
-          'Síndico(a) / Mesa Diretora',
-        sindicoCpf: formatarCpf(
-          editalSalvo?.sindico_cpf ||
-            assinatura?.assinante_cpf ||
-            deliberacao.mesa_presidente_cpf ||
-            '',
-        ),
+          editalSalvo?.sindico_nome || assinatura?.assinante_nome || 'Síndico(a) / Mesa Diretora',
+        sindicoCpf: formatarCpf(editalSalvo?.sindico_cpf || assinatura?.assinante_cpf || ''),
         cargoConvocante:
           editalSalvo?.cargo_convocante || `Representante Legal do ${nomeCondominio}`,
         status: editalSalvo?.status || (assinatura ? 'assinado' : 'rascunho'),

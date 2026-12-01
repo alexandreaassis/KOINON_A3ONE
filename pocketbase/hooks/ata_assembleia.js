@@ -166,12 +166,24 @@ routerAdd('POST', '/backend/v1/atas/gerar-ia', (e) => {
         }
       } catch (_) {}
 
-      // Lançamentos físicos da mesa (contagem por candidato, migration 0055)
+      // Lançamentos físicos da mesa (migration 0055): somam nas contagens
+      // favoráveis/contrários/abstenções (itens comuns) E por candidato
+      // (eleições) — consolidação idêntica à da Apuração ao Vivo / Boletim.
       try {
-        const lans = e.app.findRecordsByFilter('lancamentos_fisicos', 'item = {:itId}', '', 10, 0, {
-          itId: itemId,
-        })
+        const lans = e.app.findRecordsByFilter(
+          'lancamentos_fisicos',
+          'item = {:itId}',
+          '',
+          100,
+          0,
+          {
+            itId: itemId,
+          },
+        )
         for (let l of lans) {
+          fav += parseInt(l.getString('favoraveis'), 10) || 0
+          cont += parseInt(l.getString('contrarios'), 10) || 0
+          abs += parseInt(l.getString('abstencoes'), 10) || 0
           const rawVpc = l.getString('votos_por_candidato')
           if (rawVpc) {
             const arr = JSON.parse(rawVpc) || []
