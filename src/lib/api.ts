@@ -1017,6 +1017,43 @@ export const api = {
     }
   },
 
+  /**
+   * Retorna TODAS as deliberações com status EM_VOTACAO (assembleias abertas em
+   * votação simultaneamente). Usado pelo seletor de assembleia nas telas do
+   * morador e da mesa — com uma só deliberação, o comportamento é idêntico ao
+   * de antes (lista de 1 item).
+   */
+  async getDeliberacoesEmVotacao(): Promise<DeliberacaoRecord[]> {
+    try {
+      const list = await pb.collection('deliberacoes').getFullList<DeliberacaoRecord>({
+        filter: "status = 'EM_VOTACAO'",
+        sort: '-created',
+        requestKey: 'delibs_em_votacao',
+      })
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('koinon:network-status', { detail: { online: true } }))
+      }
+      return list || []
+    } catch (err: any) {
+      const isNetwork =
+        err?.name === 'TypeError' ||
+        err?.message?.includes('Failed to fetch') ||
+        err?.message?.includes('NetworkError') ||
+        err?.status === 0 ||
+        !err?.status
+      if (isNetwork && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent('koinon:network-status', { detail: { online: false, error: err } }),
+        )
+      }
+      console.warn(
+        'api.getDeliberacoesEmVotacao: falha graciosa ao consultar deliberações:',
+        err?.message || err,
+      )
+      return []
+    }
+  },
+
   async createDeliberacao(data: Partial<DeliberacaoRecord>) {
     return pb.collection('deliberacoes').create<DeliberacaoRecord>(data)
   },
