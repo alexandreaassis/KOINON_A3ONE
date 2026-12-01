@@ -251,6 +251,13 @@ export type TipoEleicao = 'regular' | 'eleicao'
 export interface CandidatoEleicao {
   nome: string
   cargo?: string
+  /**
+   * Quantidade de vagas do cargo disputado (eleição multipartidária).
+   * Obrigatório igual para todos os candidatos do MESMO cargo; ausente = 1.
+   * Guardado dentro de cada objeto de candidatos_eleicao — sem migration nova
+   * e sem tocar nas cédulas já registradas (candidato:<índice>).
+   */
+  vagas?: number
 }
 
 /**
@@ -269,12 +276,16 @@ export function normalizarCandidatosEleicao(valor: unknown): CandidatoEleicao[] 
   if (!Array.isArray(dados)) return []
   return dados
     .filter(
-      (c): c is { nome?: unknown; cargo?: unknown } =>
+      (c): c is { nome?: unknown; cargo?: unknown; vagas?: unknown } =>
         !!c && typeof c === 'object' && 'nome' in (c as Record<string, unknown>),
     )
     .map((c) => ({
       nome: typeof c.nome === 'string' ? c.nome : String(c.nome ?? ''),
       cargo: typeof c.cargo === 'string' ? c.cargo : undefined,
+      vagas:
+        typeof c.vagas === 'number' && Number.isFinite(c.vagas) && c.vagas >= 1
+          ? Math.round(c.vagas)
+          : undefined,
     }))
     .filter((c) => c.nome.trim() !== '')
 }

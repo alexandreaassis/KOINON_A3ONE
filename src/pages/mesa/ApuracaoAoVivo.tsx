@@ -31,6 +31,7 @@ import {
   type ResultadoItemPauta,
 } from '@/lib/tituloItemPauta'
 import { useRealtime } from '@/hooks/use-realtime'
+import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import {
   Activity,
   ThumbsUp,
@@ -533,7 +534,8 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
   const { item, quorum, votos, temFisico, totalParticipantes } = linha
   const { favoravel, desfavoravel, nulo, abstencao, total: totalVotos } = votos
 
-  // Item de ELEIÇÃO: mostra contagem por candidato em vez de Favorável/Contrário.
+  // Item de ELEIÇÃO: contagem por candidato agrupada POR CARGO (vagas por
+  // cargo — eleição multipartidária). Cargos diferentes nunca competem entre si.
   const candidatos = Array.isArray(item.candidatos_eleicao) ? item.candidatos_eleicao : []
   const ehEleicao = item.tipo_eleicao === 'eleicao' && candidatos.length > 0
   const porCandidato = Array.isArray(item.porCandidato) ? item.porCandidato : []
@@ -541,14 +543,10 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
   const eleicaoInfo = (() => {
     if (!ehEleicao) return null
     const totais = porCandidato.map((p) => p.total || 0)
-    const maxVotos = Math.max(0, ...totais)
     const totalEleicao = totais.reduce((s, v) => s + v, 0)
-    const lideres = totais
-      .map((v, i) => ({ v, i }))
-      .filter((x) => x.v === maxVotos && maxVotos > 0)
-      .map((x) => x.i)
-    const empate = lideres.length > 1
-    return { maxVotos, totalEleicao, lideres, empate }
+    const cargos = apurarEleicaoPorCargo(candidatos, totais)
+    const empateReal = cargos.some((c) => c.empate)
+    return { totalEleicao, cargos, empate: empateReal }
   })()
 
   const percFavor = totalVotos > 0 ? (favoravel / Math.max(1, totalVotos)) * 100 : 0
@@ -600,59 +598,84 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pb-4 pt-3">
-        {/* ELEIÇÃO: contagem por candidato + selo "Eleito" no mais votado */}
+        {/* ELEIÇÃO: contagem por candidato agrupada POR CARGO, com selo "Eleito"
+            para os N mais votados de cada cargo (N = vagas do cargo) */}
         {ehEleicao && eleicaoInfo ? (
-          <div className="space-y-2">
+          <div className="space-y-3">
             {eleicaoInfo.empate && (
               <Alert className="border-amber-300 bg-amber-50 text-amber-950">
-                <AlertTitle className="text-xs font-bold">Empate na apuração</AlertTitle>
+                <AlertTitle className="text-xs font-bold">Empate na disputa de vaga</AlertTitle>
                 <AlertDescription className="text-xs">
-                  Há mais de um candidato com {eleicaoInfo.maxVotos} voto(s). A mesa diretora deve
-                  decidir o desempate conforme o regimento.
+                  Há empate na última vaga de um dos cargos. A mesa diretora deve decidir o
+                  desempate conforme o regimento.
                 </AlertDescription>
               </Alert>
             )}
-            <div className="grid grid-cols-1 gap-2">
-              {candidatos.map((candidato, i) => {
-                const qtd = porCandidato[i]?.total || 0
-                const perc =
-                  eleicaoInfo.totalEleicao > 0 ? (qtd / eleicaoInfo.totalEleicao) * 100 : 0
-                const eleito = !eleicaoInfo.empate && eleicaoInfo.lideres.includes(i)
-                return (
-                  <div
-                    key={`${item.id}-cand-${i}`}
-                    className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
-                      eleito ? 'border-green-300 bg-green-50/60' : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-slate-900">
-                        {candidato.nome}
-                      </p>
-                      {candidato.cargo && (
-                        <p className="truncate text-[11px] text-slate-500">{candidato.cargo}</p>
-                      )}
-                    </div>
-                    <div className="flex shrink-0 items-center gap-2">
-                      {eleito && (
-                        <Badge className="bg-green-600 text-white gap-1">
-                          <CheckCircle2 className="h-3 w-3" /> Eleito
-                        </Badge>
-                      )}
-                      <div className="w-24 space-y-1">
-                        <p className="text-right text-sm font-bold text-[#002B5E]">{qtd}</p>
-                        <div className="h-1.5 rounded-full bg-slate-200 opacity-60" aria-hidden>
-                          <div
-                            className="h-1.5 rounded-full bg-[#0066FF]"
-                            style={{ width: `${Math.min(100, perc)}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
+            {eleicaoInfo.cargos.map((cargo) => {
+              const totalCargo = cargo.totalVotos
+              return (
+                <div key={`${item.id}-cargo-${cargo.cargo}`} className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold uppercase tracking-wide text-[#002B5E]">
+                      {cargo.cargo}
+                    </p>
+                    <Badge variant="outline" className="text-[10px]">
+                      {cargo.vagas} vaga(s) • {cargo.eleitosCount} eleito(s)
+                    </Badge>
                   </div>
-                )
-              })}
-            </div>
+                  <div className="grid grid-cols-1 gap-2">
+                    {cargo.situacoes.map((situacao) => {
+                      const perc = totalCargo > 0 ? (situacao.total / totalCargo) * 100 : 0
+                      const eleito = situacao.eleito && !situacao.empate
+                      return (
+                        <div
+                          key={`${item.id}-cand-${situacao.indice}`}
+                          className={`flex items-center justify-between gap-2 rounded-xl border p-3 ${
+                            eleito
+                              ? 'border-green-300 bg-green-50/60'
+                              : situacao.empate
+                                ? 'border-amber-300 bg-amber-50/60'
+                                : 'border-slate-200 bg-white'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-900">
+                              {situacao.nome}
+                            </p>
+                            {situacao.empate && (
+                              <p className="text-[11px] text-amber-700">
+                                Empatado na última vaga — decisão da mesa
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            {situacao.eleito && !situacao.empate && (
+                              <Badge className="bg-green-600 text-white gap-1">
+                                <CheckCircle2 className="h-3 w-3" /> Eleito
+                              </Badge>
+                            )}
+                            <div className="w-24 space-y-1">
+                              <p className="text-right text-sm font-bold text-[#002B5E]">
+                                {situacao.total}
+                              </p>
+                              <div
+                                className="h-1.5 rounded-full bg-slate-200 opacity-60"
+                                aria-hidden
+                              >
+                                <div
+                                  className="h-1.5 rounded-full bg-[#0066FF]"
+                                  style={{ width: `${Math.min(100, perc)}%` }}
+                                />
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         ) : (
           <div className="grid grid-cols-3 gap-2">

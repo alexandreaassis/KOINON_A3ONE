@@ -188,36 +188,77 @@ routerAdd('POST', '/backend/v1/atas/gerar-ia', (e) => {
         const totalCand = votosPorCandidato.reduce(function (s, v) {
           return s + v
         }, 0)
-        const maxVotos = Math.max.apply(null, votosPorCandidato.concat([0]))
-        const lideresIdx = []
-        for (let i = 0; i < votosPorCandidato.length; i++) {
-          if (maxVotos > 0 && votosPorCandidato[i] === maxVotos) lideresIdx.push(i)
+
+        // Apuração POR CARGO (eleição multipartidária): candidatos do mesmo
+        // cargo disputam apenas as vagas do próprio cargo. Os N mais votados
+        // de cada cargo (N = vagas, default 1) são ELEITOS; empate na última
+        // vaga do cargo fica para decisão da mesa. Cargos NUNCA competem entre si.
+        const ordemCargo = []
+        const mapaCargo = {}
+        for (let i = 0; i < candidatosItem.length; i++) {
+          const cargoNome = (candidatosItem[i] && candidatosItem[i].cargo) || 'Cargo não informado'
+          if (!mapaCargo[cargoNome]) {
+            mapaCargo[cargoNome] = { vagas: 1, indices: [] }
+            ordemCargo.push(cargoNome)
+          }
+          const cg = mapaCargo[cargoNome]
+          const vagasCand = parseInt(candidatosItem[i] && candidatosItem[i].vagas, 10)
+          if (!isNaN(vagasCand) && vagasCand > 0) cg.vagas = vagasCand
+          cg.indices.push(i)
         }
-        const empate = lideresIdx.length > 1
+
+        let empateEleicao = false
+        for (let ci = 0; ci < ordemCargo.length; ci++) {
+          const cg = mapaCargo[ordemCargo[ci]]
+          const ordenados = cg.indices.slice().sort(function (a, b) {
+            return (votosPorCandidato[b] || 0) - (votosPorCandidato[a] || 0)
+          })
+          cg.situacao = {}
+          for (let r = 0; r < ordenados.length; r++) {
+            const idx = ordenados[r]
+            const qtd = votosPorCandidato[idx] || 0
+            if (qtd <= 0) {
+              cg.situacao[idx] = 'Não eleito'
+              continue
+            }
+            if (r < cg.vagas) {
+              const limite = votosPorCandidato[ordenados[cg.vagas - 1]] || 0
+              const empatados = ordenados.filter(function (o) {
+                return (votosPorCandidato[o] || 0) === qtd
+              }).length
+              if (r === cg.vagas - 1 && empatados > 1 && limite === qtd) {
+                cg.situacao[idx] = 'EMPATE — decisão da mesa'
+                empateEleicao = true
+              } else {
+                cg.situacao[idx] = 'ELEITO'
+              }
+            } else {
+              cg.situacao[idx] = 'Não eleito'
+            }
+          }
+        }
+
         let textoEleicao =
           `\n--- Item ${ordem}: "${tituloItem}" (ELEIÇÃO) ---\n` +
           (textoItem ? `Descrição: ${textoItem}\n` : '') +
-          `Resultado da Eleição:\n`
+          `Resultado da Eleição (por cargo — cada cargo disputa suas próprias vagas):\n`
         for (let i = 0; i < candidatosItem.length; i++) {
           const cand = candidatosItem[i]
           const qtd = votosPorCandidato[i] || 0
-          const situacaoCand =
-            empate && lideresIdx.indexOf(i) !== -1
-              ? 'EMPATE — decisão da mesa'
-              : !empate && lideresIdx.indexOf(i) !== -1
-                ? 'ELEITO'
-                : 'Não eleito'
-          textoEleicao += `- ${cand.nome || 'Candidato ' + (i + 1)}${cand.cargo ? ' (cargo: ' + cand.cargo + ')' : ''}: ${qtd} voto(s) — ${situacaoCand}\n`
+          const cargoNome = (cand && cand.cargo) || 'Cargo não informado'
+          const vagasCargo = mapaCargo[cargoNome] ? mapaCargo[cargoNome].vagas : 1
+          const situacaoCand = mapaCargo[cargoNome].situacao[i] || 'Não eleito'
+          textoEleicao += `- ${cand.nome || 'Candidato ' + (i + 1)} (cargo: ${cargoNome} — ${vagasCargo} vaga(s)): ${qtd} voto(s) — ${situacaoCand}\n`
         }
         textoEleicao +=
           `Total de votos na eleição: ${totalCand}` +
           (nulo > 0 ? ` | Nulos: ${nulo}` : '') +
           (branco > 0 ? ` | Brancos: ${branco}` : '') +
           '\n'
-        textoEleicao += empate
-          ? `ATENÇÃO: HÁ EMPATE entre candidatos — a ata deve registrar que a mesa diretora decidirá o desempate conforme o regimento.\n`
-          : maxVotos > 0
-            ? `Registrar na ata o candidato ELEITO com seu cargo.\n`
+        textoEleicao += empateEleicao
+          ? `ATENÇÃO: HÁ EMPATE na última vaga de um dos cargos — a ata deve registrar que a mesa diretora decidirá o desempate conforme o regimento.\n`
+          : totalCand > 0
+            ? `Registrar na ata os candidatos ELEITOS de cada cargo conforme as vagas.\n`
             : 'Nenhum voto registrado para esta eleição.\n'
         itensPautaTexto += textoEleicao
       } else {

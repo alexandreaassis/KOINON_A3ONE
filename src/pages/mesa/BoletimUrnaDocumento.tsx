@@ -13,6 +13,7 @@ import {
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
 import { formatarCpf } from '@/lib/cpf'
+import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
@@ -668,12 +669,17 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                         const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
                         const totCand = pc.map((p) => p.total || 0)
                         const totalEleicao = totCand.reduce((s, v) => s + v, 0)
-                        const maxVotos = Math.max(0, ...totCand)
-                        const lideres = totCand
-                          .map((v, i) => ({ v, i }))
-                          .filter((x) => x.v === maxVotos && maxVotos > 0)
-                          .map((x) => x.i)
-                        const empate = lideres.length > 1
+                        // Apuração por CARGO: os N mais votados de cada cargo
+                        // (N = vagas) são eleitos; cargos não competem entre si.
+                        const cargos = apurarEleicaoPorCargo(cand, totCand)
+                        const mapIndice = new Map<
+                          number,
+                          (typeof cargos)[number]['situacoes'][number]
+                        >()
+                        for (const cg of cargos) {
+                          for (const s of cg.situacoes) mapIndice.set(s.indice, s)
+                        }
+                        const empate = cargos.some((cg) => cg.empate)
                         return (
                           <table className="w-full text-xs border-collapse">
                             <thead>
@@ -694,7 +700,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                 const qtd = totCand[i] || 0
                                 const pct =
                                   totalEleicao > 0 ? Math.round((qtd / totalEleicao) * 100) : 0
-                                const eleito = !empate && lideres.includes(i)
+                                const situacao = mapIndice.get(i)
+                                const eleito = situacao?.eleito && !situacao?.empate
                                 return (
                                   <tr key={`${item.id}-cand-${i}`}>
                                     <td className="p-1.5 border border-slate-200 font-semibold text-slate-900">
@@ -710,7 +717,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                       {pct}%
                                     </td>
                                     <td className="p-1.5 border border-slate-200 text-center">
-                                      {empate && lideres.includes(i) ? (
+                                      {situacao?.empate ? (
                                         <span className="font-bold text-amber-700">
                                           Empate — decidir na mesa
                                         </span>

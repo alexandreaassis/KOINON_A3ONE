@@ -341,6 +341,16 @@ export const DeliberacoesPage: React.FC = () => {
 
   const setCandidatosPauta = (novos: CandidatoEleicao[]) => setItemCandidatos(novos)
 
+  /** Vagas por cargo: quando um cargo tem N vagas, replica para todos do mesmo cargo. */
+  const definirVagasCargo = (cargo: string, vagas: number) => {
+    const chave = cargo.trim().toLowerCase()
+    setItemCandidatos((atual) =>
+      atual.map((c) =>
+        (c.cargo || '').trim().toLowerCase() === chave ? { ...c, vagas: Math.max(1, vagas) } : c,
+      ),
+    )
+  }
+
   const abrirEditarItem = (item: ItemPautaRecord) => {
     setItemEditandoId(item.id)
     setItemOrdem(item.ordem)
@@ -356,7 +366,11 @@ export const DeliberacoesPage: React.FC = () => {
     setItemEhEleicao(ehEleicao)
     setItemCandidatos(
       ehEleicao && Array.isArray(item.candidatos_eleicao) && item.candidatos_eleicao.length > 0
-        ? item.candidatos_eleicao.map((c) => ({ nome: c.nome || '', cargo: c.cargo || '' }))
+        ? item.candidatos_eleicao.map((c) => ({
+            nome: c.nome || '',
+            cargo: c.cargo || '',
+            vagas: c.vagas,
+          }))
         : [{ nome: '', cargo: 'Síndico' }],
     )
     setModalItemAberto(true)
@@ -403,7 +417,14 @@ export const DeliberacoesPage: React.FC = () => {
     const candidatosNormalizados = itemEhEleicao
       ? itemCandidatos
           .filter((c) => c.nome.trim().length > 0)
-          .map((c) => ({ nome: c.nome.trim(), cargo: c.cargo.trim() }))
+          .map((c) => ({
+            nome: c.nome.trim(),
+            cargo: c.cargo.trim(),
+            vagas:
+              typeof c.vagas === 'number' && Number.isFinite(c.vagas) && c.vagas >= 1
+                ? Math.round(c.vagas)
+                : undefined,
+          }))
       : []
 
     setSalvandoItem(true)
@@ -1489,6 +1510,28 @@ export const DeliberacoesPage: React.FC = () => {
                           className="text-xs h-8"
                         />
                       </div>
+                      <div className="w-14 space-y-1">
+                        <Label
+                          htmlFor={`vagas-candidato-${itemEditandoId ?? 'novo'}-${idx}`}
+                          className="text-[10px] font-semibold text-slate-600"
+                        >
+                          Vagas
+                        </Label>
+                        <Input
+                          id={`vagas-candidato-${itemEditandoId ?? 'novo'}-${idx}`}
+                          inputMode="numeric"
+                          value={candidato.vagas ? String(candidato.vagas) : ''}
+                          onChange={(e) =>
+                            definirVagasCargo(
+                              candidato.cargo,
+                              parseInt(e.target.value || '0', 10) || 1,
+                            )
+                          }
+                          placeholder="1"
+                          autoComplete="off"
+                          className="text-xs h-8"
+                        />
+                      </div>
                       <div className="flex flex-col gap-0.5 pb-0.5">
                         <button
                           type="button"
@@ -1536,7 +1579,9 @@ export const DeliberacoesPage: React.FC = () => {
 
                   <p className="text-[10px] text-slate-500">
                     A ordem definida aqui é a ordem exibida na urna e no boletim. Cada eleitor vota
-                    em um único candidato.
+                    em um único candidato. <strong>Vagas</strong>: quantidade de cadeiras do cargo —
+                    candidatos do mesmo cargo herdam o valor (ex.: 3 vagas para Conselho Fiscal
+                    elegem os 3 mais votados daquele cargo).
                   </p>
                 </div>
               )}
