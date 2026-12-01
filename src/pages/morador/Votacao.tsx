@@ -50,6 +50,7 @@ import {
 } from 'lucide-react'
 import { urnaAudio } from '@/lib/urnaAudio'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
+import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 
@@ -96,6 +97,9 @@ export const VotacaoPage: React.FC = () => {
     dataHora: string
   } | null>(null)
 
+  // Lista de todas as assembleias EM_VOTACAO (pode haver mais de uma simultânea)
+  const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
+
   // Carregar dados iniciais
   useEffect(() => {
     let ativo = true
@@ -106,13 +110,13 @@ export const VotacaoPage: React.FC = () => {
       }
       setCarregando(true)
       try {
-        const [delib, cred] = await Promise.all([
-          api.getDeliberacaoAtiva(),
+        const [delibs, cred] = await Promise.all([
+          api.getDeliberacoesEmVotacao(),
           api.getCredenciamentoPorUnidade(unidadeSelecionada.id),
         ])
 
         if (!ativo) return
-        setDeliberacao(delib)
+        setDeliberacoesAbertas(delibs)
         setCredenciamento(cred)
 
         if (cred) {
@@ -120,24 +124,10 @@ export const VotacaoPage: React.FC = () => {
           setCpfErro(null)
         }
 
-        if (delib) {
-          // Itens de pauta
-          const itens = await api.getItensPauta(delib.id)
-          if (!ativo) return
-          setItensPauta(itens)
-
-          // Já votou?
-          const comp = await api.getComparecimento(delib.id, unidadeSelecionada.id)
-          if (!ativo) return
-          if (comp) setJaVotou(true)
-
-          // Presença física?
-          const presencas = await api.getPresencas(delib.id)
-          if (!ativo) return
-          const temPresencial = presencas.some(
-            (p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial',
-          )
-          setIsPresencial(temPresencial)
+        if (delibs.length > 0) {
+          setDeliberacao(delibs[0])
+        } else {
+          setDeliberacao(null)
         }
       } catch (err) {
         console.error('Erro ao inicializar cabine de votação:', err)
@@ -151,6 +141,70 @@ export const VotacaoPage: React.FC = () => {
       ativo = false
     }
   }, [unidadeSelecionada])
+
+  // Dados da assembleia selecionada (itens, comparecimento, presenças) —
+  // sempre amarrados à deliberação escolhida, nunca mesclados entre assembleias.
+  useEffect(() => {
+    let ativo = true
+    const carregarDelib = async () => {
+      if (!unidadeSelecionada || !deliberacao) {
+        setItensPauta([])
+        setJaVotou(false)
+        setIsPresencial(false)
+        return
+      }
+      try {
+        // Itens de pauta
+        const itens = await api.getItensPauta(deliberacao.id)
+        if (!ativo) return
+        setItensPauta(itens)
+
+        // Já votou?
+        const comp = await api.getComparecimento(deliberacao.id, unidadeSelecionada.id)
+        if (!ativo) return
+        setJaVotou(!!comp)
+
+        // Presença física?
+        const presencas = await api.getPresencas(deliberacao.id)
+        if (!ativo) return
+        const temPresencial = presencas.some(
+          (p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial',
+        )
+        setIsPresencial(temPresencial)
+      } catch (err) {
+        console.error('Erro ao carregar dados da assembleia selecionada:', err)
+      }
+    }
+
+    carregarDelib()
+    return () => {
+      ativo = false
+    }
+  }, [unidadeSelecionada, deliberacao?.id])
+
+  // Ao trocar de assembleia: zerar toda a sessão de voto (o 2FA é por
+  // deliberação — enviarOtp leva deliberacaoId; token não vale entre sessões).
+  const trocarDeliberacao = (id: string) => {
+    if (id === deliberacao?.id) return
+    const alvo = deliberacoesAbertas.find((d) => d.id === id) || null
+    setDeliberacao(alvo)
+    setVotosSelecionados({})
+    setTokenVoto(null)
+    setSessaoId(null)
+    setOtpCodigo('')
+    setDevOtpCode(null)
+    setCelularMascara('')
+    setEmailMascara('')
+    setTentativasRestantes(3)
+    setSegundosRestantes(300)
+    setBloqueadoProgressivo(false)
+    setDialogConfirmacaoAberto(false)
+    setDeclaracaoRepresentanteLegal(false)
+    setResultadoRecibo(null)
+    setPasso('2fa_cpf')
+    setJaVotou(false)
+    setIsPresencial(false)
+  }
 
   // Timer regressivo do OTP (5 minutos)
   useEffect(() => {
@@ -535,6 +589,13 @@ export const VotacaoPage: React.FC = () => {
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
+      {/* Seletor entre assembleias simultâneas EM_VOTACAO (some com 1 só) */}
+      <SeletorDeliberacao
+        delibs={deliberacoesAbertas}
+        selecionadaId={deliberacao?.id ?? null}
+        onSelecionar={trocarDeliberacao}
+      />
+
       {/* Indicador de Passos */}
       <div className="flex items-center justify-between px-2 py-3 bg-white rounded-lg border border-slate-200 shadow-xs text-xs">
         <div

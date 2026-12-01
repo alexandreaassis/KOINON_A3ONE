@@ -86,6 +86,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
   const navigate = useNavigate()
 
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
+  const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
   const [jaVotou, setJaVotou] = useState(false)
   const [isPresencial, setIsPresencial] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
@@ -125,6 +126,31 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
     }
   }, [location.pathname, collapsed])
 
+  // Trocar a assembleia priorizada no banner: re-verifica comparecimento e
+  // presença da deliberação escolhida (nada é compartilhado entre assembleias).
+  const trocarDeliberacaoBanner = React.useCallback(
+    (id: string) => {
+      const alvo = deliberacoesAbertas.find((d) => d.id === id)
+      if (!alvo || alvo.id === deliberacaoAtiva?.id) return
+      setDeliberacaoAtiva(alvo)
+      if (!unidadeSelecionada)
+        return api
+          .getComparecimento(alvo.id, unidadeSelecionada.id)
+          .then((comp) => setJaVotou(!!comp))
+          .catch(() => setJaVotou(false))
+      api
+        .getPresencas(alvo.id)
+        .then((presencas) =>
+          setIsPresencial(
+            Array.isArray(presencas) &&
+              presencas.some((p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial'),
+          ),
+        )
+        .catch(() => setIsPresencial(false))
+    },
+    [deliberacoesAbertas, deliberacaoAtiva?.id, unidadeSelecionada],
+  )
+
   const alternarCollapse = () => {
     setCollapsed((prev) => {
       const next = !prev
@@ -142,19 +168,41 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
     let ativo = true
     const carregarStatus = async () => {
       try {
-        const delib = await api.getDeliberacaoAtiva().catch((err) => {
-          console.warn('AppLayout: falha tratada em getDeliberacaoAtiva:', err?.message || err)
-          return null
+        // Todas as assembleias EM_VOTACAO — pode haver mais de uma simultânea.
+        const delibs = await api.getDeliberacoesEmVotacao().catch((err) => {
+          console.warn('AppLayout: falha tratada em getDeliberacoesEmVotacao:', err?.message || err)
+          return [] as DeliberacaoRecord[]
         })
         if (!ativo) return
-        setDeliberacaoAtiva(delib)
+        setDeliberacoesAbertas(delibs)
+        // Com mais de uma assembleia aberta, o banner prioriza a que a unidade
+        // ainda NÃO votou (senão a primeira).
+        let delib = delibs[0] || null
+        let jaVotouNaDelib = false
+
+        if (delibs.length > 1 && unidadeSelecionada) {
+          try {
+            const comps = await Promise.all(
+              delibs.map((d) =>
+                api.getComparecimento(d.id, unidadeSelecionada.id).catch(() => null),
+              ),
+            )
+            if (!ativo) return
+            const idxNaoVotado = comps.findIndex((c) => !c)
+            if (idxNaoVotado >= 0) delib = delibs[idxNaoVotado]
+            jaVotouNaDelib = !!comps[delibs.indexOf(delib)]
+          } catch (compErr) {
+            console.warn('Erro ao verificar comparecimentos no AppLayout:', compErr)
+          }
+        }
 
         if (delib && unidadeSelecionada) {
+          setDeliberacaoAtiva(delib)
           try {
-            // Checar se já votou
-            const comp = await api
-              .getComparecimento(delib.id, unidadeSelecionada.id)
-              .catch(() => null)
+            // Checar se já votou na assembleia priorizada
+            const comp = jaVotouNaDelib
+              ? true
+              : await api.getComparecimento(delib.id, unidadeSelecionada.id).catch(() => null)
             if (!ativo) return
             setJaVotou(!!comp)
           } catch (compErr) {
@@ -856,8 +904,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
             {/* Banner contextual de status da votação persistente */}
             <VotingStatusBar
               deliberacao={deliberacaoAtiva}
+              delibsAbertas={deliberacoesAbertas}
               jaVotou={jaVotou}
               isPresencial={isPresencial}
+              onSelecionar={trocarDeliberacaoBanner}
             />
 
             {/* Cabeçalho da Página com Título e Subtítulo */}
