@@ -4,9 +4,11 @@ import type {
   DeliberacaoRecord,
   UnidadeRecord,
   AssinaturaDocumentoRecord,
+  LancamentoFisicoRecord,
 } from '@/lib/api'
 import { formatarCpf } from '@/lib/cpf'
 import { decidirResultadoItemPauta, rotularItemPauta } from '@/lib/tituloItemPauta'
+import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 
 export interface DadosRelatorioConsolidadoPdf {
   nomeCondominio: string
@@ -15,6 +17,13 @@ export interface DadosRelatorioConsolidadoPdf {
   deliberacao: DeliberacaoRecord
   apuracao: ApuracaoResponse['apuracao']
   unidades: UnidadeRecord[]
+  /**
+   * Lançamentos físicos da mesa (migration 0053/0055) — consolidados com as
+   * cédulas digitais no PDF, mesmo critério da Apuração ao Vivo
+   * (ApuracaoAoVivo.tsx). Os votos POR CANDIDATO já vêm consolidados no
+   * item.porCandidato do hook apuracao_boletim.js — nunca somar de novo.
+   */
+  lancamentosFisicos?: LancamentoFisicoRecord[]
   assinaturas?: AssinaturaDocumentoRecord[]
   solicitanteNome?: string
 }
@@ -76,49 +85,132 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     dados.apuracao.hashRaizUrna || dados.deliberacao.hash_raiz || 'Em apuração pela Mesa Diretora'
   const integridadeOk = dados.apuracao.integridadeMatematica
 
+  // Lançamentos físicos por item — consolidados com as cédulas digitais
+  // (mesmo critério da Apuração ao Vivo, ApuracaoAoVivo.tsx ~273–309).
+  const mapaFisico = new Map<string, LancamentoFisicoRecord>()
+  for (const l of dados.lancamentosFisicos || []) mapaFisico.set(l.item, l)
+
   // Linhas dos itens de pauta
   const itensHtml = dados.apuracao.itens
     .map((item, idx) => {
-      const totalItem = item.votos.total || 0
-      const fav = item.votos.favoravel || 0
-      const cont = item.votos.contrario || 0
-      const abst = item.votos.abstencao || 0
+      // Consolidação digital + físico (cédulas com opção vazia — ex. cédula
+      // legada ZJAJUZN9 — NÃO entram: o total é a soma dos votos apurados).
+      const fisico = mapaFisico.get(item.id)
+      const fav = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
+      const cont = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
+      const abst = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
       const nulo = item.votos.nulo || 0
       const branco = item.votos.branco || 0
+      const totalItem = fav + cont + abst + nulo + branco
+
+      // Item de ELEIÇÃO (migration 0054): quadro por candidato agrupado por
+      // cargo, idêntico à Apuração ao Vivo. porCandidato já vem consolidado
+      // (digital + lançamento físico) do hook apuracao_boletim.js.
+      const candidatos = Array.isArray(item.candidatos_eleicao) ? item.candidatos_eleicao : []
+      const ehEleicao = item.tipo_eleicao === 'eleicao' && candidatos.length > 0
+      const totaisCandidatos = (Array.isArray(item.porCandidato) ? item.porCandidato : []).map(
+        (p) => p.total || 0,
+      )
+      const totalEleicao = totaisCandidatos.reduce((s, v) => s + v, 0)
+      const cargos = ehEleicao ? apurarEleicaoPorCargo(candidatos, totaisCandidatos) : []
+      const empateEleicao = cargos.some((c) => c.empate)
+      const eleitosTotal = cargos.reduce((s, c) => s + c.eleitosCount, 0)
+
+      const resultado = decidirResultadoItemPauta({
+        votos: { favoravel: fav, contrario: cont, abstencao: abst, nulo, branco, total: totalItem },
+      })
+      const badgeBase =
+        'padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;'
+      const badgeResultado = ehEleicao
+        ? totalEleicao === 0
+          ? `<span style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; ${badgeBase}">Sem votos registrados</span>`
+          : empateEleicao
+            ? `<span style="background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D; ${badgeBase}">Empate na última vaga</span>`
+            : `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; ${badgeBase}">Eleição apurada — ${eleitosTotal} eleito(s)</span>`
+        : resultado === 'aprovado'
+          ? `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; ${badgeBase}">Aprovado</span>`
+          : resultado === 'rejeitado'
+            ? `<span style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; ${badgeBase}">Rejeitado</span>`
+            : `<span style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; ${badgeBase}">Sem votos registrados</span>`
+
+      // Quadro por candidato, agrupado por cargo (mesma apuração da tela:
+      // apurarEleicaoPorCargo — eleitos = N mais votados dentro das vagas).
+      const quadroEleicaoHtml = ehEleicao
+        ? `
+        ${
+          empateEleicao
+            ? `<div style="background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 8.5pt; color: #92400E;">
+                 <strong>Empate na disputa da última vaga</strong> — a mesa diretora deve decidir o desempate conforme o regimento.
+               </div>`
+            : ''
+        }
+        ${cargos
+          .map((cargo) => {
+            const linhas = cargo.situacoes
+              .map((s) => {
+                const pct =
+                  cargo.totalVotos > 0 ? Math.round((s.total / cargo.totalVotos) * 100) : 0
+                const fundo = s.empate ? '#FFFBEB' : s.eleito ? '#ECFDF5' : '#FFFFFF'
+                const situacao = s.empate
+                  ? 'EMPATE — decisão da mesa'
+                  : s.eleito
+                    ? 'ELEITO'
+                    : 'Não eleito'
+                const corSituacao = s.empate ? '#B45309' : s.eleito ? '#047857' : '#64748B'
+                return `
+                <tr style="background: ${fundo};">
+                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600;">${escapeHtml(s.nome)}</td>
+                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${s.total}</td>
+                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pct}%</td>
+                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700; color: ${corSituacao}; font-size: 8pt;">${situacao}</td>
+                </tr>`
+              })
+              .join('')
+            return `
+            <div style="margin-bottom: 8px;">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                <span style="font-weight: 700; color: #002B5E; text-transform: uppercase; font-size: 8pt;">${escapeHtml(cargo.cargo)}</span>
+                <span style="font-size: 7.5pt; color: #475569;">${cargo.vagas} vaga(s) • ${cargo.eleitosCount} eleito(s)</span>
+              </div>
+              <table>
+                <thead>
+                  <tr style="background: #F8FAFC; color: #334155; text-align: left;">
+                    <th style="padding: 4px 6px; border: 1px solid #E2E8F0;">Candidato</th>
+                    <th style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; width: 60px;">Votos</th>
+                    <th style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; width: 60px;">%</th>
+                    <th style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; width: 150px;">Situação</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${linhas}
+                  <tr style="background: #F1F5F9; font-weight: 700;">
+                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">Total do cargo</td>
+                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${cargo.totalVotos}</td>
+                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">100%</td>
+                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${cargo.eleitosCount} de ${cargo.vagas} vaga(s)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>`
+          })
+          .join('')}
+        ${
+          abst > 0
+            ? `<div style="font-size: 8pt; color: #64748B; margin-top: 4px;">${abst} abstenção(ões) — não computa para o resultado da eleição.</div>`
+            : ''
+        }
+        <div style="background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 4px; padding: 6px 8px; margin-top: 6px; font-size: 8.5pt;">
+          <strong>Total de votos apurados (eleição): ${totalEleicao}</strong> — Urna digital${
+            fisico ? ' + lançamento físico da mesa' : ''
+          }. Cédulas sem opção registrada não entram na contagem.
+        </div>`
+        : ''
 
       const pctFav = totalItem > 0 ? Math.round((fav / totalItem) * 100) : 0
       const pctCont = totalItem > 0 ? Math.round((cont / totalItem) * 100) : 0
       const pctAbst = totalItem > 0 ? Math.round((abst / totalItem) * 100) : 0
 
-      // Regra simples regimental: mais favoráveis que contrários aprova, salvo quórum qualificado
-      const resultado = decidirResultadoItemPauta(item)
-      const badgeResultado =
-        resultado === 'aprovado'
-          ? `<span style="background: #ECFDF5; color: #047857; border: 1px solid #A7F3D0; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;">Aprovado</span>`
-          : resultado === 'rejeitado'
-            ? `<span style="background: #FEF2F2; color: #B91C1C; border: 1px solid #FECACA; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;">Rejeitado</span>`
-            : `<span style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;">Sem votos registrados</span>`
-
-      return `
-      <div style="border: 1px solid #CBD5E1; border-radius: 4px; margin-bottom: 12px; padding: 10px; background: #FFFFFF; page-break-inside: avoid;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 8px;">
-          <div>
-            <span style="background: #002B5E; color: #FFFFFF; font-size: 7.5pt; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase;">
-              Item ${item.ordem || idx + 1}
-            </span>
-            <div style="font-size: 10pt; font-weight: 700; color: #0F172A; margin-top: 3px;">
-              ${escapeHtml(rotularItemPauta(item, idx))}
-            </div>
-            ${item.texto ? `<div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">${escapeHtml(item.texto)}</div>` : ''}
-          </div>
-          <div style="text-align: right; min-width: 120px;">
-            ${badgeResultado}
-            <div style="font-size: 8pt; color: #64748B; margin-top: 4px;">
-              Quórum: <strong>${escapeHtml(item.quorum_aplicavel || dados.deliberacao.quorum_materia || 'Maioria Simples')}</strong>
-            </div>
-          </div>
-        </div>
-
+      const quadroRegularHtml = `
         <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt;">
           <thead>
             <tr style="background: #F8FAFC; color: #334155; text-align: left;">
@@ -174,10 +266,34 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">Total de Votos Apurados</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${totalItem}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">100%</td>
-              <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">Apurado pela Urna Eletrônica</td>
+              <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">Urna digital${
+                fisico ? ' + lançamento físico da mesa' : ''
+              }</td>
             </tr>
           </tbody>
-        </table>
+        </table>`
+
+      return `
+      <div style="border: 1px solid #CBD5E1; border-radius: 4px; margin-bottom: 12px; padding: 10px; background: #FFFFFF; page-break-inside: avoid;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 8px;">
+          <div>
+            <span style="background: #002B5E; color: #FFFFFF; font-size: 7.5pt; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase;">
+              Item ${item.ordem || idx + 1}
+            </span>
+            <div style="font-size: 10pt; font-weight: 700; color: #0F172A; margin-top: 3px;">
+              ${escapeHtml(rotularItemPauta(item, idx))}
+            </div>
+            ${item.texto ? `<div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">${escapeHtml(item.texto)}</div>` : ''}
+          </div>
+          <div style="text-align: right; min-width: 120px;">
+            ${badgeResultado}
+            <div style="font-size: 8pt; color: #64748B; margin-top: 4px;">
+              Quórum: <strong>${escapeHtml(item.quorum_aplicavel || dados.deliberacao.quorum_materia || 'Maioria Simples')}</strong>
+            </div>
+          </div>
+        </div>
+
+        ${ehEleicao ? quadroEleicaoHtml : quadroRegularHtml}
       </div>
     `
     })
@@ -191,8 +307,15 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   <style>
     @page {
       size: A4 portrait;
-      margin: 12mm 14mm 14mm 14mm;
-    }
+      margin: 12mm 14mm 18mm 14mm;
+      /* Numeração real de páginas (renderizada pelo motor de impressão) */
+      @bottom-center {
+        content: "Página " counter(page) " de " counter(pages);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        font-size: 7.5pt;
+        color: #64748B;
+      }
+ec    }
     * {
       box-sizing: border-box;
       -webkit-print-color-adjust: exact !important;
@@ -474,14 +597,13 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     </div>
   </div>
 
-  <!-- Rodapé Institucional -->
+  <!-- Rodapé Institucional (a numeração de páginas vem do @bottom-center) -->
   <div class="footer-doc">
     <div>
       Koinon — Sistema de Deliberação Eletrônica Condominial • Padrão A3ONE Soluções Integradas
     </div>
     <div style="display: flex; align-items: center; gap: 8px;">
       <img src="${logoA3OneOficial}" style="height: 18px; width: auto;" alt="A3ONE Soluções Integradas" />
-      <span>Página 1 de 1</span>
     </div>
   </div>
 
