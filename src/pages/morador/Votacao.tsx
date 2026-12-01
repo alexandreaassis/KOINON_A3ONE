@@ -124,10 +124,32 @@ export const VotacaoPage: React.FC = () => {
           setCpfErro(null)
         }
 
-        if (delibs.length > 0) {
+        if (delibs.length === 0) {
+          setDeliberacao(null)
+        } else if (delibs.length === 1 || !unidadeSelecionada) {
           setDeliberacao(delibs[0])
         } else {
-          setDeliberacao(null)
+          // Com mais de uma assembleia EM_VOTACAO, abrir a cabine na que a
+          // unidade ainda PODE votar (sem voto registrado e sem presença
+          // presencial) — nunca presa na assembleia mais recente.
+          setDeliberacao(delibs[0])
+          const [comps, presencasPorDelib] = await Promise.all([
+            Promise.all(
+              delibs.map((d) =>
+                api.getComparecimento(d.id, unidadeSelecionada.id).catch(() => null),
+              ),
+            ),
+            Promise.all(delibs.map((d) => api.getPresencas(d.id).catch(() => []))),
+          ])
+          if (!ativo) return
+          const idxLivre = delibs.findIndex((d, i) => {
+            const presencas = Array.isArray(presencasPorDelib[i]) ? presencasPorDelib[i] : []
+            return (
+              !comps[i] &&
+              !presencas.some((p) => p.unidade === unidadeSelecionada.id && p.tipo === 'presencial')
+            )
+          })
+          if (idxLivre >= 0) setDeliberacao(delibs[idxLivre])
         }
       } catch (err) {
         console.error('Erro ao inicializar cabine de votação:', err)
@@ -468,7 +490,15 @@ export const VotacaoPage: React.FC = () => {
   // Casos impeditivos de votação
   if (jaVotou && passo !== 'concluido') {
     return (
-      <div className="max-w-2xl mx-auto py-8">
+      <div className="max-w-2xl mx-auto py-8 space-y-6">
+        {/* Com várias assembleias abertas, permite escolher outra mesmo com voto já computado nesta */}
+        {deliberacoesAbertas.length > 1 && (
+          <SeletorDeliberacao
+            delibs={deliberacoesAbertas}
+            selecionadaId={deliberacao?.id ?? null}
+            onSelecionar={trocarDeliberacao}
+          />
+        )}
         <Card className="border-emerald-200 bg-emerald-50/40 text-center p-6 shadow-sm">
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
             <CheckCircle2 className="h-10 w-10" />
@@ -504,7 +534,15 @@ export const VotacaoPage: React.FC = () => {
 
   if (isPresencial) {
     return (
-      <div className="max-w-2xl mx-auto py-8">
+      <div className="max-w-2xl mx-auto py-8 space-y-6">
+        {/* Com várias assembleias abertas, permite escolher outra cujo canal online não está bloqueado */}
+        {deliberacoesAbertas.length > 1 && (
+          <SeletorDeliberacao
+            delibs={deliberacoesAbertas}
+            selecionadaId={deliberacao?.id ?? null}
+            onSelecionar={trocarDeliberacao}
+          />
+        )}
         <Card className="border-amber-200 bg-amber-50/40 text-center p-6 shadow-sm">
           <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-amber-100 text-amber-700">
             <ShieldAlert className="h-10 w-10" />

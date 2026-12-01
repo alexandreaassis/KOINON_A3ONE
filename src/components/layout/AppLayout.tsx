@@ -91,6 +91,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
   const [isPresencial, setIsPresencial] = useState(false)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
+  // Espelho da assembleia escolhida no banner — o polling de 15s lê a ref
+  // (sem depender dela) para não sobrescrever a escolha manual do usuário.
+  const deliberacaoAtivaRef = React.useRef<string | null>(null)
+  React.useEffect(() => {
+    deliberacaoAtivaRef.current = deliberacaoAtiva?.id ?? null
+  }, [deliberacaoAtiva?.id])
+
   // Estado de sidebar colapsada persistido no localStorage
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     try {
@@ -133,11 +140,17 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
       const alvo = deliberacoesAbertas.find((d) => d.id === id)
       if (!alvo || alvo.id === deliberacaoAtiva?.id) return
       setDeliberacaoAtiva(alvo)
-      if (!unidadeSelecionada)
-        return api
-          .getComparecimento(alvo.id, unidadeSelecionada.id)
-          .then((comp) => setJaVotou(!!comp))
-          .catch(() => setJaVotou(false))
+      if (!unidadeSelecionada) {
+        setJaVotou(false)
+        setIsPresencial(false)
+        return
+      }
+      // Sessão do banner é POR assembleia: recarrega comparecimento e presença
+      // da deliberação escolhida (nada é compartilhado entre assembleias).
+      api
+        .getComparecimento(alvo.id, unidadeSelecionada.id)
+        .then((comp) => setJaVotou(!!comp))
+        .catch(() => setJaVotou(false))
       api
         .getPresencas(alvo.id)
         .then((presencas) =>
@@ -175,12 +188,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
         })
         if (!ativo) return
         setDeliberacoesAbertas(delibs)
+        // O usuário pode ter trocado a assembleia no banner manualmente: nesse
+        // caso o polling respeita a escolha e só atualiza o status da escolhida
+        // (a escolha só é recalculada automaticamente quando a atual sair de
+        // EM_VOTACAO — encerramento real da assembleia).
+        const escolhida = deliberacoesAbertas.find((d) => d.id === deliberacaoAtivaRef.current)
+        const alvo = escolhida && delibs.some((d) => d.id === escolhida.id) ? escolhida : null
         // Com mais de uma assembleia aberta, o banner prioriza a que a unidade
         // ainda NÃO votou (senão a primeira).
-        let delib = delibs[0] || null
+        let delib = alvo || delibs[0] || null
         let jaVotouNaDelib = false
 
-        if (delibs.length > 1 && unidadeSelecionada) {
+        if (delibs.length > 1 && unidadeSelecionada && !alvo) {
           try {
             const comps = await Promise.all(
               delibs.map((d) =>
@@ -199,7 +218,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
         if (delib && unidadeSelecionada) {
           setDeliberacaoAtiva(delib)
           try {
-            // Checar se já votou na assembleia priorizada
+            // Checar se já votou na assembleia exibida
             const comp = jaVotouNaDelib
               ? true
               : await api.getComparecimento(delib.id, unidadeSelecionada.id).catch(() => null)
