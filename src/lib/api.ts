@@ -310,8 +310,9 @@ export function itemEhEleicao(item?: ItemPautaRecord | null): boolean {
   return item?.tipo_eleicao === 'eleicao'
 }
 
-/** true quando o item é informativo (não deliberativo) — sem voto, fora da apuração (migration 0063) */
-export function itemEhInformativo(item?: ItemPautaRecord | null): boolean {
+/** true quando o item é informativo (não deliberativo) — sem voto, fora da apuração (migration 0063).
+ *  Assinatura estrutural (qualquer registro com flag informativo) para aceitar também ApuracaoItemResult. */
+export function itemEhInformativo(item?: { informativo?: boolean } | null): boolean {
   return !!item?.informativo
 }
 
@@ -804,6 +805,8 @@ export interface ApuracaoItemResult {
   /** Migration 0054 — presente quando o item é do modo eleição */
   tipo_eleicao?: TipoEleicao
   candidatos_eleicao?: CandidatoEleicao[]
+  /** Migration 0063: item informativo (não deliberativo) — propagado pelo hook apuracao_boletim.js */
+  informativo?: boolean
   /** Contagem por candidato (índice do array candidatos_eleicao) */
   porCandidato?: { total: number }[]
   votos: {

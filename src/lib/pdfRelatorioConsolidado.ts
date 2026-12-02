@@ -168,7 +168,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
                 <tr style="background: ${fundo};">
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600;">${escapeHtml(s.nome)}</td>
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${s.total}</td>
-                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pct}%</td>
+                  <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pct}</td>
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700; color: ${corSituacao}; font-size: 8pt;">${situacao}</td>
                 </tr>`
               })
@@ -231,7 +231,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             <tr>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600; color: #047857;">Favorável (Sim)</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${fav}</td>
-              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctFav}%</td>
+              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctFav}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
                   <div style="background: #047857; height: 100%; width: ${pctFav}%;"></div>
@@ -241,7 +241,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             <tr>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600; color: #B91C1C;">Contrário (Não)</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${cont}</td>
-              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctCont}%</td>
+              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctCont}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
                   <div style="background: #B91C1C; height: 100%; width: ${pctCont}%;"></div>
@@ -251,7 +251,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             <tr>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600; color: #64748B;">Abstenção</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${abst}</td>
-              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctAbst}%</td>
+              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctAbst}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
                   <div style="background: #64748B; height: 100%; width: ${pctAbst}%;"></div>
