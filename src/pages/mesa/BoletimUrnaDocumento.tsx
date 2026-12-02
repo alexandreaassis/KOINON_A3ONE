@@ -3,12 +3,14 @@ import { useParams, useNavigate } from 'react-router-dom'
 import {
   api,
   normalizarModalidadePresencial,
+  normalizarVotosPorCandidato,
   type ApuracaoResponse,
   type DeliberacaoRecord,
   type UnidadeRecord,
   type AssinaturaDocumentoRecord,
   type FormatoAssinatura,
   type LancamentoFisicoRecord,
+  type CandidatoEleicao,
 } from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
@@ -157,8 +159,12 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   }, [deliberacao, boletim, totalElegiveis])
 
   const comparecimentoTotal = boletim?.apuracao.totalComparecimentos || 0
+  const presencasInfo = boletim?.apuracao.presencas
+  // Total de PARTICIPANTES = presenças registradas pela mesa (presencial + remoto).
+  // comparecimentoTotal conta só quem efetivamente votou online (cédulas digitais).
+  const totalParticipantes = Math.max(presencasInfo?.total || 0, comparecimentoTotal)
   const percentualAtingido =
-    totalElegiveis > 0 ? Math.round((comparecimentoTotal / totalElegiveis) * 100) : 0
+    totalElegiveis > 0 ? Math.round((totalParticipantes / totalElegiveis) * 100) : 0
 
   /**
    * Consolidação digital + físico por item (migration 0053): soma os votos da
@@ -172,10 +178,21 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         digital: { favoravel: number; contrario: number; abstencao: number }
         fisico: { favoraveis: number; contrarios: number; abstencoes: number }
         lancamento?: LancamentoFisicoRecord
+        // Eleição: consolidado por candidato (hook), físico por candidato
+        // (lançamentos) e digital = consolidado − físico
+        eleicao: boolean
+        candidatos: CandidatoEleicao[]
+        porCandidatoConsolidado: number[]
+        porCandidatoFisico: number[]
       }
     >()
     if (!boletim) return porItem
     for (const item of boletim.apuracao.itens) {
+      const ehEleicao =
+        item.tipo_eleicao === 'eleicao' &&
+        Array.isArray(item.candidatos_eleicao) &&
+        item.candidatos_eleicao.length > 0
+      const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
       porItem.set(item.id, {
         digital: {
           favoravel: item.votos.favoravel,
@@ -183,6 +200,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           abstencao: item.votos.abstencao,
         },
         fisico: { favoraveis: 0, contrarios: 0, abstencoes: 0 },
+        eleicao: ehEleicao,
+        candidatos: ehEleicao ? item.candidatos_eleicao : [],
+        porCandidatoConsolidado: pc.map((p) => p.total || 0),
+        porCandidatoFisico: ehEleicao ? item.candidatos_eleicao.map(() => 0) : [],
       })
     }
     for (const l of lancamentosFisicos) {
@@ -194,6 +215,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         abstencoes: l.abstencoes || 0,
       }
       c.lancamento = l
+      if (c.eleicao) {
+        const porCand = normalizarVotosPorCandidato(l.votos_por_candidato)
+        porCand.forEach((v, i) => {
+          if (i >= c.porCandidatoFisico.length) c.porCandidatoFisico.push(0)
+          c.porCandidatoFisico[i] += v
+        })
+      }
     }
     return porItem
   }, [boletim, lancamentosFisicos])
@@ -553,8 +581,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {boletim.apuracao.presencas.presencial}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {comparecimentoTotal > 0
-                      ? `${Math.round((boletim.apuracao.presencas.presencial / comparecimentoTotal) * 100)}%`
+                    {totalParticipantes > 0
+                      ? `${Math.round((boletim.apuracao.presencas.presencial / totalParticipantes) * 100)}%`
                       : '0%'}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
@@ -571,8 +599,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {boletim.apuracao.presencas.remoto}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {comparecimentoTotal > 0
-                      ? `${Math.round((boletim.apuracao.presencas.remoto / comparecimentoTotal) * 100)}%`
+                    {totalParticipantes > 0
+                      ? `${Math.round((boletim.apuracao.presencas.remoto / totalParticipantes) * 100)}%`
                       : '0%'}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
@@ -583,13 +611,26 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 </tr>
                 <tr className="bg-slate-50 font-bold">
                   <td className="border border-slate-300 p-2 text-slate-900">
-                    Total de Comparecimentos Registrados
+                    Total de Participantes Registrados
                   </td>
                   <td className="border border-slate-300 p-2 text-center text-slate-900 text-sm">
-                    {comparecimentoTotal}
+                    {totalParticipantes}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">100%</td>
                   <td className="border border-slate-300 p-2 text-center">{percentualAtingido}%</td>
+                </tr>
+                <tr>
+                  <td className="border border-slate-300 p-2" colSpan={2}>
+                    Destes, unidades que votaram online (urna eletrônica)
+                  </td>
+                  <td className="border border-slate-300 p-2 text-center font-bold">
+                    {comparecimentoTotal}
+                  </td>
+                  <td className="border border-slate-300 p-2 text-center">
+                    {totalParticipantes > 0
+                      ? `${Math.round((comparecimentoTotal / totalParticipantes) * 100)}%`
+                      : '0%'}
+                  </td>
                 </tr>
               </tbody>
             </table>
@@ -624,12 +665,21 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
             <div className="space-y-4">
               {boletim.apuracao.itens.map((item, idx) => {
                 const totalItem = item.votos.total || 0
+                // Percentuais de itens REGULARES sobre o TOTAL DE PARTICIPANTES
+                // (presenças presencial + remoto), não sobre os votos do item —
+                // quem não votou na matéria conta como não respondedor.
                 const pctFav =
-                  totalItem > 0 ? Math.round((item.votos.favoravel / totalItem) * 100) : 0
+                  totalParticipantes > 0
+                    ? Math.round((item.votos.favoravel / totalParticipantes) * 100)
+                    : 0
                 const pctCont =
-                  totalItem > 0 ? Math.round((item.votos.contrario / totalItem) * 100) : 0
+                  totalParticipantes > 0
+                    ? Math.round((item.votos.contrario / totalParticipantes) * 100)
+                    : 0
                 const pctAbs =
-                  totalItem > 0 ? Math.round((item.votos.abstencao / totalItem) * 100) : 0
+                  totalParticipantes > 0
+                    ? Math.round((item.votos.abstencao / totalParticipantes) * 100)
+                    : 0
 
                 return (
                   <div
@@ -698,8 +748,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                             <tbody>
                               {cand.map((c, i) => {
                                 const qtd = totCand[i] || 0
+                                // Percentual do candidato sobre o TOTAL DE
+                                // PARTICIPANTES (presenças presencial + remoto),
+                                // mesmo critério dos itens regulares.
                                 const pct =
-                                  totalEleicao > 0 ? Math.round((qtd / totalEleicao) * 100) : 0
+                                  totalParticipantes > 0
+                                    ? Math.round((qtd / totalParticipantes) * 100)
+                                    : 0
                                 const situacao = mapIndice.get(i)
                                 const eleito = situacao?.eleito && !situacao?.empate
                                 return (
@@ -953,6 +1008,98 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                         fis.contrarios +
                         fis.abstencoes
                       const lanc = cons.lancamento
+                      // Item de ELEIÇÃO: quadro por candidato (mesma fonte
+                      // porCandidato do hook, digital + físico consolidados),
+                      // nunca linhas zeradas favorável/contrário/abstenção.
+                      if (cons.eleicao && cons.candidatos.length > 0) {
+                        const cargos = apurarEleicaoPorCargo(
+                          cons.candidatos,
+                          cons.porCandidatoConsolidado,
+                        )
+                        const mapIndice = new Map<
+                          number,
+                          (typeof cargos)[number]['situacoes'][number]
+                        >()
+                        for (const cg of cargos) {
+                          for (const s of cg.situacoes) mapIndice.set(s.indice, s)
+                        }
+                        return (
+                          <React.Fragment key={`eleicao-${item.id}`}>
+                            <tr>
+                              <td
+                                colSpan={6}
+                                className="p-1.5 border border-slate-200 font-semibold text-slate-900 bg-slate-50"
+                              >
+                                Item {item.ordem || idx + 1} — {item.titulo} (eleição — apuração por
+                                candidato)
+                              </td>
+                            </tr>
+                            <tr>
+                              <td className="p-1.5 border border-slate-200 font-semibold text-slate-800">
+                                Candidato
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                                Cargo
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                                Digital (urna)
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                                Físico (papel)
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                                Consolidado
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                                Resultado
+                              </td>
+                            </tr>
+                            {cons.candidatos.map((c, i) => {
+                              const digC = Math.max(
+                                0,
+                                (cons.porCandidatoConsolidado[i] || 0) -
+                                  (cons.porCandidatoFisico[i] || 0),
+                              )
+                              const fisC = cons.porCandidatoFisico[i] || 0
+                              const totC = cons.porCandidatoConsolidado[i] || 0
+                              const situacao = mapIndice.get(i)
+                              const eleito = situacao?.eleito && !situacao?.empate
+                              return (
+                                <tr key={`eleicao-${item.id}-cand-${i}`}>
+                                  <td className="p-1.5 border border-slate-200 font-semibold text-slate-900">
+                                    {c.nome}
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center text-slate-700">
+                                    {c.cargo || '—'}
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center">
+                                    {digC}
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center">
+                                    {fisC}
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-900">
+                                    {totC}
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center">
+                                    {situacao?.empate ? (
+                                      <span className="font-bold text-amber-700">
+                                        Empate — decidir na mesa
+                                      </span>
+                                    ) : eleito ? (
+                                      <span className="font-bold text-slate-950">
+                                        ELEITO {c.cargo ? `— ${c.cargo}` : ''}
+                                      </span>
+                                    ) : (
+                                      <span className="text-slate-500">Não eleito</span>
+                                    )}
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </React.Fragment>
+                        )
+                      }
                       return (
                         <React.Fragment key={item.id}>
                           <tr>

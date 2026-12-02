@@ -138,6 +138,21 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
         if (i >= alvo.length) alvo.push({ total: 0 })
         alvo[i].total += Math.max(0, Math.round(porCand[i]))
       }
+
+      // Soma TAMBÉM os agregados do lançamento físico (favoráveis/contrários/
+      // abstenções) aos votos do item REGULAR — antes entravam só no
+      // porCandidato e itens regulares com votação 100% em papel saíam zerados
+      // no boletim. Em item de ELEIÇÃO esses agregados não se aplicam (a
+      // apuração é por candidato, via votos_por_candidato acima).
+      if (mapaItens[itemLanc].tipo_eleicao !== 'eleicao') {
+        const fav = Math.max(0, Math.round(l.getInt('favoraveis') || 0))
+        const con = Math.max(0, Math.round(l.getInt('contrarios') || 0))
+        const abs = Math.max(0, Math.round(l.getInt('abstencoes') || 0))
+        mapaItens[itemLanc].votos.favoravel += fav
+        mapaItens[itemLanc].votos.contrario += con
+        mapaItens[itemLanc].votos.abstencao += abs
+        mapaItens[itemLanc].votos.total += fav + con + abs
+      }
     }
   }
 
