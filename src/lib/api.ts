@@ -301,11 +301,18 @@ export interface ItemPautaRecord extends RecordModel {
   tipo_eleicao?: TipoEleicao
   /** JSON array [{nome, cargo}] — normalizar com normalizarCandidatosEleicao */
   candidatos_eleicao?: CandidatoEleicao[] | string | null
+  /** Migration 0063: item informativo (não deliberativo) — não recebe voto e fica fora de apuração/boletim/ata/relatório */
+  informativo?: boolean
 }
 
 /** true quando o item é do modo eleição */
 export function itemEhEleicao(item?: ItemPautaRecord | null): boolean {
   return item?.tipo_eleicao === 'eleicao'
+}
+
+/** true quando o item é informativo (não deliberativo) — sem voto, fora da apuração (migration 0063) */
+export function itemEhInformativo(item?: ItemPautaRecord | null): boolean {
+  return !!item?.informativo
 }
 
 export interface CedulaRecord extends RecordModel {

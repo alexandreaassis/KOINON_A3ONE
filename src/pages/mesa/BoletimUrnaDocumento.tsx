@@ -16,6 +16,7 @@ import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
 import { formatarCpf } from '@/lib/cpf'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
+import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
@@ -152,7 +153,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   const quorumExigido = useMemo(() => {
     const qInstalacao = deliberacao?.quorum_instalacao || boletim?.deliberacao.quorum_instalacao
     if (qInstalacao && qInstalacao > 0) {
-      return `${qInstalacao} unidades (${Math.round((qInstalacao / (totalElegiveis || 1)) * 100)}% das unidades elegíveis)`
+      return `${qInstalacao} unidades (${formatarPercentualPtBr(qInstalacao, totalElegiveis || 0)} das unidades elegíveis)`
     }
     const metade = Math.floor(totalElegiveis / 2) + 1
     return `Maioria absoluta (${metade} de ${totalElegiveis} unidades)`
@@ -163,8 +164,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // Total de PARTICIPANTES = presenças registradas pela mesa (presencial + remoto).
   // comparecimentoTotal conta só quem efetivamente votou online (cédulas digitais).
   const totalParticipantes = Math.max(presencasInfo?.total || 0, comparecimentoTotal)
-  const percentualAtingido =
-    totalElegiveis > 0 ? Math.round((totalParticipantes / totalElegiveis) * 100) : 0
+  const percentualAtingido = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
 
   /**
    * Consolidação digital + físico por item (migration 0053): soma os votos da
@@ -581,14 +581,16 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {boletim.apuracao.presencas.presencial}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {totalParticipantes > 0
-                      ? `${Math.round((boletim.apuracao.presencas.presencial / totalParticipantes) * 100)}%`
-                      : '0%'}
+                    {formatarPercentualPtBr(
+                      boletim.apuracao.presencas.presencial,
+                      totalParticipantes,
+                    )}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {totalElegiveis > 0
-                      ? `${Math.round((boletim.apuracao.presencas.presencial / totalElegiveis) * 100)}%`
-                      : '0%'}
+                    {formatarPercentualPtBr(
+                      boletim.apuracao.presencas.presencial,
+                      totalElegiveis,
+                    )}
                   </td>
                 </tr>
                 <tr>
@@ -599,14 +601,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {boletim.apuracao.presencas.remoto}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {totalParticipantes > 0
-                      ? `${Math.round((boletim.apuracao.presencas.remoto / totalParticipantes) * 100)}%`
-                      : '0%'}
+                    {formatarPercentualPtBr(boletim.apuracao.presencas.remoto, totalParticipantes)}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {totalElegiveis > 0
-                      ? `${Math.round((boletim.apuracao.presencas.remoto / totalElegiveis) * 100)}%`
-                      : '0%'}
+                    {formatarPercentualPtBr(boletim.apuracao.presencas.remoto, totalElegiveis)}
                   </td>
                 </tr>
                 <tr className="bg-slate-50 font-bold">
@@ -627,9 +625,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {comparecimentoTotal}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {totalParticipantes > 0
-                      ? `${Math.round((comparecimentoTotal / totalParticipantes) * 100)}%`
-                      : '0%'}
+                    {formatarPercentualPtBr(comparecimentoTotal, totalParticipantes)}
                   </td>
                 </tr>
               </tbody>
@@ -668,18 +664,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 // Percentuais de itens REGULARES sobre o TOTAL DE PARTICIPANTES
                 // (presenças presencial + remoto), não sobre os votos do item —
                 // quem não votou na matéria conta como não respondedor.
-                const pctFav =
-                  totalParticipantes > 0
-                    ? Math.round((item.votos.favoravel / totalParticipantes) * 100)
-                    : 0
-                const pctCont =
-                  totalParticipantes > 0
-                    ? Math.round((item.votos.contrario / totalParticipantes) * 100)
-                    : 0
-                const pctAbs =
-                  totalParticipantes > 0
-                    ? Math.round((item.votos.abstencao / totalParticipantes) * 100)
-                    : 0
+                // 2 decimais pt-BR, sobre o TOTAL DE PARTICIPANTES (regra
+                // permanente do Koinon — nunca Math.round inteiro).
+                const pctFav = formatarPercentualPtBr(item.votos.favoravel, totalParticipantes)
+                const pctCont = formatarPercentualPtBr(item.votos.contrario, totalParticipantes)
+                const pctAbs = formatarPercentualPtBr(item.votos.abstencao, totalParticipantes)
 
                 return (
                   <div
@@ -751,10 +740,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                 // Percentual do candidato sobre o TOTAL DE
                                 // PARTICIPANTES (presenças presencial + remoto),
                                 // mesmo critério dos itens regulares.
-                                const pct =
-                                  totalParticipantes > 0
-                                    ? Math.round((qtd / totalParticipantes) * 100)
-                                    : 0
+                                const pct = formatarPercentualPtBr(qtd, totalParticipantes)
                                 const situacao = mapIndice.get(i)
                                 const eleito = situacao?.eleito && !situacao?.empate
                                 return (
@@ -799,14 +785,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                     {item.votos.nulo}
                                   </td>
                                   <td
-                                    className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
-                                    colSpan={2}
-                                  >
-                                    {totalItem > 0
-                                      ? Math.round((item.votos.nulo / totalItem) * 100)
-                                      : 0}
-                                    %
-                                  </td>
+                                   className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
+                                   colSpan={2}
+                                 >
+                                  {formatarPercentualPtBr(item.votos.nulo, totalItem)}
+                                 </td>
                                 </tr>
                               )}
                             </tbody>

@@ -32,6 +32,8 @@ import {
 } from '@/lib/tituloItemPauta'
 import { useRealtime } from '@/hooks/use-realtime'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
+import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
+import { itemEhInformativo } from '@/lib/api'
 import {
   Activity,
   ThumbsUp,
@@ -275,8 +277,13 @@ const ApuracaoAoVivoPage: React.FC = () => {
     const porItemFisico = new Map<string, LancamentoFisicoRecord>()
     for (const l of lancamentosFisicos) porItemFisico.set(l.item, l)
 
-    return (apuracao.itens || []).map((item) => {
-      const quorum = normalizarQuorumItem(item.quorum_aplicavel)
+    // Item informativo (não deliberativo, migration 0063) não recebe voto:
+    // fica fora da apuração ao vivo (mesma regra do boletim/ata/relatório —
+    // o hook apuracao_boletim.js já o exclui; o filtro cobre a exibição).
+    return (apuracao.itens || [])
+      .filter((item) => !itemEhInformativo(item))
+      .map((item) => {
+        const quorum = normalizarQuorumItem(item.quorum_aplicavel)
       const fisico = porItemFisico.get(item.id)
       const favoravel = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
       const desfavoravel = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
@@ -485,7 +492,7 @@ const ApuracaoAoVivoPage: React.FC = () => {
             <CardContent>
               <PainelLancamentoFisico
                 deliberacao={deliberacao}
-                itens={itens}
+                itens={itens.filter((i) => !itemEhInformativo(i))}
                 onSalvo={() => {
                   if (deliberacaoIdRef.current) {
                     window.setTimeout(() => {
@@ -625,7 +632,14 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
                   </div>
                   <div className="grid grid-cols-1 gap-2">
                     {cargo.situacoes.map((situacao) => {
-                      const perc = totalCargo > 0 ? (situacao.total / totalCargo) * 100 : 0
+                      // Percentual do candidato medido sobre o TOTAL de votos
+                      // válidos da eleição (regra do usuário), com 2 decimais
+                      // pt-BR — nunca sobre as vagas do cargo.
+                      const perc =
+                        eleicaoInfo && eleicaoInfo.totalEleicao > 0
+                          ? (situacao.total / eleicaoInfo.totalEleicao) * 100
+                          : 0
+                      const percTexto = formatarPercentualPtBr(situacao.total, eleicaoInfo?.totalEleicao || 0)
                       const eleito = situacao.eleito && !situacao.empate
                       return (
                         <div
@@ -657,6 +671,14 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
                             <div className="w-24 space-y-1">
                               <p className="text-right text-sm font-bold text-[#002B5E]">
                                 {situacao.total}
+                                {eleicaoInfo.totalEleicao > 0 && (
+                                  <span
+                                    className="block text-[10px] font-semibold text-slate-500"
+                                    title="Percentual sobre o total de votos válidos"
+                                  >
+                                    {percTexto}
+                                  </span>
+                                )}
                               </p>
                               <div
                                 className="h-1.5 rounded-full bg-slate-200 opacity-60"

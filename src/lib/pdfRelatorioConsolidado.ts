@@ -9,6 +9,8 @@ import type {
 import { formatarCpf } from '@/lib/cpf'
 import { decidirResultadoItemPauta, rotularItemPauta } from '@/lib/tituloItemPauta'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
+import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
+import { itemEhInformativo } from '@/lib/api'
 
 export interface DadosRelatorioConsolidadoPdf {
   nomeCondominio: string
@@ -64,8 +66,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     dados.unidades.length > 0 ? dados.unidades.length : dados.apuracao.totalUnidadesElegiveis || 0
   const comparecimentoTotal =
     dados.apuracao.totalComparecimentos || dados.apuracao.presencas.total || 0
-  const taxaParticipacao =
-    totalElegiveis > 0 ? Math.round((comparecimentoTotal / totalElegiveis) * 100) : 0
+  const taxaParticipacao = formatarPercentualPtBr(comparecimentoTotal, totalElegiveis)
   const quorumInstalacao = dados.deliberacao.quorum_instalacao || 0
   const quorumAtendido = comparecimentoTotal >= quorumInstalacao
 
@@ -90,8 +91,11 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   const mapaFisico = new Map<string, LancamentoFisicoRecord>()
   for (const l of dados.lancamentosFisicos || []) mapaFisico.set(l.item, l)
 
-  // Linhas dos itens de pauta
+  // Linhas dos itens de pauta. Item "informativo (não deliberativo)"
+  // (migration 0063) NÃO recebe voto e fica FORA do relatório — mesma regra
+  // da ata, boletim e Apuração ao Vivo.
   const itensHtml = dados.apuracao.itens
+    .filter((item) => !itemEhInformativo(item))
     .map((item, idx) => {
       // Consolidação digital + físico (cédulas com opção vazia — ex. cédula
       // legada ZJAJUZN9 — NÃO entram: o total é a soma dos votos apurados).
@@ -148,8 +152,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
           .map((cargo) => {
             const linhas = cargo.situacoes
               .map((s) => {
-                const pct =
-                  cargo.totalVotos > 0 ? Math.round((s.total / cargo.totalVotos) * 100) : 0
+                const pct = formatarPercentualPtBr(s.total, cargo.totalVotos)
                 const fundo = s.empate ? '#FFFBEB' : s.eleito ? '#ECFDF5' : '#FFFFFF'
                 const situacao = s.empate
                   ? 'EMPATE — decisão da mesa'
@@ -206,9 +209,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
         </div>`
         : ''
 
-      const pctFav = totalItem > 0 ? Math.round((fav / totalItem) * 100) : 0
-      const pctCont = totalItem > 0 ? Math.round((cont / totalItem) * 100) : 0
-      const pctAbst = totalItem > 0 ? Math.round((abst / totalItem) * 100) : 0
+      const pctFav = formatarPercentualPtBr(fav, totalItem)
+      const pctCont = formatarPercentualPtBr(cont, totalItem)
+      const pctAbst = formatarPercentualPtBr(abst, totalItem)
 
       const quadroRegularHtml = `
         <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt;">
@@ -257,7 +260,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             <tr>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 500; color: #94A3B8;">Outros (Nulos: ${nulo} / Brancos: ${branco})</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${nulo + branco}</td>
-              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${totalItem > 0 ? Math.round(((nulo + branco) / totalItem) * 100) : 0}%</td>
+              <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${formatarPercentualPtBr(nulo + branco, totalItem)}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">—</td>
             </tr>`
                 : ''
@@ -511,7 +514,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     <div class="stat-card">
       <div class="stat-label">Comparecimento</div>
       <div class="stat-value">${comparecimentoTotal}</div>
-      <div class="stat-sub">${taxaParticipacao}% de participação</div>
+      <div class="stat-sub">${taxaParticipacao} de participação</div>
     </div>
     <div class="stat-card">
       <div class="stat-label">Quórum de Instalação</div>
@@ -544,20 +547,20 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       <tr>
         <td><strong>Presencial Físico</strong> (Plenário / Assembleia presencial)</td>
         <td style="text-align: center; font-weight: 700;">${presencial}</td>
-        <td style="text-align: center;">${comparecimentoTotal > 0 ? Math.round((presencial / comparecimentoTotal) * 100) : 0}%</td>
-        <td style="text-align: center;">${totalElegiveis > 0 ? Math.round((presencial / totalElegiveis) * 100) : 0}%</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(presencial, comparecimentoTotal)}</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(presencial, totalElegiveis)}</td>
       </tr>
       <tr>
         <td><strong>Remoto Eletrônico</strong> (Plataforma Koinon com OTP / 2FA)</td>
         <td style="text-align: center; font-weight: 700;">${remoto}</td>
-        <td style="text-align: center;">${comparecimentoTotal > 0 ? Math.round((remoto / comparecimentoTotal) * 100) : 0}%</td>
-        <td style="text-align: center;">${totalElegiveis > 0 ? Math.round((remoto / totalElegiveis) * 100) : 0}%</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(remoto, comparecimentoTotal)}</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(remoto, totalElegiveis)}</td>
       </tr>
       <tr style="background: #F8FAFC; font-weight: 700;">
         <td>Total Geral de Comparecimentos</td>
         <td style="text-align: center; color: #002B5E; font-size: 9.5pt;">${comparecimentoTotal}</td>
         <td style="text-align: center;">100%</td>
-        <td style="text-align: center;">${taxaParticipacao}%</td>
+        <td style="text-align: center;">${taxaParticipacao}</td>
       </tr>
     </tbody>
   </table>

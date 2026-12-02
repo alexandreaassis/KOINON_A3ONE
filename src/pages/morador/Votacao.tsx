@@ -53,15 +53,16 @@ import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVincula
 import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
-import {
-  agruparCandidatosPorCargo,
-  chaveCargo,
-  formatarPercentualPtBr,
-} from '@/lib/eleicaoCabine'
+import { agruparCandidatosPorCargo, chaveCargo, formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import type { CandidatoEleicao } from '@/lib/api'
 
 type PassoVotacao = '2fa_cpf' | '2fa_otp' | 'cabine' | 'revisao' | 'concluido'
-type OpcaoVoto = 'favoravel' | 'contrario' | 'abstencao' | `candidato:${number}` | `candidato:eleicao_${string}-${number}`
+type OpcaoVoto =
+  | 'favoravel'
+  | 'contrario'
+  | 'abstencao'
+  | `candidato:${number}`
+  | `candidato:eleicao_${string}-${number}`
 
 export const VotacaoPage: React.FC = () => {
   const { user, unidadeSelecionada, isOnline } = useAuth()
@@ -391,8 +392,7 @@ export const VotacaoPage: React.FC = () => {
   }
 
   // Cabeçalho de quadro de conferência (usado na revisão)
-  const quadroPercentual = (votos: number, total: number) =>
-    formatarPercentualPtBr(votos, total)
+  const quadroPercentual = (votos: number, total: number) => formatarPercentualPtBr(votos, total)
 
   // Determinar se a pauta/deliberação ativa possui item restrito a proprietários
   // Verifica se algum item da pauta possui tipo_pauta === 'proprietarios' ou regra_locatario === 'somente_proprietario'
@@ -467,8 +467,11 @@ export const VotacaoPage: React.FC = () => {
       // lote, com opção `candidato:eleicao_<cargoSlug>-<índice>` (o hook grava
       // uma cédula separada e valida 1 escolha por cargo). Itens regulares
       // continuam 1 voto = 1 cédula. Item informativo NÃO entra no lote.
-      const listaVotos: { itemId: string; opcao: string; declaracaoRepresentanteLegal?: boolean }[] =
-        []
+      const listaVotos: {
+        itemId: string
+        opcao: string
+        declaracaoRepresentanteLegal?: boolean
+      }[] = []
       for (const item of itensDeliberativos) {
         if (item.tipo_eleicao === 'eleicao') {
           const grupos = agruparCandidatosPorCargo(
@@ -1080,16 +1083,19 @@ export const VotacaoPage: React.FC = () => {
                       // Cada escolha grava UMA CÉDULA com opção
                       // `candidato:eleicao_<cargoSlug>-<índice>` (cédula por cargo).
                       <div className="space-y-4">
-                        {[...agruparCandidatosPorCargo(
-                          normalizarCandidatosEleicao(item.candidatos_eleicao),
-                        ).entries()].map(([cargo, idxs]) => {
+                        {[
+                          ...agruparCandidatosPorCargo(
+                            normalizarCandidatosEleicao(item.candidatos_eleicao),
+                          ).entries(),
+                        ].map(([cargo, idxs]) => {
                           const chave = `${item.id}::${cargo}`
                           const opcaoCargo = votosSelecionados[chave]
-                          const cargoSlug = cargo
-                            .trim()
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, '_')
-                            .replace(/^_+|_+$/g, '') || 'sem_cargo'
+                          const cargoSlug =
+                            cargo
+                              .trim()
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, '_')
+                              .replace(/^_+|_+$/g, '') || 'sem_cargo'
                           return (
                             <div key={`${item.id}-cargo-${cargoSlug}`} className="space-y-2">
                               <div className="flex items-center justify-between gap-2">
@@ -1108,9 +1114,11 @@ export const VotacaoPage: React.FC = () => {
                                 className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
                               >
                                 {idxs.map((idx) => {
-                                  const candidato =
-                                    normalizarCandidatosEleicao(item.candidatos_eleicao)[idx]
-                                  const opcaoEleicao = `candidato:eleicao_${cargoSlug}-${idx}` as OpcaoVoto
+                                  const candidato = normalizarCandidatosEleicao(
+                                    item.candidatos_eleicao,
+                                  )[idx]
+                                  const opcaoEleicao =
+                                    `candidato:eleicao_${cargoSlug}-${idx}` as OpcaoVoto
                                   const selecionado = opcaoCargo === opcaoEleicao
                                   return (
                                     <button
@@ -1119,31 +1127,32 @@ export const VotacaoPage: React.FC = () => {
                                       role="radio"
                                       aria-checked={selecionado}
                                       onClick={() => selecionarOpcao(chave, opcaoEleicao)}
-                                className={`p-3 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
-                                  selecionado
-                                    ? 'bg-violet-600 text-white border-violet-700 shadow-sm font-bold'
-                                    : 'bg-white text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-300'
-                                }`}
-                              >
-                                  <span className="text-sm">{candidato?.nome || 'Candidato'}</span>
-                                  {candidato?.vagas ? (
-                                    <span
-                                      className={`text-[10px] ${selecionado ? 'text-violet-100' : 'text-slate-400'}`}
+                                      className={`p-3 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
+                                        selecionado
+                                          ? 'bg-violet-600 text-white border-violet-700 shadow-sm font-bold'
+                                          : 'bg-white text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-300'
+                                      }`}
                                     >
-                                      {candidato.vagas} vaga{candidato.vagas > 1 ? 's' : ''}
-                                    </span>
-                                  ) : null}
-                                </span>
-                                <span
-                                  aria-hidden="true"
-                                  className={`shrink-0 h-4 w-4 rounded-full border-2 flex items-center justify-center ${
-                                    selecionado ? 'border-white' : 'border-slate-300'
-                                  }`}
-                                >
-                                  {selecionado && (
-                                    <span className="h-2 w-2 rounded-full bg-white" />
-                                  )}
-                                </span>
+                                      <span className="text-sm">
+                                        {candidato?.nome || 'Candidato'}
+                                      </span>
+                                      {candidato?.vagas ? (
+                                        <span
+                                          className={`text-[10px] ${selecionado ? 'text-violet-100' : 'text-slate-400'}`}
+                                        >
+                                          {candidato.vagas} vaga{candidato.vagas > 1 ? 's' : ''}
+                                        </span>
+                                      ) : null}
+                                      <span
+                                        aria-hidden="true"
+                                        className={`shrink-0 h-4 w-4 rounded-full border-2 flex items-center justify-center ${
+                                          selecionado ? 'border-white' : 'border-slate-300'
+                                        }`}
+                                      >
+                                        {selecionado && (
+                                          <span className="h-2 w-2 rounded-full bg-white" />
+                                        )}
+                                      </span>
                                     </button>
                                   )
                                 })}
@@ -1265,7 +1274,7 @@ export const VotacaoPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
             <span className="text-xs text-slate-500">
               {!todosVotados
-  ? `Selecione a opção de voto para todos os ${itensDeliberativos.length} itens.`
+                ? `Selecione a opção de voto para todos os ${itensDeliberativos.length} itens.`
                 : exigeDeclaracaoRepresentante && !declaracaoRepresentanteLegal
                   ? 'Assinale a declaração de representante legal acima para prosseguir.'
                   : 'Todos os itens assinalados. Pronto para revisar e confirmar.'}
