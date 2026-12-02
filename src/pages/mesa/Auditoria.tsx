@@ -318,12 +318,14 @@ export const AuditoriaPage: React.FC = () => {
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
                     <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
                       <span className="text-[10px] uppercase font-bold text-slate-400 block">
-                        Comparecimento Total
+                        Participantes
                       </span>
                       <span className="text-xl font-bold text-slate-900">
-                        {boletim.apuracao.totalComparecimentos}
+                        {boletim.apuracao.presencas.total || boletim.apuracao.totalComparecimentos}
                       </span>
-                      <span className="text-[10px] text-slate-500 block">unidades votantes</span>
+                      <span className="text-[10px] text-slate-500 block">
+                        presenças registradas
+                      </span>
                     </div>
 
                     <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">

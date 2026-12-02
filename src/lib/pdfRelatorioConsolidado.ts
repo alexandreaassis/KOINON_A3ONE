@@ -64,11 +64,15 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   const rotulo = dados.rotuloUnidade || 'Unidade'
   const totalElegiveis =
     dados.unidades.length > 0 ? dados.unidades.length : dados.apuracao.totalUnidadesElegiveis || 0
-  const comparecimentoTotal =
-    dados.apuracao.totalComparecimentos || dados.apuracao.presencas.total || 0
-  const taxaParticipacao = formatarPercentualPtBr(comparecimentoTotal, totalElegiveis)
+  // Total de PARTICIPANTES = presenças registradas pela mesa (presencial +
+  // remoto, collection presencas) — NUNCA comparecimentos (que só contam quem
+  // votou online). Fallback ao totalComparecimentos apenas para assembleias
+  // antigas sem nenhuma presença registrada.
+  const totalParticipantes =
+    dados.apuracao.presencas.total || dados.apuracao.totalComparecimentos || 0
+  const taxaParticipacao = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
   const quorumInstalacao = dados.deliberacao.quorum_instalacao || 0
-  const quorumAtendido = comparecimentoTotal >= quorumInstalacao
+  const quorumAtendido = totalParticipantes >= quorumInstalacao
 
   const presencial = dados.apuracao.presencas.presencial || 0
   const remoto = dados.apuracao.presencas.remoto || 0
@@ -513,7 +517,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     </div>
     <div class="stat-card">
       <div class="stat-label">Comparecimento</div>
-      <div class="stat-value">${comparecimentoTotal}</div>
+      <div class="stat-value">${totalParticipantes}</div>
       <div class="stat-sub">${taxaParticipacao} de participação</div>
     </div>
     <div class="stat-card">
@@ -547,18 +551,18 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       <tr>
         <td><strong>Presencial Físico</strong> (Plenário / Assembleia presencial)</td>
         <td style="text-align: center; font-weight: 700;">${presencial}</td>
-        <td style="text-align: center;">${formatarPercentualPtBr(presencial, comparecimentoTotal)}</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(presencial, totalParticipantes)}</td>
         <td style="text-align: center;">${formatarPercentualPtBr(presencial, totalElegiveis)}</td>
       </tr>
       <tr>
         <td><strong>Remoto Eletrônico</strong> (Plataforma Koinon com OTP / 2FA)</td>
         <td style="text-align: center; font-weight: 700;">${remoto}</td>
-        <td style="text-align: center;">${formatarPercentualPtBr(remoto, comparecimentoTotal)}</td>
+        <td style="text-align: center;">${formatarPercentualPtBr(remoto, totalParticipantes)}</td>
         <td style="text-align: center;">${formatarPercentualPtBr(remoto, totalElegiveis)}</td>
       </tr>
       <tr style="background: #F8FAFC; font-weight: 700;">
         <td>Total Geral de Comparecimentos</td>
-        <td style="text-align: center; color: #002B5E; font-size: 9.5pt;">${comparecimentoTotal}</td>
+        <td style="text-align: center; color: #002B5E; font-size: 9.5pt;">${totalParticipantes}</td>
         <td style="text-align: center;">100%</td>
         <td style="text-align: center;">${taxaParticipacao}</td>
       </tr>

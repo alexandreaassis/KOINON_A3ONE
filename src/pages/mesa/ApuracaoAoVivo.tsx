@@ -284,39 +284,43 @@ const ApuracaoAoVivoPage: React.FC = () => {
       .filter((item) => !itemEhInformativo(item))
       .map((item) => {
         const quorum = normalizarQuorumItem(item.quorum_aplicavel)
-      const fisico = porItemFisico.get(item.id)
-      const favoravel = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
-      const desfavoravel = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
-      const abstencao = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
-      const nulo = item.votos.nulo || 0
-      const totalVotos = favoravel + desfavoravel + abstencao + nulo
+        const fisico = porItemFisico.get(item.id)
+        const favoravel = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
+        const desfavoravel = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
+        const abstencao = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
+        const nulo = item.votos.nulo || 0
+        const totalVotos = favoravel + desfavoravel + abstencao + nulo
 
-      // Resultado regimental sobre os votos CONSOLIDADOS (digital + físico)
-      const resultado = decidirResultadoItemPauta({
-        votos: {
-          favoravel,
-          contrario: desfavoravel,
-          abstencao,
-          nulo,
-          branco: item.votos.branco || 0,
-          total: totalVotos,
-        },
+        // Resultado regimental sobre os votos CONSOLIDADOS (digital + físico)
+        const resultado = decidirResultadoItemPauta({
+          votos: {
+            favoravel,
+            contrario: desfavoravel,
+            abstencao,
+            nulo,
+            branco: item.votos.branco || 0,
+            total: totalVotos,
+          },
+        })
+
+        return {
+          item,
+          quorum,
+          votos: { favoravel, desfavoravel, nulo, abstencao, total: totalVotos },
+          temFisico: !!fisico,
+          // Total de PARTICIPANTES = presenças da mesa (presencial + remoto,
+          // collection presencas) — NUNCA comparecimentos (só quem votou online).
+          totalParticipantes: apuracao.presencas?.total || apuracao.totalComparecimentos || 0,
+          resultado,
+          decisaoTexto: textoDecisao(resultado, quorum),
+        }
       })
-
-      return {
-        item,
-        quorum,
-        votos: { favoravel, desfavoravel, nulo, abstencao, total: totalVotos },
-        temFisico: !!fisico,
-        totalParticipantes: apuracao.totalComparecimentos || 0,
-        resultado,
-        decisaoTexto: textoDecisao(resultado, quorum),
-      }
-    })
   }, [apuracao, lancamentosFisicos])
 
   const totalElegiveis = apuracao?.totalUnidadesElegiveis || 0
-  const totalComparecimentos = apuracao?.totalComparecimentos || 0
+  // Total de PARTICIPANTES = presenças da mesa (presencial + remoto) —
+  // NUNCA comparecimentos (que só contam quem votou online).
+  const totalParticipantes = apuracao?.presencas?.total || apuracao?.totalComparecimentos || 0
   const presencas = apuracao?.presencas || { presencial: 0, remoto: 0, total: 0 }
 
   // Painel de cédulas físicas só existe na modalidade 'manual' (migration 0053);
@@ -415,8 +419,8 @@ const ApuracaoAoVivoPage: React.FC = () => {
                 icone={<Users className="h-4 w-4 text-[#0066FF]" />}
               />
               <MiniDado
-                rotulo="Comparecimentos"
-                valor={totalComparecimentos}
+                rotulo="Participantes"
+                valor={totalParticipantes}
                 icone={<BarChart3 className="h-4 w-4 text-[#0066FF]" />}
               />
               <MiniDado
@@ -639,7 +643,10 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
                         eleicaoInfo && eleicaoInfo.totalEleicao > 0
                           ? (situacao.total / eleicaoInfo.totalEleicao) * 100
                           : 0
-                      const percTexto = formatarPercentualPtBr(situacao.total, eleicaoInfo?.totalEleicao || 0)
+                      const percTexto = formatarPercentualPtBr(
+                        situacao.total,
+                        eleicaoInfo?.totalEleicao || 0,
+                      )
                       const eleito = situacao.eleito && !situacao.empate
                       return (
                         <div

@@ -280,10 +280,10 @@ export const InformativoDeliberacoesPage: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div>
               <span className="text-[10px] text-slate-500 block uppercase font-medium">
-                Total de Comparecimentos:
+                Total de Participantes:
               </span>
               <strong className="text-sm text-slate-900">
-                {apuracao.totalComparecimentos} unidades
+                {apuracao.presencas?.total || apuracao.totalComparecimentos} unidades
               </strong>
             </div>
             <div>

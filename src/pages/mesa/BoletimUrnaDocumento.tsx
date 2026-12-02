@@ -587,10 +587,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     )}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(
-                      boletim.apuracao.presencas.presencial,
-                      totalElegiveis,
-                    )}
+                    {formatarPercentualPtBr(boletim.apuracao.presencas.presencial, totalElegiveis)}
                   </td>
                 </tr>
                 <tr>
@@ -615,7 +612,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     {totalParticipantes}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">100%</td>
-                  <td className="border border-slate-300 p-2 text-center">{percentualAtingido}%</td>
+                  <td className="border border-slate-300 p-2 text-center">{percentualAtingido}</td>
                 </tr>
                 <tr>
                   <td className="border border-slate-300 p-2" colSpan={2}>
@@ -785,11 +782,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                     {item.votos.nulo}
                                   </td>
                                   <td
-                                   className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
-                                   colSpan={2}
-                                 >
-                                  {formatarPercentualPtBr(item.votos.nulo, totalItem)}
-                                 </td>
+                                    className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
+                                    colSpan={2}
+                                  >
+                                    {formatarPercentualPtBr(item.votos.nulo, totalItem)}
+                                  </td>
                                 </tr>
                               )}
                             </tbody>
@@ -913,11 +910,9 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3 pt-2 border-t border-slate-200 text-xs">
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase font-semibold block">
-                    Total de Comparecimentos:
+                    Total de Participantes:
                   </span>
-                  <span className="font-bold text-slate-900">
-                    {boletim.apuracao.totalComparecimentos} unidades
-                  </span>
+                  <span className="font-bold text-slate-900">{totalParticipantes} unidades</span>
                 </div>
                 <div>
                   <span className="text-[10px] text-slate-500 uppercase font-semibold block">

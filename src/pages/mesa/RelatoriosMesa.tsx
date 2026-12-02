@@ -22,6 +22,7 @@ import {
 import { toast } from '@/hooks/use-toast'
 import { imprimirOuBaixarPdfConsolidado } from '@/lib/pdfRelatorioConsolidado'
 import { decidirResultadoItemPauta, rotularItemPauta } from '@/lib/tituloItemPauta'
+import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import {
   FileText,
   Printer,
@@ -139,9 +140,12 @@ export const RelatoriosMesaPage: React.FC = () => {
           setResumosComparativos((prev) =>
             prev.map((item) => {
               if (item.deliberacao.id === deliberacaoSelecionadaId) {
+                // Total de PARTICIPANTES = presenças da mesa (presencial +
+                // remoto, collection presencas) — NUNCA comparecimentos (só
+                // quem votou online). Percentual 2 decimais pt-BR.
                 const totalComp =
-                  apuracaoData.apuracao.totalComparecimentos ||
                   apuracaoData.apuracao.presencas.total ||
+                  apuracaoData.apuracao.totalComparecimentos ||
                   0
                 const elegiveis =
                   unidades.length || apuracaoData.apuracao.totalUnidadesElegiveis || 1
@@ -172,6 +176,12 @@ export const RelatoriosMesaPage: React.FC = () => {
   }, [deliberacaoSelecionadaId, unidades.length])
 
   const deliberacaoAtual = deliberacoes.find((d) => d.id === deliberacaoSelecionadaId) || null
+
+  // Card "Comparecimento Total": total de PARTICIPANTES = presenças da mesa
+  // (presencial + remoto, collection presencas) — NUNCA comparecimentos
+  // (que só contam quem votou online).
+  const totalParticipantesCard =
+    apuracaoAtiva?.apuracao.presencas.total || apuracaoAtiva?.apuracao.totalComparecimentos || 0
 
   const handleGerarPdf = async () => {
     if (!deliberacaoAtual || !apuracaoAtiva) {
@@ -303,11 +313,11 @@ export const RelatoriosMesaPage: React.FC = () => {
                       Comparecimento Total
                     </span>
                     <span className="text-lg font-bold text-amber-700">
-                      {apuracaoAtiva.apuracao.totalComparecimentos}
+                      {totalParticipantesCard}
                     </span>
                     <span className="text-[10px] text-slate-500 block mt-0.5">
                       {unidades.length > 0
-                        ? `${Math.round((apuracaoAtiva.apuracao.totalComparecimentos / unidades.length) * 100)}% de presença`
+                        ? `${formatarPercentualPtBr(totalParticipantesCard, unidades.length)} de presença`
                         : ''}
                     </span>
                   </div>
