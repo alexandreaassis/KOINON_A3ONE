@@ -3,6 +3,9 @@
  * Valida e consome ATOMICAMENTE o token de voto de uso único.
  * Verifica unicidade deliberação + unidade.
  * Grava cédulas + comparecimentos.
+ * Item informativo (0063) não recebe cédula. Item de eleição: UMA escolha por
+ * cargo, gravada como UMA CÉDULA POR CARGO com opção `candidato:ELEICAO_<cargoSlug>-<índice>`
+ * (compatível com cédulas antigas `candidato:<índice>`).
  * Encadeia o hash de cada cédula ao hash anterior (SHA-256).
  * Cria comprovante com código de conferência de 8 caracteres.
  * Registra evento cedula_registrada na auditoria.
@@ -69,6 +72,17 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
     } catch (err) {
       console.log('Erro ao registrar auditoria interna:', err)
     }
+  }
+
+  // Normaliza um nome de cargo para o slug do formato candidato:ELEICAO_<slug>-<índice>
+  function slugCargo(cargo) {
+    return (
+      String(cargo || '')
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .replace(/^_+|_+$/g, '') || 'sem_cargo'
+    )
   }
 
   const authRecord = e.auth
@@ -259,6 +273,42 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       return e.json(400, { success: false, message: 'Item de pauta não encontrado: ' + v.itemId })
     }
 
+    // 0063: item informativo (não deliberativo) não recebe voto
+    if (itemRec.getBool('informativo')) {
+      return e.json(400, {
+        success: false,
+        message:
+          'O item "' +
+          itemRec.getString('titulo') +
+          '" é informativo (não deliberativo) e não recebe voto.',
+      })
+    }
+
+    // Item de eleição (0063): a escolha é POR CARGO. O lote do item pode vir
+    // com N votos (um por cargo). Cada cargo deve ter NO MÁXIMO UMA opção.
+    const ehItemEleicao = itemRec.getString('tipo_eleicao') === 'eleicao'
+    if (ehItemEleicao) {
+      const cargosNoItem = {}
+      for (const w of votos) {
+        if (w.itemId !== v.itemId) continue
+        const opcaoW = (typeof w.opcao === 'string' ? w.opcao : '').toLowerCase()
+        if (opcaoW.indexOf('candidato:eleicao_') !== 0) continue
+        const cargoParte = opcaoW.substring('candidato:eleicao_'.length, opcaoW.lastIndexOf('-'))
+        if (cargosNoItem[cargoParte]) {
+          return e.json(400, {
+            success: false,
+            message:
+              'Item de eleição "' +
+              itemRec.getString('titulo') +
+              '": mais de uma escolha para o mesmo cargo (' +
+              cargoParte.replace(/_/g, ' ') +
+              ').',
+          })
+        }
+        cargosNoItem[cargoParte] = true
+      }
+    }
+
     const regraItem = itemRec.getString('regra_locatario') || defaultRegraDelib
 
     if (vinculoVotante === 'locatario') {
@@ -365,14 +415,28 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       }
     } catch (_) {}
 
-    // Helper inline: valida voto em item do modo eleição (migration 0054)
+    // Helper inline: valida voto em item do modo eleição (migrations 0054 e 0063).
+    // Retorna o índice do candidato (0-based) ou null se não for voto em candidato.
     function validarOpcaoEleicao(app, itemId, opcao) {
       if (opcao.indexOf('candidato:') !== 0) return null
-      const idxStr = opcao.substring('candidato:'.length)
+
+      let cargoSlug = ''
+      let idxStr = ''
+      if (opcao.indexOf('candidato:eleicao_') === 0) {
+        // Formato novo (0063): candidato:eleicao_<cargoSlug>-<índice> — cédula por cargo
+        const separador = opcao.lastIndexOf('-')
+        cargoSlug = opcao.substring('candidato:eleicao_'.length, separador)
+        idxStr = opcao.substring(separador + 1)
+      } else {
+        // Formato legado: candidato:<índice> (compatibilidade retroativa, 0054)
+        idxStr = opcao.substring('candidato:'.length)
+      }
+
       const idx = parseInt(idxStr, 10)
       if (isNaN(idx) || idx < 0 || String(idx) !== idxStr.trim()) {
         throw new BadRequestError('Índice de candidato inválido: ' + opcao)
       }
+
       let itemEleicao
       try {
         itemEleicao = app.findRecordById('itens_pauta', itemId)
@@ -392,6 +456,16 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       }
       if (!Array.isArray(candidatos) || idx >= candidatos.length) {
         throw new BadRequestError('Candidato não encontrado para este item: ' + opcao)
+      }
+
+      // No formato novo, o cargo gravado na opção deve conferir com o cargo do
+      // candidato na posição indicada (impede cédula misturando cargos).
+      if (cargoSlug) {
+        const cand = candidatos[idx] || {}
+        const cargoCand = slugCargo(String(cand.cargo || '').trim() || 'Sem cargo definido')
+        if (cargoCand !== cargoSlug) {
+          throw new BadRequestError('Cargo do voto não confere com o cargo do candidato: ' + opcao)
+        }
       }
       return idx
     }
@@ -437,7 +511,7 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       cedRec.set('deliberacao', deliberacaoId)
       cedRec.set('item', v.itemId)
       cedRec.set('unidade_hash', unidadeHash)
-      cedRec.set('opcao', opcao) // 'candidato:<índice>' é permitido em item do modo eleição (0054)
+      cedRec.set('opcao', opcao) // 'candidato:...' permitido em item do modo eleição (0054/0063)
       cedRec.set('timestamp', dataHoraAgora)
       cedRec.set('hash_anterior', hashAnteriorCedula)
       cedRec.set('hash_cedula', hashCedula)

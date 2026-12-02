@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T14:21:55.014Z",
+  "generatedAt": "2026-12-02T21:12:22.747Z",
   "collections": [
     {
       "name": "users",
@@ -537,6 +537,12 @@
         {
           "name": "candidatos_eleicao",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "informativo",
+          "type": "bool",
           "required": false,
           "system": false
         }

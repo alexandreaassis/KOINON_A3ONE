@@ -78,9 +78,12 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     }
   }
 
-  // Contagem por item
+  // Contagem por item — item informativo (0063) fica FORA da apuração/boletim
   const mapaItens = {}
   for (let item of itens) {
+    // Item informativo (não deliberativo): sem voto, fora da apuração
+    if (item.getBool('informativo')) continue
+
     const candidatosItem = lerCandidatosItem(item)
     mapaItens[item.id] = {
       id: item.id,
@@ -165,9 +168,14 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       mapaItens[itemId].votos.total += 1
     }
 
-    // Voto em candidato — formato 'candidato:<índice>' (migration 0054)
+    // Voto em candidato — formato 'candidato:<índice>' (migration 0054) ou
+    // 'candidato:eleicao_<cargoSlug>-<índice>' (cédula por cargo, 0063)
     if (mapaItens[itemId] && opcao.indexOf('candidato:') === 0) {
-      const idx = parseInt(opcao.substring('candidato:'.length), 10)
+      let idxTexto = opcao.substring('candidato:'.length)
+      if (idxTexto.indexOf('eleicao_') === 0) {
+        idxTexto = idxTexto.substring(idxTexto.lastIndexOf('-') + 1)
+      }
+      const idx = parseInt(idxTexto, 10)
       if (!isNaN(idx)) {
         const alvo = mapaItens[itemId].porCandidato
         if (idx >= alvo.length) {

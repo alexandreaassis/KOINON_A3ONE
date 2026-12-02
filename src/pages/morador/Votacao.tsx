@@ -53,9 +53,15 @@ import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVincula
 import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
+import {
+  agruparCandidatosPorCargo,
+  chaveCargo,
+  formatarPercentualPtBr,
+} from '@/lib/eleicaoCabine'
+import type { CandidatoEleicao } from '@/lib/api'
 
 type PassoVotacao = '2fa_cpf' | '2fa_otp' | 'cabine' | 'revisao' | 'concluido'
-type OpcaoVoto = 'favoravel' | 'contrario' | 'abstencao' | `candidato:${number}`
+type OpcaoVoto = 'favoravel' | 'contrario' | 'abstencao' | `candidato:${number}` | `candidato:eleicao_${string}-${number}`
 
 export const VotacaoPage: React.FC = () => {
   const { user, unidadeSelecionada, isOnline } = useAuth()
@@ -369,6 +375,25 @@ export const VotacaoPage: React.FC = () => {
   // Determinar se o votante é inquilino/locatário pelo credenciamento
   const isLocatario = credenciamento?.tipo_vinculo === 'locatario'
 
+  // Itens efetivamente deliberativos — item informativo (0063) fica FORA da
+  // cabine: não recebe voto nem entra na conferência "todos os itens votados".
+  const itensDeliberativos = itensPauta.filter((item) => !item.informativo)
+  const itensInformativos = itensPauta.filter((item) => item.informativo)
+
+  // Formatar a opção gravada (candidato:eleicao_<slug>-<idx> ou candidato:<idx>)
+  // como nome do candidato, para revisão/recibo.
+  const rotuloOpcao = (item: ItemPautaRecord, opcao: OpcaoVoto | undefined): string => {
+    if (!opcao) return '—'
+    if (!opcao.startsWith('candidato:')) return opcao
+    const idx = Number(opcao.substring(opcao.lastIndexOf('-') + 1))
+    const cands = normalizarCandidatosEleicao(item.candidatos_eleicao)
+    return cands[idx]?.nome || 'Candidato'
+  }
+
+  // Cabeçalho de quadro de conferência (usado na revisão)
+  const quadroPercentual = (votos: number, total: number) =>
+    formatarPercentualPtBr(votos, total)
+
   // Determinar se a pauta/deliberação ativa possui item restrito a proprietários
   // Verifica se algum item da pauta possui tipo_pauta === 'proprietarios' ou regra_locatario === 'somente_proprietario'
   // ou se a própria deliberação não permite voto de locatário por padrão
@@ -382,11 +407,25 @@ export const VotacaoPage: React.FC = () => {
   // Exigir declaração de representante legal quando votante for locatário E houver pauta restrita a proprietários
   const exigeDeclaracaoRepresentante = isLocatario && temPautaSomenteProprietarios
 
-  // Verificar se todos os itens foram votados — opção precisa existir e não ser
-  // vazia (barreira de front contra cédula incompleta; o hook recusa de novo).
+  // Verificar se todos os itens DELIBERATIVOS foram votados — item informativo
+  // não exige voto. Para item de eleição, o lote é POR CARGO (chave
+  // `${itemId}::${cargo}`): o item só está votado quando todo cargo tiver
+  // exatamente uma escolha (a escolha por cargo é opcional individualmente,
+  // mas o item completo exige todas as escolhas para gravar a cédula).
   const todosVotados =
-    itensPauta.length > 0 &&
-    itensPauta.every((item) => {
+    itensDeliberativos.length > 0 &&
+    itensDeliberativos.every((item) => {
+      if (item.tipo_eleicao === 'eleicao') {
+        const grupos = agruparCandidatosPorCargo(
+          normalizarCandidatosEleicao(item.candidatos_eleicao),
+        )
+        if (grupos.size === 0) return false
+        for (const cargo of grupos.keys()) {
+          const opcao = votosSelecionados[`${item.id}::${cargo}`]
+          if (typeof opcao !== 'string' || opcao.trim() === '') return false
+        }
+        return true
+      }
       const opcao = votosSelecionados[item.id]
       return typeof opcao === 'string' && opcao.trim() !== ''
     })
@@ -424,11 +463,38 @@ export const VotacaoPage: React.FC = () => {
 
     setEnviandoVoto(true)
     try {
-      const listaVotos = itensPauta.map((item) => ({
-        itemId: item.id,
-        opcao: votosSelecionados[item.id],
-        declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
-      }))
+      // Uma CÉDULA POR CARGO no item de eleição: cada escolha vira um voto no
+      // lote, com opção `candidato:eleicao_<cargoSlug>-<índice>` (o hook grava
+      // uma cédula separada e valida 1 escolha por cargo). Itens regulares
+      // continuam 1 voto = 1 cédula. Item informativo NÃO entra no lote.
+      const listaVotos: { itemId: string; opcao: string; declaracaoRepresentanteLegal?: boolean }[] =
+        []
+      for (const item of itensDeliberativos) {
+        if (item.tipo_eleicao === 'eleicao') {
+          const grupos = agruparCandidatosPorCargo(
+            normalizarCandidatosEleicao(item.candidatos_eleicao),
+          )
+          for (const [cargo, idxs] of grupos.entries()) {
+            const opcao = votosSelecionados[`${item.id}::${cargo}`]
+            if (typeof opcao === 'string' && opcao.trim() !== '') {
+              listaVotos.push({
+                itemId: item.id,
+                opcao,
+                declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
+              })
+            }
+          }
+        } else {
+          const opcao = votosSelecionados[item.id]
+          if (typeof opcao === 'string' && opcao.trim() !== '') {
+            listaVotos.push({
+              itemId: item.id,
+              opcao,
+              declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
+            })
+          }
+        }
+      }
 
       const resp = await api.registrarVoto({
         tokenVoto: tokenVoto,
@@ -916,10 +982,41 @@ export const VotacaoPage: React.FC = () => {
           {/* Itens da Pauta */}
           <div className="space-y-4">
             <h4 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-              Itens da Pauta em Votação ({itensPauta.length})
+              Itens da Pauta em Votação ({itensDeliberativos.length})
             </h4>
 
-            {itensPauta.map((item) => {
+            {itensInformativos.map((item) => (
+              <Card key={item.id} className="border-dashed border-slate-300 bg-slate-50/60">
+                <CardHeader className="pb-1">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                      Item {item.ordem}
+                    </span>
+                    <Badge
+                      variant="outline"
+                      className="text-[10px] text-slate-600 border-slate-300 bg-white"
+                    >
+                      Informativo (não deliberativo)
+                    </Badge>
+                  </div>
+                  <CardTitle className="text-base font-bold text-slate-700 mt-1">
+                    {item.titulo}
+                  </CardTitle>
+                  {item.texto && (
+                    <CardDescription className="text-xs text-slate-500 mt-1">
+                      {item.texto}
+                    </CardDescription>
+                  )}
+                </CardHeader>
+                <CardContent className="pt-0">
+                  <p className="text-[11px] text-slate-500 italic">
+                    Item informativo — não recebe voto e não entra na apuração.
+                  </p>
+                </CardContent>
+              </Card>
+            ))}
+
+            {itensDeliberativos.map((item) => {
               const votoAtual = votosSelecionados[item.id]
 
               return (
@@ -979,36 +1076,63 @@ export const VotacaoPage: React.FC = () => {
                   <CardContent className="pt-2">
                     {item.tipo_eleicao === 'eleicao' &&
                     normalizarCandidatosEleicao(item.candidatos_eleicao).length > 0 ? (
-                      <div
-                        role="radiogroup"
-                        aria-label={`Candidatos do item ${item.ordem}`}
-                        className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
-                      >
-                        {normalizarCandidatosEleicao(item.candidatos_eleicao).map(
-                          (candidato, idx) => {
-                            const selecionado = votoAtual === `candidato:${idx}`
-                            return (
-                              <button
-                                key={`${item.id}-candidato-${idx}`}
-                                type="button"
-                                role="radio"
-                                aria-checked={selecionado}
-                                onClick={() => selecionarOpcao(item.id, `candidato:${idx}`)}
+                      // Eleição por cargo: um grupo (uma escolha) POR CARGO.
+                      // Cada escolha grava UMA CÉDULA com opção
+                      // `candidato:eleicao_<cargoSlug>-<índice>` (cédula por cargo).
+                      <div className="space-y-4">
+                        {[...agruparCandidatosPorCargo(
+                          normalizarCandidatosEleicao(item.candidatos_eleicao),
+                        ).entries()].map(([cargo, idxs]) => {
+                          const chave = `${item.id}::${cargo}`
+                          const opcaoCargo = votosSelecionados[chave]
+                          const cargoSlug = cargo
+                            .trim()
+                            .toLowerCase()
+                            .replace(/[^a-z0-9]+/g, '_')
+                            .replace(/^_+|_+$/g, '') || 'sem_cargo'
+                          return (
+                            <div key={`${item.id}-cargo-${cargoSlug}`} className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold uppercase tracking-wider text-violet-800 bg-violet-50 border border-violet-200 px-2 py-1 rounded">
+                                  {cargo}
+                                </span>
+                                {opcaoCargo && (
+                                  <Badge className="bg-violet-600 text-white text-[10px]">
+                                    1 escolha registrada
+                                  </Badge>
+                                )}
+                              </div>
+                              <div
+                                role="radiogroup"
+                                aria-label={`Candidatos ao cargo ${cargo} no item ${item.ordem}`}
+                                className="grid grid-cols-1 sm:grid-cols-2 gap-2.5"
+                              >
+                                {idxs.map((idx) => {
+                                  const candidato =
+                                    normalizarCandidatosEleicao(item.candidatos_eleicao)[idx]
+                                  const opcaoEleicao = `candidato:eleicao_${cargoSlug}-${idx}` as OpcaoVoto
+                                  const selecionado = opcaoCargo === opcaoEleicao
+                                  return (
+                                    <button
+                                      key={`${item.id}-cargo-${cargoSlug}-candidato-${idx}`}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={selecionado}
+                                      onClick={() => selecionarOpcao(chave, opcaoEleicao)}
                                 className={`p-3 rounded-lg border text-left transition-all flex items-center justify-between gap-2 ${
                                   selecionado
                                     ? 'bg-violet-600 text-white border-violet-700 shadow-sm font-bold'
                                     : 'bg-white text-slate-700 border-slate-200 hover:bg-violet-50 hover:border-violet-300'
                                 }`}
                               >
-                                <span className="flex flex-col items-start gap-0.5">
-                                  <span className="text-sm">{candidato.nome}</span>
-                                  {candidato.cargo && (
+                                  <span className="text-sm">{candidato?.nome || 'Candidato'}</span>
+                                  {candidato?.vagas ? (
                                     <span
                                       className={`text-[10px] ${selecionado ? 'text-violet-100' : 'text-slate-400'}`}
                                     >
-                                      {candidato.cargo}
+                                      {candidato.vagas} vaga{candidato.vagas > 1 ? 's' : ''}
                                     </span>
-                                  )}
+                                  ) : null}
                                 </span>
                                 <span
                                   aria-hidden="true"
@@ -1020,10 +1144,13 @@ export const VotacaoPage: React.FC = () => {
                                     <span className="h-2 w-2 rounded-full bg-white" />
                                   )}
                                 </span>
-                              </button>
-                            )
-                          },
-                        )}
+                                    </button>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        })}
                       </div>
                     ) : (
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
@@ -1138,7 +1265,7 @@ export const VotacaoPage: React.FC = () => {
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2">
             <span className="text-xs text-slate-500">
               {!todosVotados
-                ? `Selecione a opção de voto para todos os ${itensPauta.length} itens.`
+  ? `Selecione a opção de voto para todos os ${itensDeliberativos.length} itens.`
                 : exigeDeclaracaoRepresentante && !declaracaoRepresentanteLegal
                   ? 'Assinale a declaração de representante legal acima para prosseguir.'
                   : 'Todos os itens assinalados. Pronto para revisar e confirmar.'}
@@ -1171,7 +1298,37 @@ export const VotacaoPage: React.FC = () => {
           </DialogHeader>
 
           <div className="space-y-3 py-2 max-h-72 overflow-y-auto">
-            {itensPauta.map((item) => {
+            {itensDeliberativos.map((item) => {
+              if (item.tipo_eleicao === 'eleicao') {
+                const grupos = agruparCandidatosPorCargo(
+                  normalizarCandidatosEleicao(item.candidatos_eleicao),
+                )
+                return (
+                  <div key={item.id} className="space-y-1.5">
+                    {[...grupos.entries()].map(([cargo, idxs]) => {
+                      const opcao = votosSelecionados[`${item.id}::${cargo}`]
+                      return (
+                        <div
+                          key={`${item.id}-${cargo}`}
+                          className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 flex items-center justify-between text-xs"
+                        >
+                          <div className="max-w-[280px]">
+                            <span className="font-semibold text-slate-900 block truncate">
+                              {item.titulo}
+                            </span>
+                            <span className="text-[10px] text-slate-500">
+                              Item {item.ordem} • {cargo}
+                            </span>
+                          </div>
+                          <Badge className="shrink-0 bg-violet-600 text-white text-center">
+                            {rotuloOpcao(item, opcao)}
+                          </Badge>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )
+              }
               const opcao = votosSelecionados[item.id]
               return (
                 <div
