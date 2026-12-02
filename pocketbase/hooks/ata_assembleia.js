@@ -121,6 +121,14 @@ routerAdd('POST', '/backend/v1/atas/gerar-ia', (e) => {
     )
 
     for (let it of itens) {
+      // Item informativo (migration 0063): sem voto e FORA da ata — aparece
+      // apenas como "esclarecimentos", sem números de votação.
+      if (it.getBool('informativo')) {
+        itensPautaTexto +=
+          `\n--- Item ${it.getInt('ordem')}: "${it.getString('titulo')}" (INFORMATIVO — NÃO DELIBERATIVO) ---\n` +
+          `Esclarecimentos prestados à assembleia; sem votação e sem contagem de votos.\n`
+        continue
+      }
       const itemId = it.id
       const ordem = it.getInt('ordem')
       const tituloItem = it.getString('titulo')
