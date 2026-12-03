@@ -253,23 +253,3 @@ onRecordDelete((e) => {
     console.log('Erro no hook de revogação por exclusão de cadastro:', err)
   }
 }, 'cadastros_unidade')
-
-// ---------------------------------------------------------------------------
-// 3. Troca obrigatória de senha: não permite limpar deve_trocar_senha sem troca
-// ---------------------------------------------------------------------------
-onRecordUpdate((e) => {
-  e.next()
-  try {
-    const user = e.record
-    if (!user.getBool('deve_trocar_senha')) return
-
-    const body = e.requestInfo().body || {}
-    const temPassword = Boolean(body.password || body.passwordConfirm)
-    if (!temPassword) {
-      // Sem troca de senha no corpo: mantém a flag obrigatória
-      user.set('deve_trocar_senha', true)
-    }
-  } catch (err) {
-    console.log('Erro no hook de troca obrigatória de senha:', err)
-  }
-}, 'users')
