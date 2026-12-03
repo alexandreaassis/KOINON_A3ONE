@@ -666,6 +666,12 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 const pctFav = formatarPercentualPtBr(item.votos.favoravel, totalParticipantes)
                 const pctCont = formatarPercentualPtBr(item.votos.contrario, totalParticipantes)
                 const pctAbs = formatarPercentualPtBr(item.votos.abstencao, totalParticipantes)
+                // Largura da barra em percentual NUMÉRICO (0–100). pctFav já é
+                // "70,59%" — usá-lo em width gerava CSS inválido ("70,59%%") e
+                // TODAS as barras 100% cheias, inclusive opções com 0 voto
+                // (mesmo defeito já corrigido no Relatório Consolidado).
+                const larguraBarra = (v: number) =>
+                  totalItem > 0 ? Math.max(0, Math.min(100, (v / totalItem) * 100)) : 0
 
                 return (
                   <div
@@ -824,7 +830,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-800 h-full"
-                                  style={{ width: `${pctFav}%` }}
+                                  style={{ width: `${larguraBarra(item.votos.favoravel)}%` }}
                                 />
                               </div>
                             </td>
@@ -843,7 +849,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-600 h-full"
-                                  style={{ width: `${pctCont}%` }}
+                                  style={{ width: `${larguraBarra(item.votos.contrario)}%` }}
                                 />
                               </div>
                             </td>
@@ -862,7 +868,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-400 h-full"
-                                  style={{ width: `${pctAbs}%` }}
+                                  style={{ width: `${larguraBarra(item.votos.abstencao)}%` }}
                                 />
                               </div>
                             </td>

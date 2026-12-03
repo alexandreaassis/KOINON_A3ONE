@@ -75,9 +75,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   // quorum_instalacao da deliberação (seed "50% + 1", ex.: 27 para 52 unidades).
   // O campo só entra como fallback quando não há unidades carregadas.
   const primeiraChamada =
-    totalElegiveis > 0
-      ? Math.floor(totalElegiveis / 2)
-      : dados.deliberacao.quorum_instalacao || 0
+    totalElegiveis > 0 ? Math.floor(totalElegiveis / 2) : dados.deliberacao.quorum_instalacao || 0
   const quorumAtendido = primeiraChamada > 0 && totalParticipantes >= primeiraChamada
   // Chamada em que a assembleia se instalou: a deliberação não tem campo
   // próprio, então deriva da realidade — participantes abaixo da 1ª chamada
@@ -214,15 +212,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             ? `<div style="font-size: 8pt; color: #64748B; margin-top: 4px;">${abst} abstenção(ões) — não computa para o resultado da eleição.</div>`
             : ''
         }
-        ${
-          totalParticipantes > 0
-            ? `<div style="background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 4px; padding: 6px 8px; margin-top: 6px; font-size: 8.5pt;">
-                 <strong>Percentuais apurados sobre ${totalParticipantes} voto(s) válido(s) da eleição</strong> — Urna digital${
-                   fisico ? ' + lançamento físico da mesa' : ''
-                 }. Cédulas sem opção registrada não entram na contagem.
-               </div>`
-            : ''
-        }`
+        `
         : ''
 
       const pctFav = formatarPercentualPtBr(fav, totalItem)
