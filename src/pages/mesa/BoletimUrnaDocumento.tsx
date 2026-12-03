@@ -468,7 +468,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               {/* Selo / Emissão */}
               <div className="text-right font-sans shrink-0">
                 <span className="inline-block px-2.5 py-1 text-[10px] font-bold tracking-wider uppercase border border-slate-900 bg-slate-100 text-slate-900">
-                  VIA OFICIAL DE CARTÓRIO / ATA
+                  VIA OFICIAL DE ATA
                 </span>
                 <p className="text-[10px] text-slate-600 mt-1">
                   Emissão: {dataEmissao.toLocaleDateString('pt-BR')} às{' '}
@@ -515,8 +515,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               Deliberação
             </h3>
 
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-              <div className="p-2.5 border border-slate-300 bg-slate-50/50">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs items-stretch">
+              <div className="p-2.5 border border-slate-300 bg-slate-50/50 h-full">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Tipo de Cédula
                 </span>
@@ -526,7 +526,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     : 'Nominal (Aberta)'}
                 </span>
               </div>
-              <div className="p-2.5 border border-slate-300 bg-slate-50/50">
+              <div className="p-2.5 border border-slate-300 bg-slate-50/50 h-full">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Status da Urna
                 </span>
@@ -534,7 +534,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                   {boletim.deliberacao.status}
                 </span>
               </div>
-              <div className="p-2.5 border border-slate-300 bg-slate-50/50">
+              <div className="p-2.5 border border-slate-300 bg-slate-50/50 h-full">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Unidades Elegíveis
                 </span>
@@ -542,12 +542,12 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                   {totalElegiveis} {rotuloUnidade}s
                 </span>
               </div>
-              <div className="p-2.5 border border-slate-300 bg-slate-50/50">
+              <div className="p-2.5 border border-slate-300 bg-slate-50/50 h-full">
                 <span className="text-[10px] uppercase font-bold text-slate-500 block">
                   Quórum Regimental
                 </span>
                 <span
-                  className="font-semibold text-slate-900 truncate block"
+                  className="font-semibold text-slate-900 block break-words hyphens-auto leading-snug"
                   title={deliberacao?.quorum_materia || quorumExigido}
                 >
                   {deliberacao?.quorum_materia || 'Maioria Simples'}
@@ -624,17 +624,6 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                   </td>
                   <td className="border border-slate-300 p-2 text-center">100%</td>
                   <td className="border border-slate-300 p-2 text-center">{percentualAtingido}</td>
-                </tr>
-                <tr>
-                  <td className="border border-slate-300 p-2" colSpan={2}>
-                    Destes, unidades que votaram online (urna eletrônica)
-                  </td>
-                  <td className="border border-slate-300 p-2 text-center font-bold">
-                    {comparecimentoTotal}
-                  </td>
-                  <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(comparecimentoTotal, totalParticipantes)}
-                  </td>
                 </tr>
               </tbody>
             </table>
@@ -767,7 +756,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                 <th className="p-1.5 border border-slate-200 text-center">
                                   Percentual
                                 </th>
-                                <th className="p-1.5 border border-slate-200 text-center">
+                                <th className="p-1.5 border border-slate-200 text-left">
                                   Resultado
                                 </th>
                               </tr>
@@ -800,7 +789,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                     <td className="p-1.5 border border-slate-200 text-center font-bold">
                                       {pct}
                                     </td>
-                                    <td className="p-1.5 border border-slate-200 text-center">
+                                    <td className="p-1.5 border border-slate-200 text-left">
                                       {situacao?.empate ? (
                                         <span className="font-bold text-amber-700">
                                           Empate — decidir na mesa
@@ -1102,7 +1091,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
                                 Consolidado
                               </td>
-                              <td className="p-1.5 border border-slate-200 text-center font-semibold text-slate-800">
+                              <td className="p-1.5 border border-slate-200 text-left font-semibold text-slate-800">
                                 Resultado
                               </td>
                             </tr>
@@ -1133,7 +1122,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                   <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-900">
                                     {totC}
                                   </td>
-                                  <td className="p-1.5 border border-slate-200 text-center">
+                                  <td className="p-1.5 border border-slate-200 text-left">
                                     {situacao?.empate ? (
                                       <span className="font-bold text-amber-700">
                                         Empate — decidir na mesa
@@ -1250,7 +1239,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Rodapé do Documento: Assinaturas da Mesa Diretora e Declaração LGPD */}
-          <footer className="mt-8 pt-6 border-t-2 border-slate-900 break-inside-avoid">
+          <footer className="mt-8 pt-6 break-inside-avoid">
             {/* Linhas de Assinatura */}
             <div className="grid grid-cols-2 gap-8 text-center pt-8 pb-4 font-sans">
               {/* Presidente da Mesa */}
