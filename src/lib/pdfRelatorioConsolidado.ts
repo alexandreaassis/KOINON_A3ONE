@@ -71,8 +71,18 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   const totalParticipantes =
     dados.apuracao.presencas.total || dados.apuracao.totalComparecimentos || 0
   const taxaParticipacao = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
-  const quorumInstalacao = dados.deliberacao.quorum_instalacao || 0
-  const quorumAtendido = totalParticipantes >= quorumInstalacao
+  // Quórum de instalação (1ª chamada) = 50% das unidades aptas — NÃO o campo
+  // quorum_instalacao da deliberação (seed "50% + 1", ex.: 27 para 52 unidades).
+  // O campo só entra como fallback quando não há unidades carregadas.
+  const primeiraChamada =
+    totalElegiveis > 0
+      ? Math.floor(totalElegiveis / 2)
+      : dados.deliberacao.quorum_instalacao || 0
+  const quorumAtendido = primeiraChamada > 0 && totalParticipantes >= primeiraChamada
+  // Chamada em que a assembleia se instalou: a deliberação não tem campo
+  // próprio, então deriva da realidade — participantes abaixo da 1ª chamada
+  // ⇒ instalada em 2ª chamada com os presentes (ex.: 17 < 26 ⇒ 2ª chamada).
+  const instalouSegundaChamada = totalParticipantes > 0 && !quorumAtendido
 
   const presencial = dados.apuracao.presencas.presencial || 0
   const remoto = dados.apuracao.presencas.remoto || 0
@@ -218,6 +228,11 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       const pctFav = formatarPercentualPtBr(fav, totalItem)
       const pctCont = formatarPercentualPtBr(cont, totalItem)
       const pctAbst = formatarPercentualPtBr(abst, totalItem)
+      // Largura da barra em percentual NUMÉRICO (0–100). formatarPercentualPtBr
+      // já devolve "70,59%" — usá-lo em width gerava CSS inválido ("70,59%%")
+      // e TODAS as barras apareciam 100% cheias, inclusive opções com 0 voto.
+      const larguraBarra = (v: number) =>
+        totalItem > 0 ? Math.max(0, Math.min(100, (v / totalItem) * 100)) : 0
 
       const quadroRegularHtml = `
         <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt;">
@@ -236,7 +251,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctFav}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
-                  <div style="background: #047857; height: 100%; width: ${pctFav}%;"></div>
+                  <div style="background: #047857; height: 100%; width: ${larguraBarra(fav)}%;"></div>
                 </div>
               </td>
             </tr>
@@ -246,7 +261,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctCont}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
-                  <div style="background: #B91C1C; height: 100%; width: ${pctCont}%;"></div>
+                  <div style="background: #B91C1C; height: 100%; width: ${larguraBarra(cont)}%;"></div>
                 </div>
               </td>
             </tr>
@@ -256,7 +271,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pctAbst}</td>
               <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">
                 <div style="background: #E2E8F0; height: 8px; border-radius: 2px; overflow: hidden;">
-                  <div style="background: #64748B; height: 100%; width: ${pctAbst}%;"></div>
+                  <div style="background: #64748B; height: 100%; width: ${larguraBarra(abst)}%;"></div>
                 </div>
               </td>
             </tr>
@@ -286,10 +301,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       <div style="border: 1px solid #CBD5E1; border-radius: 4px; margin-bottom: 12px; padding: 10px; background: #FFFFFF; page-break-inside: avoid;">
         <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 8px;">
           <div>
-            <span style="background: #002B5E; color: #FFFFFF; font-size: 7.5pt; font-weight: 700; padding: 2px 6px; border-radius: 3px; text-transform: uppercase;">
-              Item ${item.ordem || idx + 1}
-            </span>
-            <div style="font-size: 10pt; font-weight: 700; color: #0F172A; margin-top: 3px;">
+            <div style="font-size: 10pt; font-weight: 700; color: #0F172A;">
               ${escapeHtml(rotularItemPauta(item, idx))}
             </div>
             ${item.texto ? `<div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">${escapeHtml(item.texto)}</div>` : ''}
@@ -524,9 +536,16 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     </div>
     <div class="stat-card">
       <div class="stat-label">Quórum de Instalação</div>
-      <div class="stat-value">${quorumInstalacao > 0 ? `${quorumInstalacao} un.` : '—'}</div>
+      <div class="stat-value">${primeiraChamada > 0 ? `${primeiraChamada} un.` : '—'}</div>
+      <div class="stat-sub">1ª chamada — 50% das unidades aptas</div>
       <div class="stat-sub" style="color: ${quorumAtendido ? '#047857' : '#B91C1C'}; font-weight: 700;">
-        ${quorumAtendido ? '✓ Quórum Atendido' : 'Registrado pela Mesa'}
+        ${
+          totalParticipantes <= 0
+            ? 'Instalação não registrada'
+            : instalouSegundaChamada
+              ? `Instalada em 2ª chamada com ${totalParticipantes} participantes`
+              : `✓ Instalada em 1ª chamada (${totalParticipantes} participantes)`
+        }
       </div>
     </div>
     <div class="stat-card">
@@ -593,7 +612,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   </div>
 
   <!-- Assinaturas da Mesa Diretora -->
-  <div class="signatures">
+  <!-- signature-area: o paginador trata o quadro INTEIRO como bloco atômico —
+       nunca divide entre páginas (nome/cargo não são cortados pela borda). -->
+  <div class="signatures signature-area">
     <div class="sig-line">
       <strong>${escapeHtml(presMesa)}</strong><br />
       Presidente da Mesa Diretora${presCpf}
