@@ -11,7 +11,7 @@
  */
 import { criarZip, escapeXml, type ArquivoZip } from './zipWriter'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
-import { itemEhInformativo } from '@/lib/api'
+import { itemEhInformativo, normalizarVotosPorCandidato } from '@/lib/api'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import type {
   ApuracaoResponse,
@@ -105,6 +105,29 @@ function montarTabela(rotulos: string[], linhas: string[][], cfg: Larguras): str
   return `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${bordas}</w:tblPr><w:tblGrid>${grid}</w:tblGrid>${header}${corpo}</w:tbl><w:p><w:pPr><w:spacing w:after="40"/></w:pPr></w:p>`
 }
 
+interface OptsCelulaAvancada {
+  bold?: boolean
+  fill?: string
+  /** Mesclagem horizontal (gridSpan) — linha de título do item de eleição. */
+  colSpan?: number
+  /** Mesclagem vertical — coluna "Item" e "Total do Item" entre as linhas
+   *  Digital / Físico / Consolidado (mesma estrutura do PDF). */
+  vMerge?: 'restart' | 'continue'
+  align?: 'left' | 'center'
+}
+
+/** Célula OOXML com gridSpan/vMerge — para a tabela de consolidação (seção 5). */
+function celulaTabelaAvancada(conteudo: string, opts: OptsCelulaAvancada = {}): string {
+  const rPr = `<w:rFonts w:ascii="${FONTE_SANS}" w:hAnsi="${FONTE_SANS}"/><w:sz w:val="16"/><w:color w:val="0F172A"/>${opts.bold ? '<w:b/>' : ''}`
+  const span = opts.colSpan ? `<w:gridSpan w:val="${opts.colSpan}"/>` : ''
+  const vmerge = opts.vMerge
+    ? `<w:vMerge${opts.vMerge === 'restart' ? ' w:val="restart"' : ''}/>`
+    : ''
+  const shd = opts.fill ? `<w:shd w:val="clear" w:fill="${opts.fill}"/>` : ''
+  const jc = `<w:jc w:val="${opts.align ?? 'left'}"/>`
+  return `<w:tc><w:tcPr>${span}${vmerge}${shd}<w:tcMar><w:top w:w="60" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tcMar></w:tcPr><w:p><w:pPr>${jc}</w:pPr><w:r><w:rPr>${rPr}</w:rPr><w:t xml:space="preserve">${escapeXml(conteudo)}</w:t></w:r></w:p></w:tc>`
+}
+
 // ---------------------------------------------------------------------------
 // Montagem do boletim
 // ---------------------------------------------------------------------------
@@ -155,9 +178,42 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
 
   const partes: string[] = []
 
-  // --- Cabeçalho VIA OFICIAL DE CARTÓRIO / ATA -----------------------------
+  // --- Cabeçalho institucional (idêntico ao PDF/impresso) -------------------
+  // Bloco do condomínio: nome vem da configuração (useCondoConfig), igual ao
+  // BoletimUrnaDocumento.tsx — não é mais "KOINON • BOLETIM DE URNA...".
   partes.push(
-    pTexto('VIA OFICIAL DE CARTÓRIO / ATA', {
+    pTexto(nomeCondominio || 'CONDOMÍNIO', {
+      bold: true,
+      tamanho: 22,
+      cor: '0F172A',
+      fonte: FONTE_SANS,
+      alinhamento: 'center',
+      maiusculas: true,
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto('SISTEMA DE VOTAÇÃO E DELIBERAÇÃO ELETRÔNICA', {
+      tamanho: 16,
+      cor: '334155',
+      fonte: FONTE_SANS,
+      alinhamento: 'center',
+      maiusculas: true,
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto('Documento Oficial Emitido pela Mesa Diretora da Assembleia', {
+      tamanho: 14,
+      cor: COR_CINZA,
+      fonte: FONTE_SANS,
+      alinhamento: 'center',
+      espacoDepois: 60,
+    }),
+  )
+  // Selo (v0.0.300): "VIA OFICIAL DE ATA" — sem "CARTÓRIO /", igual ao PDF.
+  partes.push(
+    pTexto('VIA OFICIAL DE ATA', {
       bold: true,
       tamanho: 18,
       cor: COR_AZUL_ESCURO,
@@ -169,17 +225,8 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
     }),
   )
   partes.push(
-    pTexto('KOINON • BOLETIM DE URNA ELETRÔNICA', {
-      tamanho: 16,
-      cor: COR_CINZA,
-      fonte: FONTE_SANS,
-      alinhamento: 'center',
-      espacoDepois: 20,
-    }),
-  )
-  partes.push(
     pTexto(
-      `Emitido em ${dataEmissao.toLocaleDateString('pt-BR')} às ${dataEmissao.toLocaleTimeString('pt-BR')}`,
+      `Emissão: ${dataEmissao.toLocaleDateString('pt-BR')} às ${dataEmissao.toLocaleTimeString('pt-BR')}`,
       { tamanho: 14, cor: COR_CINZA, fonte: FONTE_SANS, alinhamento: 'center', espacoDepois: 120 },
     ),
   )
@@ -397,60 +444,256 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
     }
   })
 
-  // --- 4. Integridade --------------------------------------------------------
-  partes.push(pTituloSecao('4. Integridade da Urna Eletrônica'))
+  // --- 4. Integridade criptográfica (mesmo conteúdo do PDF/impresso) ---------
+  const hashUrna = ap.hashRaizUrna || deliberacao?.hash_raiz || '—'
+  const integridadeValida = ap.integridadeMatematica
+  partes.push(pTituloSecao('4. Integridade Criptográfica e Conferência da Urna'))
   partes.push(
-    pTexto(`Hash Raiz da Urna (SHA-256): ${ap.hashRaizUrna || deliberacao?.hash_raiz || '—'}`, {
+    pTexto('Cadeia de Custódia SHA-256 e Encadeamento Imutável', {
+      bold: true,
+      tamanho: 15,
+      fonte: FONTE_SANS,
+      cor: '0F172A',
+      maiusculas: true,
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto(integridadeValida ? 'Urna 100% Auditada e Íntegra' : 'Divergência sob Análise', {
+      bold: true,
       tamanho: 14,
-      fonte: 'Consolas',
-      cor: '334155',
+      fonte: FONTE_SANS,
+      cor: integridadeValida ? COR_AZUL_ESCURO : 'B91C1C',
+      maiusculas: true,
       espacoDepois: 40,
     }),
   )
   partes.push(
-    pTexto(
-      `Integridade matemática: ${ap.integridadeMatematica ? 'CONFIRMADA' : 'EM VERIFICAÇÃO'}  •  Total de cédulas digitais: ${ap.totalCedulas}  •  Total de comparecimentos: ${ap.totalComparecimentos}`,
-      { tamanho: 15, fonte: FONTE_SANS, cor: '475569', espacoDepois: 120 },
+    pTexto('Hash Raiz da Urna Eletrônica (Transcrição Obrigatória em Ata de Assembleia):', {
+      tamanho: 14,
+      fonte: FONTE_SANS,
+      cor: COR_CINZA,
+      maiusculas: true,
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto(hashUrna, {
+      bold: true,
+      tamanho: 14,
+      fonte: 'Consolas',
+      cor: '0F172A',
+      espacoDepois: 60,
+    }),
+  )
+  // Quadro de conferência: PARTICIPANTES (presenças da mesa, não só a urna
+  // digital), CÉDULAS depositadas × esperado e CONFERÊNCIA matemática.
+  partes.push(
+    montarTabela(
+      ['Total de Participantes', 'Total de Cédulas Depositadas', 'Conferência Matemática'],
+      [
+        [
+          `${totalParticipantes} unidades`,
+          `${ap.totalCedulas} cédulas (esperado: ${ap.esperadoCedulas})`,
+          ap.totalCedulas === ap.esperadoCedulas
+            ? 'Exata (100% conferida)'
+            : 'Verificada pela Mesa',
+        ],
+      ],
+      { larguras: [1, 1.3, 1] },
     ),
+  )
+  partes.push(
+    pTexto('"APURAÇÃO ELETRÔNICA CONFERIDA E HOMOLOGADA PELA MESA DIRETORA DOS TRABALHOS"', {
+      bold: true,
+      tamanho: 16,
+      fonte: FONTE_SERIF,
+      cor: '0F172A',
+      alinhamento: 'center',
+      maiusculas: true,
+      espacoAntes: 60,
+      espacoDepois: 120,
+    }),
   )
 
   // --- 5. Consolidação digital × físico --------------------------------------
+  // Mesma estrutura do PDF/impresso (BoletimUrnaDocumento.tsx): um quadro com
+  // colunas Item | Canal | Favoráveis | Contrários | Abstenções | Total, onde
+  // itens regulares têm as linhas Digital (urna) / Físico (papel) / Consolidado
+  // (mesclagem vertical) e itens de ELEIÇÃO têm o quadro POR CANDIDATO com
+  // digital = consolidado − físico (fonte: item.porCandidato do hook, que já
+  // vem digital + físico — NUNCA recalcular de item.votos sozinho).
   if (lancamentosFisicos.length > 0) {
-    partes.push(pTituloSecao('5. Consolidação dos Lançamentos Físicos (Digital × Físico)'))
-    const linhas: string[][] = []
-    for (const item of itens) {
+    partes.push(
+      pTituloSecao('5. Consolidação dos Votos Físicos (Presencial em Papel) com a Urna Eletrônica'),
+    )
+    const largurasCons = [2.4, 1.1, 1, 1, 1, 1.2]
+    const totalCons = largurasCons.reduce((s, v) => s + v, 0)
+    const gridCons = largurasCons
+      .map((l) => `<w:gridCol w:w="${Math.round((l / totalCons) * 9360)}"/>`)
+      .join('')
+    const bordasCons =
+      '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:color="CBD5E1"/></w:tblBorders>'
+    const linhasCons: string[] = []
+
+    linhasCons.push(
+      `<w:tr><w:trPr><w:tblHeader/></w:trPr>` +
+        celulaTabelaAvancada('Item da Pauta', { bold: true, fill: 'F1F5F9' }) +
+        celulaTabelaAvancada('Canal', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+        celulaTabelaAvancada('Favoráveis', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+        celulaTabelaAvancada('Contrários', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+        celulaTabelaAvancada('Abstenções', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+        celulaTabelaAvancada('Total do Item', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+        `</w:tr>`,
+    )
+
+    itens.forEach((item, idx) => {
       const cons = consolidarItemApuracao(item, lancamentosFisicos)
       const fis = (lancamentosFisicos || []).find((l) => l.item === item.id)
-      if (!fis) continue
-      linhas.push([
-        `Item ${item.ordem || ''} — ${item.titulo || ''}`,
-        String(cons.fav - (fis.favoraveis || 0)),
-        String(cons.cont - (fis.contrarios || 0)),
-        String(cons.abst - (fis.abstencoes || 0)),
-        String(fis.favoraveis || 0),
-        String(fis.contrarios || 0),
-        String(fis.abstencoes || 0),
-        String(cons.total),
-      ])
-    }
-    if (linhas.length > 0) {
-      partes.push(
-        montarTabela(
-          [
-            'Item',
-            'Dig. Fav.',
-            'Dig. Cont.',
-            'Dig. Abst.',
-            'Fís. Fav.',
-            'Fís. Cont.',
-            'Fís. Abst.',
-            'Total',
-          ],
-          linhas,
-          { larguras: [2.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.9] },
-        ),
+      const tituloItem = `Item ${item.ordem || idx + 1} — ${item.titulo || ''}`
+
+      // Sem lançamento físico neste item: uma única linha Digital (urna),
+      // como no PDF (sem linhas de papel zeradas).
+      if (!fis) {
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada(tituloItem, { bold: true }) +
+            celulaTabelaAvancada('Digital (urna)', { align: 'center' }) +
+            celulaTabelaAvancada(String(item.votos.favoravel || 0), { align: 'center' }) +
+            celulaTabelaAvancada(String(item.votos.contrario || 0), { align: 'center' }) +
+            celulaTabelaAvancada(String(item.votos.abstencao || 0), { align: 'center' }) +
+            celulaTabelaAvancada(
+              String(
+                (item.votos.favoravel || 0) +
+                  (item.votos.contrario || 0) +
+                  (item.votos.abstencao || 0),
+              ),
+              { bold: true, align: 'center' },
+            ) +
+            `</w:tr>`,
+        )
+        return
+      }
+
+      if (
+        cons.ehEleicao &&
+        Array.isArray(item.candidatos_eleicao) &&
+        item.candidatos_eleicao.length > 0
+      ) {
+        // Eleição: quadro por candidato (idêntico ao PDF). Consolidado vem de
+        // item.porCandidato (hook já soma digital + físico); físico do
+        // lançamento (votos_por_candidato); digital = consolidado − físico.
+        const pcConsolidado = (Array.isArray(item.porCandidato) ? item.porCandidato : []).map(
+          (pc) => pc.total || 0,
+        )
+        const pcFisico = normalizarVotosPorCandidato(fis.votos_por_candidato)
+        const mapIndice = new Map<number, (typeof cons.cargos)[number]['situacoes'][number]>()
+        for (const cg of cons.cargos) for (const s of cg.situacoes) mapIndice.set(s.indice, s)
+
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada(`${tituloItem} (eleição — apuração por candidato)`, {
+              bold: true,
+              fill: 'F1F5F9',
+              colSpan: 6,
+            }) +
+            `</w:tr>`,
+        )
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada('Candidato', { bold: true }) +
+            celulaTabelaAvancada('Cargo', { bold: true, align: 'center' }) +
+            celulaTabelaAvancada('Digital (urna)', { bold: true, align: 'center' }) +
+            celulaTabelaAvancada('Físico (papel)', { bold: true, align: 'center' }) +
+            celulaTabelaAvancada('Consolidado', { bold: true, align: 'center' }) +
+            celulaTabelaAvancada('Resultado', { bold: true }) +
+            `</w:tr>`,
+        )
+        item.candidatos_eleicao.forEach((c, i) => {
+          const totC = pcConsolidado[i] || 0
+          const fisC = pcFisico[i] || 0
+          const digC = Math.max(0, totC - fisC)
+          const situacao = mapIndice.get(i)
+          const resultado = situacao?.empate
+            ? 'Empate — decidir na mesa'
+            : situacao?.eleito
+              ? `ELEITO${c.cargo ? ` — ${c.cargo}` : ''}`
+              : 'Não eleito'
+          linhasCons.push(
+            `<w:tr>` +
+              celulaTabelaAvancada(c.nome || `Candidato ${i + 1}`, { bold: true }) +
+              celulaTabelaAvancada(c.cargo || '—', { align: 'center' }) +
+              celulaTabelaAvancada(String(digC), { align: 'center' }) +
+              celulaTabelaAvancada(String(fisC), { align: 'center' }) +
+              celulaTabelaAvancada(String(totC), { bold: true, align: 'center' }) +
+              celulaTabelaAvancada(resultado) +
+              `</w:tr>`,
+          )
+        })
+        return
+      }
+
+      // Item regular: três linhas (Digital / Físico / Consolidado) com a
+      // coluna "Item" e o total do item mesclados verticalmente (vMerge).
+      const digFav = item.votos.favoravel || 0
+      const digCont = item.votos.contrario || 0
+      const digAbst = item.votos.abstencao || 0
+      const fisFav = fis.favoraveis || 0
+      const fisCont = fis.contrarios || 0
+      const fisAbst = fis.abstencoes || 0
+      const totalItem = digFav + digCont + digAbst + fisFav + fisCont + fisAbst
+
+      linhasCons.push(
+        `<w:tr>` +
+          celulaTabelaAvancada(tituloItem, { bold: true, vMerge: 'restart' }) +
+          celulaTabelaAvancada('Digital (urna)', { align: 'center' }) +
+          celulaTabelaAvancada(String(digFav), { align: 'center' }) +
+          celulaTabelaAvancada(String(digCont), { align: 'center' }) +
+          celulaTabelaAvancada(String(digAbst), { align: 'center' }) +
+          celulaTabelaAvancada(String(totalItem), {
+            bold: true,
+            vMerge: 'restart',
+            align: 'center',
+          }) +
+          `</w:tr>`,
       )
-    }
+      linhasCons.push(
+        `<w:tr>` +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          celulaTabelaAvancada('Físico (papel)', { align: 'center' }) +
+          celulaTabelaAvancada(String(fisFav), { align: 'center' }) +
+          celulaTabelaAvancada(String(fisCont), { align: 'center' }) +
+          celulaTabelaAvancada(String(fisAbst), { align: 'center' }) +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          `</w:tr>`,
+      )
+      linhasCons.push(
+        `<w:tr>` +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          celulaTabelaAvancada('Consolidado', { bold: true, fill: 'F1F5F9', align: 'center' }) +
+          celulaTabelaAvancada(String(digFav + fisFav), {
+            bold: true,
+            fill: 'F1F5F9',
+            align: 'center',
+          }) +
+          celulaTabelaAvancada(String(digCont + fisCont), {
+            bold: true,
+            fill: 'F1F5F9',
+            align: 'center',
+          }) +
+          celulaTabelaAvancada(String(digAbst + fisAbst), {
+            bold: true,
+            fill: 'F1F5F9',
+            align: 'center',
+          }) +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          `</w:tr>`,
+      )
+    })
+
+    partes.push(
+      `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/>${bordasCons}</w:tblPr><w:tblGrid>${gridCons}</w:tblGrid>${linhasCons.join('')}</w:tbl><w:p><w:pPr><w:spacing w:after="40"/></w:pPr></w:p>`,
+    )
   }
 
   // --- Assinaturas -------------------------------------------------------------
