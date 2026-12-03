@@ -442,6 +442,17 @@ function coletarBlocosQuebra(
  *   couberem; só se dividem se forem maiores que uma página inteira (e aí a
  *   divisão interna cai entre linhas pintadas).
  * - Margens oficiais intocadas: 8,5mm topo / 15mm laterais / 15mm rodapé.
+ *
+ * v0.0.292 — ÚLTIMA PÁGINA do documento sem reserva de pintura: o último
+ * bloco do documento (rodapé institucional do Relatório Consolidado) tem o
+ * seu fundo pintado ≈ totalPx (fim do canvas); exigir `fundo <= totalPx -
+ * reserva` o tornava ETERNAMENTE "sem espaço" em qualquer página e ele só
+ * entrava pela salvaguarda da última iteração — como uma FATIA PRÓPRIA, uma
+ * faixa destacada abaixo da última página com grande vazio antes (relato do
+ * usuário no Relatório Consolidado, deliberação mt6dwxfs1). Quando o
+ * restante do conteúdo já cabe inteiro numa página (limiteFisico == totalPx)
+ * não há página seguinte a proteger: a fatia termina em totalPx de qualquer
+ * forma (yBaseFatia é limitado a totalPx) e a reserva é dispensada.
  */
 export function paginarCanvasPorBloco(
   canvas: HTMLCanvasElement,
@@ -483,7 +494,15 @@ export function paginarCanvasPorBloco(
 
   while (yDoc < totalPx) {
     const limiteFisico = Math.min(yDoc + alturaUtilPaginaPinturaPx, totalPx)
-    const limiteSeguro = limiteFisico - reservaPx
+    // v0.0.292 — ÚLTIMA PÁGINA sem reserva: quando o RESTANTE do documento já
+    // cabe inteiro numa página (limiteFisico == totalPx) não existe página
+    // seguinte a proteger — e o último bloco do documento tem fundo pintado
+    // ≈ totalPx, que nunca passaria no teste `fundo <= limite - reserva` (ele
+    // só entrava pela salvaguarda, como FATIA PRÓPRIA: a faixa separada abaixo
+    // da última página, com grande vazio antes — relato do usuário). Sem
+    // seguinte, a fatia termina em totalPx de qualquer forma (yBaseFatia é
+    // limitado a totalPx), então a reserva aqui é dispensada.
+    const limiteSeguro = limiteFisico - (limiteFisico >= totalPx ? 0 : reservaPx)
 
     // Alinhamento: descarta linhas já totalmente pintadas antes de yDoc.
     while (linhaAtual < linhasDocumento.length && linhasDocumento[linhaAtual].fundo <= yDoc) {

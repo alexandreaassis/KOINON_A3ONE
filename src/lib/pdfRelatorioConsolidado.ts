@@ -527,7 +527,14 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       <div style="font-size: 12pt; font-weight: 800; color: #002B5E;">
         ${escapeHtml(dados.deliberacao.titulo)}
       </div>
-      <div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">
+      <!-- v0.0.292 — respiro no bloco de texto da pauta: o quadro STATUS flutuante
+           é ~4px mais alto que a linha do título; com margin-top: 2px a PRIMEIRA
+           linha do parágrafo nascia dentro da faixa vertical do float (encurtada
+           pelo desvio e com o topo espremido sob o quadro — o corte do print do
+           usuário). O texto sobe "abaixo" do float quando nasce após o seu fundo:
+           18px põe a 1ª linha (line-height ~16px) inteira ABAIXO do quadro — sem
+           cortes, sem coluna vazia ao lado (o float é baixo, não alto). -->
+      <div style="font-size: 8.5pt; color: #475569; margin-top: 18px;">
         ${dados.deliberacao.descricao ? escapeHtml(dados.deliberacao.descricao) : 'Deliberação e escrutínio oficial da assembleia geral condominial.'}
       </div>
     </div>
