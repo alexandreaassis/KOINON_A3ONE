@@ -22,7 +22,8 @@ import {
 } from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
 import { imprimirOuBaixarPdfConsolidado } from '@/lib/pdfRelatorioConsolidado'
-import { decidirResultadoItemPauta, rotularItemPauta } from '@/lib/tituloItemPauta'
+import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
+import { rotularItemPauta } from '@/lib/tituloItemPauta'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import {
   FileText,
@@ -372,10 +373,25 @@ export const RelatoriosMesaPage: React.FC = () => {
 
                   <div className="divide-y divide-slate-100 text-xs">
                     {itensApuradosTela.map((item, idx) => {
-                      const total = item.votos.total || 0
-                      const fav = item.votos.favoravel || 0
-                      const cont = item.votos.contrario || 0
-                      const resultado = decidirResultadoItemPauta(item)
+                      // Consolidação DIGITAL + FÍSICO — MESMA função do gerador
+                      // do PDF (pdfRelatorioConsolidado.ts): itens com lançamento
+                      // físico da mesa somam os votos do plenário (12 físicos +
+                      // 5 digitais = 17 Sim), não só as cédulas da urna.
+                      const c = consolidarItemApuracao(item, lancamentosFisicos)
+                      const resultado = c.ehEleicao
+                        ? c.temVotosEleicao
+                          ? 'aprovado'
+                          : 'sem_votos'
+                        : decidirResultadoItemPauta({
+                            votos: {
+                              favoravel: c.fav,
+                              contrario: c.cont,
+                              abstencao: c.abst,
+                              nulo: c.nulo,
+                              branco: c.branco,
+                              total: c.total,
+                            },
+                          })
                       return (
                         <div key={item.id} className="py-2 flex items-center justify-between gap-3">
                           <div className="min-w-0 flex-1">
@@ -391,30 +407,61 @@ export const RelatoriosMesaPage: React.FC = () => {
                           </div>
 
                           <div className="flex items-center gap-3 shrink-0">
-                            <div className="text-right text-[11px]">
-                              <span className="font-bold text-emerald-700">{fav} Sim</span>
-                              <span className="text-slate-300 mx-1">/</span>
-                              <span className="font-bold text-red-700">{cont} Não</span>
-                              <span className="text-slate-300 mx-1">/</span>
-                              <span className="text-slate-500">{item.votos.abstencao} Abst.</span>
-                            </div>
-
-                            <Badge
-                              variant="outline"
-                              className={
-                                resultado === 'aprovado'
-                                  ? 'border-emerald-300 bg-emerald-50 text-emerald-700 font-bold text-[10px]'
-                                  : resultado === 'rejeitado'
-                                    ? 'border-red-300 bg-red-50 text-red-700 font-bold text-[10px]'
-                                    : 'border-slate-300 bg-slate-50 text-slate-600 font-bold text-[10px]'
-                              }
-                            >
-                              {resultado === 'aprovado'
-                                ? 'Aprovado'
-                                : resultado === 'rejeitado'
-                                  ? 'Rejeitado'
-                                  : 'Sem votos registrados'}
-                            </Badge>
+                            {/* Item de ELEIÇÃO: quadro favorável/contra não se
+                                 aplica (os votos ficam em porCandidato) — badge
+                                 idêntico ao do PDF ("ELEIÇÃO APURADA — N
+                                 ELEITO(S)"), nunca "Rejeitado" por 0×0. */}
+                            {c.ehEleicao ? (
+                              <>
+                                <div className="text-right text-[11px] text-slate-500">
+                                  {c.temVotosEleicao
+                                    ? `${c.eleitosTotal} eleito(s) • ${c.cargos.length} cargo(s)`
+                                    : 'Sem votos registrados'}
+                                </div>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    !c.temVotosEleicao
+                                      ? 'border-slate-300 bg-slate-50 text-slate-600 font-bold text-[10px]'
+                                      : c.empateEleicao
+                                        ? 'border-amber-300 bg-amber-50 text-amber-700 font-bold text-[10px]'
+                                        : 'border-emerald-300 bg-emerald-50 text-emerald-700 font-bold text-[10px]'
+                                  }
+                                >
+                                  {!c.temVotosEleicao
+                                    ? 'Sem votos registrados'
+                                    : c.empateEleicao
+                                      ? 'Empate na última vaga'
+                                      : `Eleição apurada — ${c.eleitosTotal} eleito(s)`}
+                                </Badge>
+                              </>
+                            ) : (
+                              <>
+                                <div className="text-right text-[11px]">
+                                  <span className="font-bold text-emerald-700">{c.fav} Sim</span>
+                                  <span className="text-slate-300 mx-1">/</span>
+                                  <span className="font-bold text-red-700">{c.cont} Não</span>
+                                  <span className="text-slate-300 mx-1">/</span>
+                                  <span className="text-slate-500">{c.abst} Abst.</span>
+                                </div>
+                                <Badge
+                                  variant="outline"
+                                  className={
+                                    resultado === 'aprovado'
+                                      ? 'border-emerald-300 bg-emerald-50 text-emerald-700 font-bold text-[10px]'
+                                      : resultado === 'rejeitado'
+                                        ? 'border-red-300 bg-red-50 text-red-700 font-bold text-[10px]'
+                                        : 'border-slate-300 bg-slate-50 text-slate-600 font-bold text-[10px]'
+                                  }
+                                >
+                                  {resultado === 'aprovado'
+                                    ? 'Aprovado'
+                                    : resultado === 'rejeitado'
+                                      ? 'Rejeitado'
+                                      : 'Sem votos registrados'}
+                                </Badge>
+                              </>
+                            )}
                           </div>
                         </div>
                       )

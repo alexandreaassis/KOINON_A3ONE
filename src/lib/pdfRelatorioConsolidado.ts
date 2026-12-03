@@ -98,10 +98,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     dados.apuracao.hashRaizUrna || dados.deliberacao.hash_raiz || 'Em apuração pela Mesa Diretora'
   const integridadeOk = dados.apuracao.integridadeMatematica
 
-  // Lançamentos físicos por item — consolidados com as cédulas digitais
-  // (mesmo critério da Apuração ao Vivo, ApuracaoAoVivo.tsx ~273–309).
-  const mapaFisico = new Map<string, LancamentoFisicoRecord>()
-  for (const l of dados.lancamentosFisicos || []) mapaFisico.set(l.item, l)
+  // Lançamentos físicos por item — a CONSOLIDAÇÃO (digital + físico) vem da
+  // FONTE ÚNICA consolidacaoApuracao.ts, a mesma usada pelo painel "Matérias
+  // Deliberadas" (/mesa/relatorios). Nunca uma segunda implementação.
 
   // Linhas dos itens de pauta. Item "informativo (não deliberativo)"
   // (migration 0063) NÃO recebe voto e fica FORA do relatório — mesma regra
@@ -114,32 +113,28 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     .map((item, idx) => {
       // Consolidação digital + físico (cédulas com opção vazia — ex. cédula
       // legada ZJAJUZN9 — NÃO entram: o total é a soma dos votos apurados).
-      const fisico = mapaFisico.get(item.id)
-      const fav = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
-      const cont = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
-      const abst = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
-      const nulo = item.votos.nulo || 0
-      const branco = item.votos.branco || 0
-      const totalItem = fav + cont + abst + nulo + branco
+      const c = consolidarItemApuracao(item, dados.lancamentosFisicos)
+      const fav = c.fav
+      const cont = c.cont
+      const abst = c.abst
+      const nulo = c.nulo
+      const branco = c.branco
+      const totalItem = c.total
 
       // Item de ELEIÇÃO (migration 0054): quadro por candidato agrupado por
       // cargo, idêntico à Apuração ao Vivo. porCandidato já vem consolidado
       // (digital + lançamento físico) do hook apuracao_boletim.js.
-      const candidatos = Array.isArray(item.candidatos_eleicao) ? item.candidatos_eleicao : []
-      const ehEleicao = item.tipo_eleicao === 'eleicao' && candidatos.length > 0
-      const totaisCandidatos = (Array.isArray(item.porCandidato) ? item.porCandidato : []).map(
-        (p) => p.total || 0,
-      )
-      const cargos = ehEleicao ? apurarEleicaoPorCargo(candidatos, totaisCandidatos) : []
-      const empateEleicao = cargos.some((c) => c.empate)
-      const eleitosTotal = cargos.reduce((s, c) => s + c.eleitosCount, 0)
+      const ehEleicao = c.ehEleicao
+      const cargos = c.cargos
+      const empateEleicao = c.empateEleicao
+      const eleitosTotal = c.eleitosTotal
+      const temVotosEleicao = c.temVotosEleicao
 
       const resultado = decidirResultadoItemPauta({
         votos: { favoravel: fav, contrario: cont, abstencao: abst, nulo, branco, total: totalItem },
       })
       const badgeBase =
         'padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;'
-      const temVotosEleicao = totaisCandidatos.some((v) => v > 0)
       const badgeResultado = ehEleicao
         ? !temVotosEleicao
           ? `<span style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; ${badgeBase}">Sem votos registrados</span>`
