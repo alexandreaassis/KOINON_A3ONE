@@ -266,7 +266,11 @@ export const RelatoriosMesaPage: React.FC = () => {
       {deliberacaoAtual ? (
         <Card className="border-amber-200/80 shadow-xs bg-white">
           <CardHeader className="pb-3 border-b border-slate-100 bg-slate-50/50">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* v0.0.290 — badge de status e botão de PDF no TOPO direito do
+                 cartão, alinhados com o título (items-start): items-center
+                 centralizava o grupo contra o bloco alto da pauta e os deixava
+                 no meio/fim do cartão (relato do usuário com seta para cima). */}
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
               <div>
                 <span className="text-[10px] uppercase font-bold text-amber-800 tracking-wider">
                   Relatório Consolidado da Assembleia
@@ -280,7 +284,7 @@ export const RelatoriosMesaPage: React.FC = () => {
                 </CardDescription>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 shrink-0">
                 <Badge className="bg-amber-600 text-white text-xs uppercase px-2.5 py-0.5">
                   Status: {deliberacaoAtual.status}
                 </Badge>
@@ -288,7 +292,7 @@ export const RelatoriosMesaPage: React.FC = () => {
                   size="sm"
                   onClick={handleGerarPdf}
                   disabled={!apuracaoAtiva || gerandoPdf || carregandoApuracao}
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs h-8 shadow-xs"
+                  className="bg-amber-600 hover:bg-amber-700 text-white font-semibold text-xs h-8 shadow-xs whitespace-nowrap"
                 >
                   <Printer className="mr-1.5 h-3.5 w-3.5" />
                   {gerandoPdf ? 'Formatando...' : 'Gerar Relatório em PDF'}

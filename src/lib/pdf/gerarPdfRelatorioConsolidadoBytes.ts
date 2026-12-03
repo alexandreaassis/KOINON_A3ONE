@@ -11,6 +11,10 @@
  * Pipeline idêntico ao de gerarPdfEditalBytes.ts / gerarPdfListaPresencaBytes.ts:
  * montarContainerCaptura → capturarContainer → paginarCanvasPorBloco → loop de
  * rodapé → bytes do PDF (download do arquivo pelo chamador).
+ *
+ * v0.0.290 — fonte Poppins da plataforma: o container de captura replica o
+ * body do HTML com fontFamily própria (opt fontFamily de montarContainerCaptura);
+ * sem isso a serifada padrão do paginador sobrepunha o body do documento.
  */
 
 import {
@@ -37,7 +41,10 @@ export async function gerarPdfRelatorioConsolidadoBytes(
 ): Promise<ProvaRelatorioConsolidadoPdf> {
   const html = gerarHtmlRelatorioConsolidado(dados)
 
-  const { container } = montarContainerCaptura(html, { lineHeight: 1.45 })
+  const { container } = montarContainerCaptura(html, {
+    lineHeight: 1.45,
+    fontFamily: '"Poppins", "Segoe UI", Arial, sans-serif',
+  })
 
   try {
     const canvas = await capturarContainer(

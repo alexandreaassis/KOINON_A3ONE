@@ -162,7 +162,7 @@ const RESERVA_PINTURA_LAYOUT_PX = 2
 /** Converte um HTML de documento completo (com <style> e <body>) em container offscreen capturável. */
 export function montarContainerCaptura(
   html: string,
-  opts: { lineHeight: number },
+  opts: { lineHeight: number; fontFamily?: string },
 ): { container: HTMLDivElement; documento: Document } {
   const container = document.createElement('div')
   container.style.position = 'fixed'
@@ -183,7 +183,10 @@ export function montarContainerCaptura(
   }
   // O <style> define `body { font/cores }`; como o container não é um <body>,
   // replica as propriedades base inline para herança funcionar.
-  container.style.fontFamily = '"Georgia", "Cambria", "Times New Roman", serif'
+  // v0.0.290: fontFamily passou a ser configurável — o Relatório Consolidado
+  // usa a Poppins da interface (fonte da marca Koinon); edital/ata/lista
+  // continuam na serifada padrão quando o opt não é passado.
+  container.style.fontFamily = opts.fontFamily || '"Georgia", "Cambria", "Times New Roman", serif'
   container.style.color = '#002B5E'
   container.style.lineHeight = String(opts.lineHeight)
   container.style.fontSize = '11pt'

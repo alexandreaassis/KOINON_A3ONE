@@ -154,40 +154,32 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       // Quadro por candidato, agrupado por cargo (mesma apuração da tela:
       // apurarEleicaoPorCargo — eleitos = N mais votados dentro das vagas).
       const quadroEleicaoHtml = ehEleicao
-        ? `
-        ${
-          empateEleicao
-            ? `<div style="background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 8.5pt; color: #92400E;">
-                 <strong>Empate na disputa da última vaga</strong> — a mesa diretora deve decidir o desempate conforme o regimento.
-               </div>`
-            : ''
-        }
-        ${cargos
-          .map((cargo) => {
-            const linhas = cargo.situacoes
-              .map((s) => {
-                // Percentual do candidato sobre o TOTAL de votos válidos da
-                // eleição (= total de participantes, 17 votantes = 100%) —
-                // mesma regra da Apuração ao Vivo e do Boletim de Urna.
-                // Nunca sobre a somatória de votos do cargo (36).
-                const pct = formatarPercentualPtBr(s.total, totalParticipantes)
-                const fundo = s.empate ? '#FFFBEB' : s.eleito ? '#ECFDF5' : '#FFFFFF'
-                const situacao = s.empate
-                  ? 'EMPATE — decisão da mesa'
-                  : s.eleito
-                    ? 'ELEITO'
-                    : 'Não eleito'
-                const corSituacao = s.empate ? '#B45309' : s.eleito ? '#047857' : '#64748B'
-                return `
+        ? cargos
+            .map((cargo) => {
+              const linhas = cargo.situacoes
+                .map((s) => {
+                  // Percentual do candidato sobre o TOTAL de votos válidos da
+                  // eleição (= total de participantes, 17 votantes = 100%) —
+                  // mesma regra da Apuração ao Vivo e do Boletim de Urna.
+                  // Nunca sobre a somatória de votos do cargo (36).
+                  const pct = formatarPercentualPtBr(s.total, totalParticipantes)
+                  const fundo = s.empate ? '#FFFBEB' : s.eleito ? '#ECFDF5' : '#FFFFFF'
+                  const situacao = s.empate
+                    ? 'EMPATE — decisão da mesa'
+                    : s.eleito
+                      ? 'ELEITO'
+                      : 'Não eleito'
+                  const corSituacao = s.empate ? '#B45309' : s.eleito ? '#047857' : '#64748B'
+                  return `
                 <tr style="background: ${fundo};">
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; font-weight: 600;">${escapeHtml(s.nome)}</td>
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700;">${s.total}</td>
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${pct}</td>
                   <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center; font-weight: 700; color: ${corSituacao}; font-size: 8pt;">${situacao}</td>
                 </tr>`
-              })
-              .join('')
-            return `
+                })
+                .join('')
+              return `
             <div style="margin-bottom: 8px;">
               <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                 <span style="font-weight: 700; color: #002B5E; text-transform: uppercase; font-size: 8pt;">${escapeHtml(cargo.cargo)}</span>
@@ -207,16 +199,21 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
                 </tbody>
               </table>
             </div>`
-          })
-          .join('')}
-        ${
-          abst > 0
-            ? `<div style="font-size: 8pt; color: #64748B; margin-top: 4px;">${abst} abstenção(ões) — não computa para o resultado da eleição.</div>`
-            : ''
-        }
-        `
+            })
+            .join('') +
+          `${
+            empateEleicao
+              ? `<div style="background: #FFFBEB; border: 1px solid #FCD34D; border-radius: 4px; padding: 8px 10px; margin-bottom: 8px; font-size: 8.5pt; color: #92400E;">
+                   <strong>Empate na disputa da última vaga</strong> — a mesa diretora deve decidir o desempate conforme o regimento.
+                 </div>`
+              : ''
+          }
+          ${
+            abst > 0
+              ? `<div style="font-size: 8pt; color: #64748B; margin-top: 4px;">${abst} abstenção(ões) — não computa para o resultado da eleição.</div>`
+              : ''
+          }`
         : ''
-
       const pctFav = formatarPercentualPtBr(fav, totalItem)
       const pctCont = formatarPercentualPtBr(cont, totalItem)
       const pctAbst = formatarPercentualPtBr(abst, totalItem)
@@ -289,9 +286,23 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
           </tbody>
         </table>`
 
+      // v0.0.290 — SEM cartão envolvente com borda: o paginador trata caixa com
+      // borda/fundo como bloco ATÔMICO (ehCaixaFechada) e o cartão inteiro do
+      // item (cabeçalho + todos os quadros de cargo) emigrava para a página
+      // seguinte em bloco único — o grande espaço em branco no pé da página 1
+      // do relato (a seção 2 inteira começava na página 2).
+      // O item agora é um GRUPO de blocos menores: cabeçalho (caixa fechada,
+      // atômico — nunca dividido), quadros por cargo / tabela regular (fluem
+      // célula a célula, preenchendo o pé da página), nota de empate,
+      // abstenções e um divisor de 1px fechando o item. NENHUM wrapper com
+      // borda em volta do corpo — qualquer borda/fundo no wrapper o tornaria
+      // atômico de novo e reproduziria o espaço vazio.
+      const quadroCorpoHtml = ehEleicao ? quadroEleicaoHtml : quadroRegularHtml
+      const divisorCabecalho =
+        'border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 8px;'
       return `
-      <div style="border: 1px solid #CBD5E1; border-radius: 4px; margin-bottom: 12px; padding: 10px; background: #FFFFFF; page-break-inside: avoid;">
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid #E2E8F0; padding-bottom: 6px; margin-bottom: 8px;">
+      <div style="margin-bottom: 16px;">
+        <div style="${divisorCabecalho} display: flex; justify-content: space-between; align-items: flex-start;">
           <div>
             <div style="font-size: 10pt; font-weight: 700; color: #0F172A;">
               ${escapeHtml(rotularItemPauta(item, idx))}
@@ -306,7 +317,8 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
           </div>
         </div>
 
-        ${ehEleicao ? quadroEleicaoHtml : quadroRegularHtml}
+        ${quadroCorpoHtml}
+        <div style="height: 1px; border-bottom: 1px solid #E2E8F0;"></div>
       </div>
     `
     })
@@ -333,7 +345,10 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       print-color-adjust: exact !important;
     }
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      /* v0.0.290 — Poppins, a fonte da interface da plataforma (fonte da marca
+         Koinon, carregada em index.html). O container de captura replica esta
+         família via opt fontFamily de montarContainerCaptura. */
+      font-family: "Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       color: #0F172A;
       background: #FFFFFF;
       margin: 0;
