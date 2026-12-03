@@ -408,7 +408,14 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
 
     return (
       <div className="flex h-full flex-col justify-between bg-[#002B5E] text-[#8EC0FF] select-none">
-        <div ref={navRef} onScroll={onScroll} className="overflow-y-auto overflow-x-hidden">
+        {/* min-h-0 + flex-1: permite a lista ENCOLHER dentro do flex column (comportamento
+            padrão min-height:auto de filho flex a impede) — assim ela rola e o rodapé
+            fixo do usuário + Sair permanece sempre visível no fim da sidebar/drawer. */}
+        <div
+          ref={navRef}
+          onScroll={onScroll}
+          className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
+        >
           {/* Brand Header com Logotipo Koinon no topo da Sidebar e Botão de Colapso */}
           <div
             className={`border-b border-white/10 flex items-center justify-between ${
@@ -603,8 +610,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
           </div>
         </div>
 
-        {/* Bloco do usuário no rodapé da Sidebar: avatar circular de iniciais, nome, cargo */}
-        <div className="p-2.5 border-t border-white/10 bg-black/15">
+        {/* Bloco do usuário no rodapé da Sidebar: avatar circular de iniciais, nome, cargo.
+            shrink-0: nunca é espremido/empurrado para fora; env(safe-area-inset-bottom)
+            respeita a barra de gestos do Android/iOS. */}
+        <div className="shrink-0 p-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] border-t border-white/10 bg-black/15">
           {isCollapsed ? (
             <div className="flex flex-col items-center gap-2 py-1">
               <Tooltip delayDuration={150}>
@@ -806,7 +815,13 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
                   <Menu className="h-5 w-5" />
                 </Button>
               </SheetTrigger>
-              <SheetContent side="left" className="p-0 w-72 bg-[#002B5E] border-r border-white/10">
+              {/* h-dvh: ocupa a viewport dinâmica do celular (barra de endereço do Chrome
+                  incluída no cálculo) — h-full do variant usava a viewport grande e
+                  escondia o rodapé do drawer atrás da interface do navegador. */}
+              <SheetContent
+                side="left"
+                className="p-0 w-72 h-dvh max-h-dvh bg-[#002B5E] border-r border-white/10"
+              >
                 <SheetHeader className="sr-only">
                   <SheetTitle>Menu de Navegação {nomeCondominio}</SheetTitle>
                 </SheetHeader>
