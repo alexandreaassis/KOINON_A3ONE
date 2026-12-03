@@ -2843,7 +2843,12 @@ export const api = {
     deliberacaoId: string
     votos: {
       itemId: string
-      opcao: 'favoravel' | 'contrario' | 'abstencao' | `candidato:${number}`
+      opcao:
+        | 'favoravel'
+        | 'contrario'
+        | 'abstencao'
+        | `candidato:${number}`
+        | `candidato:eleicao_${string}-${number}`
     }[]
     dispositivoId?: string
   }): Promise<{

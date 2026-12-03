@@ -292,7 +292,7 @@ export const EstacaoPresencialPage: React.FC = () => {
             const grupos = agruparCandidatosPorCargo(
               normalizarCandidatosEleicao(i.candidatos_eleicao),
             )
-            const lote: { itemId: string; opcao: string }[] = []
+            const lote: { itemId: string; opcao: OpcaoVoto }[] = []
             for (const cargo of grupos.keys()) {
               const op = votos[`${i.id}::${cargo}`]
               if (typeof op === 'string' && op.trim() !== '') {
