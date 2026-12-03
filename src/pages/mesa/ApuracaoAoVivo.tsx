@@ -551,13 +551,17 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
   const ehEleicao = item.tipo_eleicao === 'eleicao' && candidatos.length > 0
   const porCandidato = Array.isArray(item.porCandidato) ? item.porCandidato : []
 
+  // Eleição: totais por candidato (urna digital + físico já consolidados pelo
+  // hook apuracao_boletim.js). Os CARGOS/eleitos usam os votos por candidato;
+  // o PERCENTUAL de cada candidato usa totalParticipantes (presenças da
+  // assembleia = votos válidos, regra do usuário) — nunca a soma porCandidato
+  // (que pode incluir votos de outros cargos) nem as vagas do cargo.
   const eleicaoInfo = (() => {
     if (!ehEleicao) return null
     const totais = porCandidato.map((p) => p.total || 0)
-    const totalEleicao = totais.reduce((s, v) => s + v, 0)
     const cargos = apurarEleicaoPorCargo(candidatos, totais)
     const empateReal = cargos.some((c) => c.empate)
-    return { totalEleicao, cargos, empate: empateReal }
+    return { cargos, empate: empateReal }
   })()
 
   const percFavor = totalVotos > 0 ? (favoravel / Math.max(1, totalVotos)) * 100 : 0
@@ -623,7 +627,6 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
               </Alert>
             )}
             {eleicaoInfo.cargos.map((cargo) => {
-              const totalCargo = cargo.totalVotos
               return (
                 <div key={`${item.id}-cargo-${cargo.cargo}`} className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -636,17 +639,14 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
                   </div>
                   <div className="grid grid-cols-1 gap-2">
                     {cargo.situacoes.map((situacao) => {
-                      // Percentual do candidato medido sobre o TOTAL de votos
-                      // válidos da eleição (regra do usuário), com 2 decimais
-                      // pt-BR — nunca sobre as vagas do cargo.
+                      // Percentual do candidato medido sobre o TOTAL de
+                      // participantes/votos válidos da eleição (regra do
+                      // usuário: 12 votos / 17 presenças = 70,59%), com 2
+                      // decimais pt-BR — nunca sobre a soma porCandidato nem
+                      // sobre as vagas do cargo.
                       const perc =
-                        eleicaoInfo && eleicaoInfo.totalEleicao > 0
-                          ? (situacao.total / eleicaoInfo.totalEleicao) * 100
-                          : 0
-                      const percTexto = formatarPercentualPtBr(
-                        situacao.total,
-                        eleicaoInfo?.totalEleicao || 0,
-                      )
+                        totalParticipantes > 0 ? (situacao.total / totalParticipantes) * 100 : 0
+                      const percTexto = formatarPercentualPtBr(situacao.total, totalParticipantes)
                       const eleito = situacao.eleito && !situacao.empate
                       return (
                         <div
@@ -678,10 +678,10 @@ const CardLinhaPauta: React.FC<{ linha: LinhaPautaApurada; idx: number }> = ({ l
                             <div className="w-24 space-y-1">
                               <p className="text-right text-sm font-bold text-[#002B5E]">
                                 {situacao.total}
-                                {eleicaoInfo.totalEleicao > 0 && (
+                                {totalParticipantes > 0 && (
                                   <span
                                     className="block text-[10px] font-semibold text-slate-500"
-                                    title="Percentual sobre o total de votos válidos"
+                                    title="Percentual sobre o total de votos válidos (participantes da assembleia)"
                                   >
                                     {percTexto}
                                   </span>
