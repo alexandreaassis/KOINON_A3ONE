@@ -11,7 +11,7 @@
  */
 import { criarZip, escapeXml, type ArquivoZip } from './zipWriter'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
-import { itemEhInformativo } from '@/lib/tituloItemPauta'
+import { itemEhInformativo } from '@/lib/api'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import type {
   ApuracaoResponse,
@@ -91,8 +91,11 @@ function celulaTabela(conteudo: string, opts: { bold?: boolean; fill?: string } 
 
 function montarTabela(rotulos: string[], linhas: string[][], cfg: Larguras): string {
   const total = cfg.larguras.reduce((s, v) => s + v, 0)
-  const grid = cfg.larguras.map((l) => `<w:gridCol w:w="${Math.round((l / total) * 9360)}"/>`).join('')
-  const bordas = '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:color="CBD5E1"/></w:tblBorders>'
+  const grid = cfg.larguras
+    .map((l) => `<w:gridCol w:w="${Math.round((l / total) * 9360)}"/>`)
+    .join('')
+  const bordas =
+    '<w:tblBorders><w:top w:val="single" w:sz="4" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:color="CBD5E1"/></w:tblBorders>'
   const header = `<w:tr><w:trPr><w:tblHeader/></w:trPr>${rotulos
     .map((r) => celulaTabela(r, { bold: true, fill: 'F1F5F9' }))
     .join('')}</w:tr>`
@@ -153,12 +156,51 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   const partes: string[] = []
 
   // --- Cabeçalho VIA OFICIAL DE CARTÓRIO / ATA -----------------------------
-  partes.push(pTexto('VIA OFICIAL DE CARTÓRIO / ATA', { bold: true, tamanho: 18, cor: COR_AZUL_ESCURO, fonte: FONTE_SANS, alinhamento: 'center', maiusculas: true, espacamento: 30, espacoDepois: 20 }))
-  partes.push(pTexto('KOINON • BOLETIM DE URNA ELETRÔNICA', { tamanho: 16, cor: COR_CINZA, fonte: FONTE_SANS, alinhamento: 'center', espacoDepois: 20 }))
-  partes.push(pTexto(`Emitido em ${dataEmissao.toLocaleDateString('pt-BR')} às ${dataEmissao.toLocaleTimeString('pt-BR')}`, { tamanho: 14, cor: COR_CINZA, fonte: FONTE_SANS, alinhamento: 'center', espacoDepois: 120 }))
+  partes.push(
+    pTexto('VIA OFICIAL DE CARTÓRIO / ATA', {
+      bold: true,
+      tamanho: 18,
+      cor: COR_AZUL_ESCURO,
+      fonte: FONTE_SANS,
+      alinhamento: 'center',
+      maiusculas: true,
+      espacamento: 30,
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto('KOINON • BOLETIM DE URNA ELETRÔNICA', {
+      tamanho: 16,
+      cor: COR_CINZA,
+      fonte: FONTE_SANS,
+      alinhamento: 'center',
+      espacoDepois: 20,
+    }),
+  )
+  partes.push(
+    pTexto(
+      `Emitido em ${dataEmissao.toLocaleDateString('pt-BR')} às ${dataEmissao.toLocaleTimeString('pt-BR')}`,
+      { tamanho: 14, cor: COR_CINZA, fonte: FONTE_SANS, alinhamento: 'center', espacoDepois: 120 },
+    ),
+  )
 
-  partes.push(pTexto('BOLETIM DE URNA ELETRÔNICA', { bold: true, tamanho: 34, alinhamento: 'center', espacoAntes: 120, espacoDepois: 40 }))
-  partes.push(pTexto(boletim.deliberacao.titulo || '', { bold: true, tamanho: 22, alinhamento: 'center', espacoDepois: 60 }))
+  partes.push(
+    pTexto('BOLETIM DE URNA ELETRÔNICA', {
+      bold: true,
+      tamanho: 34,
+      alinhamento: 'center',
+      espacoAntes: 120,
+      espacoDepois: 40,
+    }),
+  )
+  partes.push(
+    pTexto(boletim.deliberacao.titulo || '', {
+      bold: true,
+      tamanho: 22,
+      alinhamento: 'center',
+      espacoDepois: 60,
+    }),
+  )
   partes.push(
     pTexto(
       `Plenário Híbrido (Presencial no Salão Social e Remoto Online)  •  Abertura: ${formatarDataHoraDocx(deliberacao?.data_inicio || deliberacao?.created)}${deliberacao?.data_fim ? `  •  Encerramento: ${formatarDataHoraDocx(deliberacao.data_fim)}` : ''}`,
@@ -183,7 +225,13 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
     ),
   )
   if (deliberacao?.descricao) {
-    partes.push(pTexto(`Objeto / Descrição: ${deliberacao.descricao}`, { italico: true, tamanho: 16, espacoDepois: 120 }))
+    partes.push(
+      pTexto(`Objeto / Descrição: ${deliberacao.descricao}`, {
+        italico: true,
+        tamanho: 16,
+        espacoDepois: 120,
+      }),
+    )
   }
 
   // --- 2. Quadro de Quórum --------------------------------------------------
@@ -191,7 +239,12 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   partes.push(pTituloSecao('2. Quadro de Quórum e Comparecimento'))
   partes.push(
     montarTabela(
-      ['Canal / Categoria', 'Unidades Presentes', '% sobre Presentes', `% do Condomínio (${totalElegiveis})`],
+      [
+        'Canal / Categoria',
+        'Unidades Presentes',
+        '% sobre Presentes',
+        `% do Condomínio (${totalElegiveis})`,
+      ],
       [
         [
           'Presencial Físico (Plenário Social)',
@@ -215,7 +268,8 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
       { larguras: [2.2, 1, 1, 1.2] },
     ),
   )
-  const quorumInstalacao = deliberacao?.quorum_instalacao || boletim.deliberacao.quorum_instalacao || 0
+  const quorumInstalacao =
+    deliberacao?.quorum_instalacao || boletim.deliberacao.quorum_instalacao || 0
   const quorumExigidoTxt =
     quorumInstalacao > 0
       ? `${quorumInstalacao} unidades (${formatarPercentualPtBr(quorumInstalacao, totalElegiveis || 0)} das unidades elegíveis)`
@@ -228,7 +282,11 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   )
 
   // --- 3. Apuração item a item ----------------------------------------------
-  partes.push(pTituloSecao(`3. Apuração dos Itens da Pauta Deliberativa — Total de matérias deliberativas: ${itens.length}`))
+  partes.push(
+    pTituloSecao(
+      `3. Apuração dos Itens da Pauta Deliberativa — Total de matérias deliberativas: ${itens.length}`,
+    ),
+  )
 
   itens.forEach((item, idx) => {
     // Fonte única: consolidação digital + físico (mesma do PDF/tela) —
@@ -249,7 +307,8 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
       }),
     )
     partes.push(pTexto(item.titulo || '', { bold: true, tamanho: 21, espacoDepois: 20 }))
-    if (item.texto) partes.push(pTexto(item.texto, { tamanho: 16, cor: '475569', espacoDepois: 60 }))
+    if (item.texto)
+      partes.push(pTexto(item.texto, { tamanho: 16, cor: '475569', espacoDepois: 60 }))
     partes.push(
       pTexto(
         `Votos apurados: ${totalItem}${temFisicoNoItem ? ' • Urna digital + lançamento físico da mesa' : ''}${item.quorum_aplicavel ? ` • Exigência: ${item.quorum_aplicavel}` : ''}`,
@@ -257,7 +316,11 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
       ),
     )
 
-    if (cons.ehEleicao && Array.isArray(item.candidatos_eleicao) && item.candidatos_eleicao.length > 0) {
+    if (
+      cons.ehEleicao &&
+      Array.isArray(item.candidatos_eleicao) &&
+      item.candidatos_eleicao.length > 0
+    ) {
       const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
       const cargos = cons.cargos
       const mapIndice = new Map<number, (typeof cargos)[number]['situacoes'][number]>()
@@ -322,7 +385,13 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
             : reprovado
               ? `REPROVADO — ${cons.cont} votos contrários`
               : 'Sem votos suficientes para deliberação',
-          { bold: true, tamanho: 16, fonte: FONTE_SANS, cor: aprovado ? COR_AZUL_ESCURO : 'B91C1C', espacoDepois: 120 },
+          {
+            bold: true,
+            tamanho: 16,
+            fonte: FONTE_SANS,
+            cor: aprovado ? COR_AZUL_ESCURO : 'B91C1C',
+            espacoDepois: 120,
+          },
         ),
       )
     }
@@ -330,7 +399,14 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
 
   // --- 4. Integridade --------------------------------------------------------
   partes.push(pTituloSecao('4. Integridade da Urna Eletrônica'))
-  partes.push(pTexto(`Hash Raiz da Urna (SHA-256): ${ap.hashRaizUrna || deliberacao?.hash_raiz || '—'}`, { tamanho: 14, fonte: 'Consolas', cor: '334155', espacoDepois: 40 }))
+  partes.push(
+    pTexto(`Hash Raiz da Urna (SHA-256): ${ap.hashRaizUrna || deliberacao?.hash_raiz || '—'}`, {
+      tamanho: 14,
+      fonte: 'Consolas',
+      cor: '334155',
+      espacoDepois: 40,
+    }),
+  )
   partes.push(
     pTexto(
       `Integridade matemática: ${ap.integridadeMatematica ? 'CONFIRMADA' : 'EM VERIFICAÇÃO'}  •  Total de cédulas digitais: ${ap.totalCedulas}  •  Total de comparecimentos: ${ap.totalComparecimentos}`,
@@ -360,7 +436,16 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
     if (linhas.length > 0) {
       partes.push(
         montarTabela(
-          ['Item', 'Dig. Fav.', 'Dig. Cont.', 'Dig. Abst.', 'Fís. Fav.', 'Fís. Cont.', 'Fís. Abst.', 'Total'],
+          [
+            'Item',
+            'Dig. Fav.',
+            'Dig. Cont.',
+            'Dig. Abst.',
+            'Fís. Fav.',
+            'Fís. Cont.',
+            'Fís. Abst.',
+            'Total',
+          ],
           linhas,
           { larguras: [2.6, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.9] },
         ),
@@ -371,8 +456,22 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   // --- Assinaturas -------------------------------------------------------------
   const linhasAssinatura = (nome: string, cpf?: string, cargo?: string) =>
     `<w:p><w:pPr><w:pBdr><w:top w:val="single" w:sz="8" w:space="1" w:color="0F172A"/></w:pBdr><w:spacing w:before="480" w:after="20"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${FONTE_SANS}" w:hAnsi="${FONTE_SANS}"/><w:b/><w:sz w:val="17"/><w:color w:val="0F172A"/></w:rPr><w:t xml:space="preserve">${escapeXml(nome)}</w:t></w:r></w:p>` +
-    (cpf ? pTexto(`CPF: ${cpf}`, { tamanho: 14, fonte: FONTE_SANS, cor: '475569', alinhamento: 'center', espacoDepois: 20 }) : '') +
-    pTexto(cargo || '', { tamanho: 15, fonte: FONTE_SANS, cor: '334155', alinhamento: 'center', espacoDepois: 60 })
+    (cpf
+      ? pTexto(`CPF: ${cpf}`, {
+          tamanho: 14,
+          fonte: FONTE_SANS,
+          cor: '475569',
+          alinhamento: 'center',
+          espacoDepois: 20,
+        })
+      : '') +
+    pTexto(cargo || '', {
+      tamanho: 15,
+      fonte: FONTE_SANS,
+      cor: '334155',
+      alinhamento: 'center',
+      espacoDepois: 60,
+    })
 
   partes.push(
     `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid><w:gridCol w:w="4680"/><w:gridCol w:w="4680"/></w:tblGrid><w:tr>` +
@@ -385,7 +484,14 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   partes.push(
     pTexto(
       `Assembleia Eletrônica ${nomeCondominio} — apuração conferida e auditada pela mesa diretora.`,
-      { tamanho: 14, fonte: FONTE_SANS, cor: COR_CINZA, alinhamento: 'center', espacoAntes: 160, espacoDepois: 20 },
+      {
+        tamanho: 14,
+        fonte: FONTE_SANS,
+        cor: COR_CINZA,
+        alinhamento: 'center',
+        espacoAntes: 160,
+        espacoDepois: 20,
+      },
     ),
   )
   partes.push(
@@ -414,7 +520,10 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
 }
 
 /** Gera o .docx completo do boletim e dispara o download. */
-export async function baixarBoletimDocx(dados: DadosBoletimDocx, nomeArquivo: string): Promise<void> {
+export async function baixarBoletimDocx(
+  dados: DadosBoletimDocx,
+  nomeArquivo: string,
+): Promise<void> {
   const corpo = gerarCorpoBoletimDocx(dados)
 
   const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

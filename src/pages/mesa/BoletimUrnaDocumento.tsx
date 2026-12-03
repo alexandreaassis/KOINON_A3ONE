@@ -23,8 +23,10 @@ import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
 import { ModalAssinaturaEletronica } from '@/components/assinatura/ModalAssinaturaEletronica'
+import { baixarBoletimDocx } from '@/lib/docx/boletimUrnaDocx'
 import {
   Printer,
+  FileDown,
   ArrowLeft,
   ShieldCheck,
   Building2,
@@ -246,6 +248,44 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     window.print()
   }
 
+  // Exportação .docx (Word): mesmo conteúdo do PDF/impresso, gerado no
+  // navegador pelo gerador OOXML nativo do projeto (docx/boletimUrnaDocx.ts,
+  // mesmo gerador do roteiroDocx) — sem dependência nova e sem servidor.
+  const [gerandoDocx, setGerandoDocx] = useState(false)
+  const handleBaixarDocx = async () => {
+    if (!boletim) return
+    setGerandoDocx(true)
+    try {
+      await baixarBoletimDocx(
+        {
+          boletim,
+          deliberacao,
+          lancamentosFisicos,
+          assinaturaPresidente,
+          assinaturaSecretario,
+          nomeCondominio: nomeCondominio || 'Condomínio',
+          rotuloUnidade,
+          totalElegiveis,
+          dataEmissao,
+        },
+        `boletim-urna-${deliberacao?.id || boletim.deliberacao.id}.docx`,
+      )
+      toast({
+        title: 'Boletim exportado em .docx',
+        description: 'Arquivo Word gerado com o mesmo conteúdo do documento oficial.',
+      })
+    } catch (err) {
+      console.error('Erro ao gerar .docx do boletim:', err)
+      toast({
+        title: 'Erro ao gerar o arquivo .docx',
+        description: 'Tente novamente ou use a opção de impressão em PDF.',
+        variant: 'destructive',
+      })
+    } finally {
+      setGerandoDocx(false)
+    }
+  }
+
   // Hash SHA-256 no browser
   const calcularSha256 = async (texto: string): Promise<string> => {
     const encoder = new TextEncoder()
@@ -410,7 +450,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
             </Button>
             <div className="hidden sm:block">
               <span className="text-xs font-semibold text-slate-200 block">
-                Visualização Prévia de Impressão Oficial
+                Exportação: PDF (Imprimir) ou .docx (Word)
               </span>
               <span className="text-[11px] text-slate-400">
                 Formato Folha A4 • Padrão Jurídico para Ata de Assembleia
@@ -419,12 +459,24 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Escolha do formato de exportação: PDF (impressão nativa do
+               navegador) ou .docx (Word editável, download direto). */}
             <Button
               size="sm"
               onClick={handlePrint}
               className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm"
             >
-              <Printer className="h-3.5 w-3.5" /> Imprimir Documento Oficial
+              <Printer className="h-3.5 w-3.5" /> Gerar PDF (Imprimir)
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleBaixarDocx}
+              disabled={gerandoDocx}
+              className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm disabled:opacity-60"
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              {gerandoDocx ? 'Gerando .docx...' : 'Baixar .docx'}
             </Button>
           </div>
         </div>
@@ -1226,10 +1278,16 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
             )}
           </section>
 
-          {/* Rodapé do Documento: Assinaturas da Mesa Diretora e Declaração LGPD */}
-          <footer className="mt-5 pt-4 break-inside-avoid">
+          {/* Rodapé do Documento: Assinaturas da Mesa Diretora e Declaração LGPD.
+             NUNCA break-inside-avoid no footer inteiro: ele tem ~350px de altura
+             (área de assinatura 75px + linha + nome + bloco LGPD) — marcado como
+             bloco atômico ele não cabia no restante da última página e era
+             EMPURRADO INTEIRO para uma página nova, deixando o vão enorme antes
+             das assinaturas que o usuário reportou. Cada parte quebra de forma
+             independente (break-avoid só nas linhas de assinatura, por par). */}
+          <footer className="mt-5 pt-4">
             {/* Linhas de Assinatura */}
-            <div className="grid grid-cols-2 gap-8 text-center pt-6 pb-3 font-sans">
+            <div className="grid grid-cols-2 gap-8 text-center pt-6 pb-3 font-sans break-inside-avoid">
               {/* Presidente da Mesa */}
               <div className="flex flex-col items-center">
                 <BlocoAssinaturaCompacto
@@ -1287,8 +1345,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Aviso de conformidade com LGPD e alinhamento institucional */}
-            <div className="mt-6 pt-3 border-t border-slate-200 text-center text-[10px] text-slate-500 font-sans space-y-1">
+            {/* Aviso de conformidade com LGPD e alinhamento institucional.
+               mt-6 → mt-3: a distância era excessiva na impressão (o vão
+               reportado entre as assinaturas e o rodapé institucional). */}
+            <div className="mt-3 pt-3 border-t border-slate-200 text-center text-[10px] text-slate-500 font-sans space-y-1">
               <p>
                 Assembleia Eletrônica {nomeCondominio} — apuração conferida e auditada pela mesa
                 diretora.

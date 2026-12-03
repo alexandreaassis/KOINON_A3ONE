@@ -516,7 +516,13 @@
     print-color-adjust: exact !important;
   }
 
+  /* display:block na impressão: o article é flex-col na tela, e o Chrome
+     fragmenta contêineres flex de forma imprevisível — itens com
+     break-inside-avoid (ex.: rodapé de assinaturas) eram empurrados
+     inteiros para outra página, deixando um vão enorme antes das
+     assinaturas. Em bloco o fluxo de paginação é o normal. */
   #boletim-urna-folha {
+    display: block !important;
     width: 100% !important;
     max-width: none !important;
     min-height: auto !important;
