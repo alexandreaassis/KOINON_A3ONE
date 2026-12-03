@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import {
   api,
+  itemEhInformativo,
   normalizarModalidadePresencial,
   normalizarVotosPorCandidato,
   type ApuracaoResponse,
@@ -15,6 +16,7 @@ import {
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
 import { formatarCpf } from '@/lib/cpf'
+import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { Button } from '@/components/ui/button'
@@ -229,6 +231,15 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   const temLancamentosFisicos = lancamentosFisicos.length > 0
   const modalidadePresencialAtual = normalizarModalidadePresencial(
     deliberacao?.modalidade_presencial ?? boletim?.deliberacao.modalidade_presencial,
+  )
+
+  // Itens deliberativos do boletim. Item "informativo (não deliberativo)"
+  // (migration 0063) NÃO recebe voto e fica FORA de quadro de resultado
+  // nenhum — mesma regra do hook apuracao_boletim.js v0.0.286 (contagem de
+  // cédulas), Auditoria, Relatórios e Relatório Consolidado em PDF.
+  const itensApuradosBoletim = useMemo(
+    () => boletim?.apuracao.itens.filter((item) => !itemEhInformativo(item)) ?? [],
+    [boletim],
   )
 
   const handlePrint = () => {
@@ -651,21 +662,36 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 Deliberativa
               </span>
               <span className="text-[10px] font-normal text-slate-600">
-                Total de matérias: {boletim.apuracao.itens.length}
+                Total de matérias deliberativas: {itensApuradosBoletim.length}
               </span>
             </h3>
 
             <div className="space-y-4">
-              {boletim.apuracao.itens.map((item, idx) => {
-                const totalItem = item.votos.total || 0
+              {itensApuradosBoletim.map((item, idx) => {
+                // Consolidação DIGITAL + FÍSICO — MESMA função fonte única de
+                // Relatórios (/mesa/relatorios), Auditoria e Relatório
+                // Consolidado em PDF (consolidacaoApuracao.ts). NUNCA ler
+                // item.votos direto aqui: ele traz só as cédulas da urna
+                // digital (ex.: 5) e omite o lançamento físico da mesa
+                // (ex.: 12 → 17 Sim no caso de teste mt6dwxfs1t4zj64).
+                const cons = consolidarItemApuracao(item, lancamentosFisicos)
+                // Houve lançamento físico da mesa NESTE item (rótulo "Urna
+                // digital + lançamento físico da mesa" no total do quadro).
+                const temFisicoNoItem = (lancamentosFisicos || []).some((l) => l.item === item.id)
+                const fav = cons.fav
+                const cont = cons.cont
+                const abst = cons.abst
+                const nulo = cons.nulo
+                const branco = cons.branco
+                const totalItem = cons.total
                 // Percentuais de itens REGULARES sobre o TOTAL DE PARTICIPANTES
-                // (presenças presencial + remoto), não sobre os votos do item —
-                // quem não votou na matéria conta como não respondedor.
-                // 2 decimais pt-BR, sobre o TOTAL DE PARTICIPANTES (regra
-                // permanente do Koinon — nunca Math.round inteiro).
-                const pctFav = formatarPercentualPtBr(item.votos.favoravel, totalParticipantes)
-                const pctCont = formatarPercentualPtBr(item.votos.contrario, totalParticipantes)
-                const pctAbs = formatarPercentualPtBr(item.votos.abstencao, totalParticipantes)
+                // (presenças presencial + remoto = votos válidos da eleição),
+                // NÃO sobre os votos do item — quem não votou na matéria conta
+                // como não respondedor. 2 decimais pt-BR (regra permanente do
+                // Koinon — nunca Math.round inteiro).
+                const pctFav = formatarPercentualPtBr(fav, totalParticipantes)
+                const pctCont = formatarPercentualPtBr(cont, totalParticipantes)
+                const pctAbs = formatarPercentualPtBr(abst, totalParticipantes)
                 // Largura da barra em percentual NUMÉRICO (0–100). pctFav já é
                 // "70,59%" — usá-lo em width gerava CSS inválido ("70,59%%") e
                 // TODAS as barras 100% cheias, inclusive opções com 0 voto
@@ -692,8 +718,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                       </div>
                       <div className="text-right text-[11px] text-slate-600 shrink-0">
                         <span>
-                          Votos válidos: <strong>{totalItem}</strong>
+                          Votos apurados: <strong>{totalItem}</strong>
                         </span>
+                        {temFisicoNoItem && (
+                          <p className="text-[10px] text-slate-500 font-sans">
+                            Urna digital + lançamento físico da mesa
+                          </p>
+                        )}
                         {item.quorum_aplicavel && (
                           <p className="text-[10px] text-slate-500 font-sans">
                             Exigência: {item.quorum_aplicavel}
@@ -703,16 +734,21 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     </div>
 
                     {/* Tabela de Votação do Item */}
-                    {item.tipo_eleicao === 'eleicao' &&
-                    Array.isArray(item.candidatos_eleicao) &&
-                    item.candidatos_eleicao.length > 0 ? (
+                    {cons.ehEleicao ? (
                       (() => {
-                        const cand = item.candidatos_eleicao
+                        // Quadro por CARGO (mesma apuração da tela e do PDF:
+                        // consolidarItemApuracao → apurarEleicaoPorCargo) — os
+                        // N mais votados de cada cargo (N = vagas) são eleitos;
+                        // cargos não competem entre si. Os totais POR CANDIDATO
+                        // já vêm CONSOLIDADOS (digital + físico) do hook
+                        // apuracao_boletim.js em item.porCandidato — nunca
+                        // somar de novo (regra consolidacaoApuracao.ts).
+                        const cand = Array.isArray(item.candidatos_eleicao)
+                          ? item.candidatos_eleicao
+                          : []
                         const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
-                        const totCand = pc.map((p) => p.total || 0)
-                        // Apuração por CARGO: os N mais votados de cada cargo
-                        // (N = vagas) são eleitos; cargos não competem entre si.
-                        const cargos = apurarEleicaoPorCargo(cand, totCand)
+                        const cargos = cons.cargos
+                        if (cand.length === 0) return null
                         const mapIndice = new Map<
                           number,
                           (typeof cargos)[number]['situacoes'][number]
@@ -738,7 +774,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                             </thead>
                             <tbody>
                               {cand.map((c, i) => {
-                                const qtd = totCand[i] || 0
+                                // Total do candidato CONSOLIDADO (digital +
+                                // físico) do hook apuracao_boletim.js — mesmo
+                                // critério da coluna "Votos" do Relatório
+                                // Consolidado em PDF.
+                                const qtd = pc[i]?.total || 0
                                 // Percentual do candidato sobre o TOTAL DE
                                 // PARTICIPANTES (presenças presencial + remoto =
                                 // votos válidos da eleição), mesmo critério do
@@ -776,22 +816,22 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                   </tr>
                                 )
                               })}
-                              {item.votos.nulo > 0 && (
+                              {(nulo > 0 || branco > 0) && (
                                 <tr>
                                   <td
                                     className="p-1.5 border border-slate-200 text-slate-500"
                                     colSpan={2}
                                   >
-                                    Votos nulos
+                                    Outros (nulos: {nulo} / brancos: {branco})
                                   </td>
                                   <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-500">
-                                    {item.votos.nulo}
+                                    {nulo + branco}
                                   </td>
                                   <td
                                     className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
                                     colSpan={2}
                                   >
-                                    {formatarPercentualPtBr(item.votos.nulo, totalItem)}
+                                    {formatarPercentualPtBr(nulo + branco, totalItem)}
                                   </td>
                                 </tr>
                               )}
@@ -821,7 +861,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               Favorável (Sim)
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-900">
-                              {item.votos.favoravel}
+                              {fav}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
                               {pctFav}
@@ -830,7 +870,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-800 h-full"
-                                  style={{ width: `${larguraBarra(item.votos.favoravel)}%` }}
+                                  style={{ width: `${larguraBarra(fav)}%` }}
                                 />
                               </div>
                             </td>
@@ -840,7 +880,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               Contrário (Não)
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-900">
-                              {item.votos.contrario}
+                              {cont}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
                               {pctCont}
@@ -849,7 +889,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-600 h-full"
-                                  style={{ width: `${larguraBarra(item.votos.contrario)}%` }}
+                                  style={{ width: `${larguraBarra(cont)}%` }}
                                 />
                               </div>
                             </td>
@@ -859,7 +899,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               Abstenção
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-900">
-                              {item.votos.abstencao}
+                              {abst}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
                               {pctAbs}
@@ -868,9 +908,37 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
                                 <div
                                   className="bg-slate-400 h-full"
-                                  style={{ width: `${larguraBarra(item.votos.abstencao)}%` }}
+                                  style={{ width: `${larguraBarra(abst)}%` }}
                                 />
                               </div>
+                            </td>
+                          </tr>
+                          {(nulo > 0 || branco > 0) && (
+                            <tr>
+                              <td className="p-1.5 border border-slate-200 font-medium text-slate-500">
+                                Outros (nulos: {nulo} / brancos: {branco})
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center text-slate-500">
+                                {nulo + branco}
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-500">
+                                {formatarPercentualPtBr(nulo + branco, totalItem)}
+                              </td>
+                              <td className="p-1.5 border border-slate-200">—</td>
+                            </tr>
+                          )}
+                          <tr className="bg-slate-50">
+                            <td className="p-1.5 border border-slate-200 font-bold">
+                              Total de Votos Apurados
+                            </td>
+                            <td className="p-1.5 border border-slate-200 text-center font-bold">
+                              {totalItem}
+                            </td>
+                            <td className="p-1.5 border border-slate-200 text-center font-bold">
+                              100%
+                            </td>
+                            <td className="p-1.5 border border-slate-200 font-medium text-slate-700">
+                              Urna digital{temFisicoNoItem ? ' + lançamento físico da mesa' : ''}
                             </td>
                           </tr>
                         </tbody>
@@ -978,7 +1046,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {boletim.apuracao.itens.map((item, idx) => {
+                    {itensApuradosBoletim.map((item, idx) => {
                       const cons = consolidacaoPorItem.get(item.id)
                       if (!cons) return null
                       const temFis = cons.lancamento !== undefined
