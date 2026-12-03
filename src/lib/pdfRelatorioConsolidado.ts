@@ -511,20 +511,24 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   </div>
 
   <!-- Identificação da Assembleia -->
+  <!-- v0.0.291 — quadro STATUS em float:right na PRIMEIRA posição do fluxo:
+       alinha o seu topo à altura do título (antes ficava alguns px abaixo,
+       flex items-start com o bloco esquerdo mais alto) e o TEXTO DA PAUTA flui
+       ocupando toda a largura restante, contornando o quadro — sem o retângulo
+       vazio do topo direito da página 1. O overflow:hidden no wrapper cria BFC
+       e mantém o float dentro do cartão de identificação. O quadro NÃO é bloco
+       da paginação (foraDoFluxo ignora float) — o texto ao redor é pintado pelo
+       html2canvas na posição real e a fatia vertical não o afeta. -->
   <div style="background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 4px; padding: 10px; margin-bottom: 12px;">
-    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-      <div>
-        <div style="font-size: 12pt; font-weight: 800; color: #002B5E;">
-          ${escapeHtml(dados.deliberacao.titulo)}
-        </div>
-        <div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">
-          ${dados.deliberacao.descricao ? escapeHtml(dados.deliberacao.descricao) : 'Deliberação e escrutínio oficial da assembleia geral condominial.'}
-        </div>
+    <div style="overflow: hidden;">
+      <span style="float: right; margin-left: 12px; background: #002B5E; color: #FFFFFF; font-size: 8pt; font-weight: 700; padding: 6px 14px; border-radius: 3px; text-transform: uppercase; line-height: 1.4; white-space: nowrap; display: inline-block;">
+        Status: ${escapeHtml(dados.deliberacao.status)}
+      </span>
+      <div style="font-size: 12pt; font-weight: 800; color: #002B5E;">
+        ${escapeHtml(dados.deliberacao.titulo)}
       </div>
-      <div style="text-align: right;">
-        <span style="background: #002B5E; color: #FFFFFF; font-size: 8pt; font-weight: 700; padding: 6px 14px; border-radius: 3px; text-transform: uppercase; line-height: 1.4; white-space: nowrap; display: inline-block; vertical-align: middle;">
-          Status: ${escapeHtml(dados.deliberacao.status)}
-        </span>
+      <div style="font-size: 8.5pt; color: #475569; margin-top: 2px;">
+        ${dados.deliberacao.descricao ? escapeHtml(dados.deliberacao.descricao) : 'Deliberação e escrutínio oficial da assembleia geral condominial.'}
       </div>
     </div>
 
