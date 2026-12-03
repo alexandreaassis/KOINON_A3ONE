@@ -131,6 +131,24 @@ export const AuditoriaPage: React.FC = () => {
     })
   }
 
+  // Data/hora COM segundos (padrão do log de lançamentos físicos, ex.:
+  // "30/11/2026 23:49:54") — espelha a formatação que existia no boletim.
+  const formatarDataHora = (isoDate?: string, comSegundos?: boolean) => {
+    if (!isoDate) return 'Não informada'
+    try {
+      return new Date(isoDate).toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        ...(comSegundos ? { second: '2-digit' } : {}),
+      })
+    } catch {
+      return isoDate
+    }
+  }
+
   // Itens DELIBERATIVOS do boletim — o item "informativo (não deliberativo)"
   // (migration 0063) não recebe voto e fica FORA da auditoria, mesma regra da
   // Apuração ao Vivo, do Boletim de Urna e do PDF do Relatório Consolidado.
@@ -560,6 +578,46 @@ export const AuditoriaPage: React.FC = () => {
                   )
                 })}
               </div>
+
+              {/* Trilha de Auditoria dos Lançamentos Físicos — somente na
+                 TELA: saiu do boletim impresso a pedido do usuário (v0.0.301);
+                 aqui a mesa continua conferindo operador, data/hora, valores e
+                 observações de cada lançamento físico (lancamentos_fisicos). */}
+              {lancamentosFisicos.length > 0 && (
+                <Card className="border-slate-200 shadow-xs">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm font-bold uppercase tracking-wider text-slate-700">
+                      Trilha de Auditoria dos Lançamentos Físicos
+                    </CardTitle>
+                    <CardDescription className="text-xs text-slate-500">
+                      Cada lançamento registra operador, data/hora e valores anteriores (histórico
+                      imutável na collection <code>lancamentos_fisicos</code>, hook
+                      lancamento_fisico.js). Não sai mais no boletim impresso.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2.5">
+                    {lancamentosFisicos.map((lanc) => {
+                      const itemDoLanc = boletim?.apuracao.itens.find((i) => i.id === lanc.item)
+                      return (
+                        <div
+                          key={lanc.id}
+                          className="rounded-lg border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs"
+                        >
+                          <span className="font-semibold text-slate-800">
+                            {itemDoLanc
+                              ? `Item ${itemDoLanc.ordem} (${itemDoLanc.titulo})`
+                              : 'Item — (item)'}
+                          </span>{' '}
+                          — {lanc.favoraveis} favoráveis, {lanc.contrarios} contrários,{' '}
+                          {lanc.abstencoes} abstenções — lançado por {lanc.operador_nome || 'mesa'}{' '}
+                          — registrado em {formatarDataHora(lanc.created, true)}
+                          {lanc.observacoes ? ` — obs.: "${lanc.observacoes}"` : ''}
+                        </div>
+                      )
+                    })}
+                  </CardContent>
+                </Card>
+              )}
             </>
           ) : (
             <Card className="p-8 text-center border-slate-200">

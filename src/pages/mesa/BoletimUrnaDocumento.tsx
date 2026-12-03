@@ -339,7 +339,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     }
   }
 
-  const formatarDataHora = (isoDate?: string) => {
+  const formatarDataHora = (isoDate?: string, comSegundos?: boolean) => {
     if (!isoDate) return 'Não informada'
     try {
       const d = new Date(isoDate)
@@ -349,6 +349,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         year: 'numeric',
         hour: '2-digit',
         minute: '2-digit',
+        ...(comSegundos ? { second: '2-digit' } : {}),
       })
     } catch {
       return isoDate
@@ -433,11 +434,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
       <main className="py-8 px-4 flex justify-center print:p-0 print:m-0 print:block">
         <article
           id="boletim-urna-folha"
-          className="bg-white text-slate-900 shadow-xl border border-slate-300 w-full max-w-[210mm] min-h-[297mm] p-10 sm:p-12 print:p-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none box-border flex flex-col justify-between font-serif"
+          className="bg-white text-slate-900 shadow-xl border border-slate-300 w-full max-w-[210mm] min-h-[297mm] p-10 sm:p-12 print:p-6 print:m-0 print:border-none print:shadow-none print:w-full print:max-w-none box-border flex flex-col font-serif"
           style={{ fontFamily: '"Georgia", "Cambria", "Times New Roman", serif' }}
         >
           {/* Topo / Cabeçalho Institucional */}
-          <section className="border-b-2 border-slate-900 pb-5">
+          <section className="border-b-2 border-slate-900 pb-4">
             <div className="flex items-start justify-between gap-4">
               {/* Logo e Nome do Condomínio */}
               <div className="flex items-center gap-4">
@@ -482,7 +483,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
             </div>
 
             {/* Título Principal do Documento */}
-            <div className="text-center mt-5 pt-4 border-t border-slate-300">
+            <div className="text-center mt-4 pt-3 border-t border-slate-300">
               <h2 className="text-xl sm:text-2xl font-bold tracking-wider uppercase text-slate-950 font-serif">
                 BOLETIM DE URNA ELETRÔNICA
               </h2>
@@ -509,8 +510,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Dados de Identificação da Deliberação */}
-          <section className="my-5 font-sans">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
+          <section className="my-2 font-sans">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2 flex items-center gap-1.5">
               <FileCheck2 className="h-3.5 w-3.5 text-slate-700" /> 1. Identificação e Parâmetros da
               Deliberação
             </h3>
@@ -563,8 +564,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Quadro de Quórum e Comparecimento */}
-          <section className="my-5 font-sans">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
+          <section className="my-2 font-sans">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2 flex items-center gap-1.5">
               <Vote className="h-3.5 w-3.5 text-slate-700" /> 2. Quadro de Quórum e Comparecimento
             </h3>
 
@@ -644,8 +645,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Votação Item a Item (Corpo Principal) */}
-          <section className="my-5 font-sans">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center justify-between">
+          <section className="my-2 font-sans">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2 flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <FileCheck2 className="h-3.5 w-3.5 text-slate-700" /> 3. Apuração dos Itens da Pauta
                 Deliberativa
@@ -655,7 +656,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               </span>
             </h3>
 
-            <div className="space-y-4">
+            {/* Espaço entre itens compactado (space-y-4 → space-y-2) para o
+               quadro do item 1 (eleição) começar já na página 1 — pedido do
+               usuário, caso mt6dwxfs1t4zj64. */}
+            <div className="space-y-2">
               {itensApuradosBoletim.map((item, idx) => {
                 // Consolidação DIGITAL + FÍSICO — MESMA função fonte única de
                 // Relatórios (/mesa/relatorios), Auditoria e Relatório
@@ -691,7 +695,12 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 return (
                   <div
                     key={item.id}
-                    className="border border-slate-300 p-3 bg-white break-inside-avoid"
+                    /* Sem break-inside-avoid: o quadro do item 1 (eleição)
+                       é grande — se não couber inteiro, ele DEVE começar na
+                       página 1 e continuar na 2 (pedido do usuário, caso
+                       mt6dwxfs1t4zj64). Bloco atômico here jogava o quadro
+                       inteiro para a página 2, deixando a página 1 vazia. */
+                    className="border border-slate-300 p-3 bg-white"
                   >
                     <div className="flex items-start justify-between gap-2 border-b border-slate-200 pb-2 mb-2">
                       <div>
@@ -940,7 +949,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Seção de Integridade Criptográfica e Cadeia de Custódia */}
-          <section className="my-5 font-sans break-inside-avoid">
+          <section className="my-2 font-sans break-inside-avoid">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-slate-700" /> 4. Integridade Criptográfica e
               Conferência da Urna
@@ -1007,7 +1016,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Seção 5: Consolidação Digital + Físico (migration 0053) */}
-          <section className="my-5 font-sans break-inside-avoid">
+          <section className="my-2 font-sans break-inside-avoid">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
               <PenLine className="h-3.5 w-3.5 text-slate-700" /> 5. Consolidação dos Votos Físicos
               (Presencial em Papel) com a Urna Eletrônica
@@ -1207,41 +1216,20 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                   </tbody>
                 </table>
 
-                {/* Trilha de auditoria dos lançamentos físicos */}
-                <div className="mt-3 pt-2 border-t border-slate-200">
-                  <span className="text-[10px] uppercase font-bold text-slate-600 block tracking-wider">
-                    Trilha de auditoria dos lançamentos físicos
-                  </span>
-                  <ul className="mt-1.5 space-y-1">
-                    {lancamentosFisicos.map((l, i) => {
-                      const itemDoLanc = boletim.apuracao.itens.find((it) => it.id === l.item)
-                      return (
-                        <li key={`${l.id || i}`} className="text-[11px] text-slate-700">
-                          Item {itemDoLanc?.ordem || '—'} ({itemDoLanc?.titulo || 'item'}) —{' '}
-                          {l.favoraveis || 0} favoráveis, {l.contrarios || 0} contrários,{' '}
-                          {l.abstencoes || 0} abstenções
-                          {l.lancado_por ? ` — lançado por ${l.lancado_por}` : ''}
-                          {l.created
-                            ? ` — registrado em ${new Date(l.created).toLocaleString('pt-BR')}`
-                            : ''}
-                          {l.observacao ? ` — obs.: "${l.observacao}"` : ''}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                  <p className="text-[10px] text-slate-500 mt-1.5">
-                    Cada lançamento registra operador, data/hora e valores anteriores (histórico
-                    imutável na collection `lancamentos_fisicos`, hook lancamento_fisico.js).
-                  </p>
-                </div>
+                {/* A TRILHA DE AUDITORIA DOS LANÇAMENTOS FÍSICOS NÃO ENTRA MAIS
+                 NO BOLETIM IMPRESSO — pedida fora do PDF pelo usuário
+                 (v0.0.301). Ela continua disponível na tela /mesa/auditoria
+                 (aba Boletim de Urna), card "Trilha de Auditoria dos
+                 Lançamentos Físicos", e a consolidação da Seção 5 acima já
+                 mostra digital × físico × consolidado por item. */}
               </div>
             )}
           </section>
 
           {/* Rodapé do Documento: Assinaturas da Mesa Diretora e Declaração LGPD */}
-          <footer className="mt-8 pt-6 break-inside-avoid">
+          <footer className="mt-5 pt-4 break-inside-avoid">
             {/* Linhas de Assinatura */}
-            <div className="grid grid-cols-2 gap-8 text-center pt-8 pb-4 font-sans">
+            <div className="grid grid-cols-2 gap-8 text-center pt-6 pb-3 font-sans">
               {/* Presidente da Mesa */}
               <div className="flex flex-col items-center">
                 <BlocoAssinaturaCompacto
