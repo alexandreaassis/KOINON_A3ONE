@@ -6,6 +6,7 @@ import {
   type UnidadeRecord,
   type ApuracaoResponse,
   type LancamentoFisicoRecord,
+  itemEhInformativo,
 } from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
@@ -176,6 +177,12 @@ export const RelatoriosMesaPage: React.FC = () => {
   }, [deliberacaoSelecionadaId, unidades.length])
 
   const deliberacaoAtual = deliberacoes.find((d) => d.id === deliberacaoSelecionadaId) || null
+
+  // Item informativo (não deliberativo, migration 0063) fica FORA de qualquer
+  // quadro de resultado — mesmo com o hook já filtrando server-side, o front
+  // não exibe registro informativo se ele chegar na resposta.
+  const itensApuradosTela =
+    apuracaoAtiva?.apuracao.itens.filter((item) => !itemEhInformativo(item)) ?? []
 
   // Card "Comparecimento Total": total de PARTICIPANTES = presenças da mesa
   // (presencial + remoto, collection presencas) — NUNCA comparecimentos
@@ -356,7 +363,7 @@ export const RelatoriosMesaPage: React.FC = () => {
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold text-slate-800 uppercase flex items-center gap-1.5">
                       <FileCheck2 className="h-4 w-4 text-amber-600" />
-                      Matérias Deliberadas ({apuracaoAtiva.apuracao.itens.length})
+                      Matérias Deliberadas ({itensApuradosTela.length})
                     </span>
                     <span className="text-[11px] text-slate-500">
                       Cédulas: {apuracaoAtiva.apuracao.totalCedulas} computadas
@@ -364,7 +371,7 @@ export const RelatoriosMesaPage: React.FC = () => {
                   </div>
 
                   <div className="divide-y divide-slate-100 text-xs">
-                    {apuracaoAtiva.apuracao.itens.map((item, idx) => {
+                    {itensApuradosTela.map((item, idx) => {
                       const total = item.votos.total || 0
                       const fav = item.votos.favoravel || 0
                       const cont = item.votos.contrario || 0

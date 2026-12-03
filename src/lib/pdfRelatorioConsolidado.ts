@@ -105,9 +105,12 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
 
   // Linhas dos itens de pauta. Item "informativo (não deliberativo)"
   // (migration 0063) NÃO recebe voto e fica FORA do relatório — mesma regra
-  // da ata, boletim e Apuração ao Vivo.
-  const itensHtml = dados.apuracao.itens
-    .filter((item) => !itemEhInformativo(item))
+  // da ata, boletim e Apuração ao Vivo. O filtro é aplicado UMA vez aqui e o
+  // resultado alimenta TANTO o título da seção (contagem de matérias) quanto
+  // os quadros — nunca usar apuracao.itens cru (o item informativo não pode
+  // aparecer em quadro de resultado nenhum).
+  const itensApurados = dados.apuracao.itens.filter((item) => !itemEhInformativo(item))
+  const itensHtml = itensApurados
     .map((item, idx) => {
       // Consolidação digital + físico (cédulas com opção vazia — ex. cédula
       // legada ZJAJUZN9 — NÃO entram: o total é a soma dos votos apurados).
@@ -360,10 +363,16 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       color: #FFFFFF;
       font-size: 7.5pt;
       font-weight: 700;
-      padding: 3px 8px;
+      /* Respiro vertical e horizontal generoso + white-space: o texto do selo
+         não pode tocar nem ser cortado pela borda do retângulo azul no PDF
+         (html2canvas pinta 1–2px além do retângulo medido). */
+      padding: 6px 14px;
       border-radius: 3px;
       text-transform: uppercase;
       letter-spacing: 0.5px;
+      line-height: 1.4;
+      white-space: nowrap;
+      vertical-align: middle;
     }
     .section-title {
       font-size: 9.5pt;
@@ -439,9 +448,15 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     }
     .sig-line {
       border-top: 1px solid #0F172A;
+      /* Respiro acima e abaixo do texto: a linha do cargo (2ª linha do bloco)
+         não pode ser cortada pela borda inferior da célula no html2canvas. */
       padding-top: 6px;
+      padding-bottom: 10px;
       text-align: center;
       font-size: 8.5pt;
+      line-height: 1.6;
+      white-space: nowrap;
+      overflow: visible;
     }
     .footer-doc {
       margin-top: 20px;
@@ -490,7 +505,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
         </div>
       </div>
       <div style="text-align: right;">
-        <span style="background: #002B5E; color: #FFFFFF; font-size: 8pt; font-weight: 700; padding: 2px 8px; border-radius: 3px; text-transform: uppercase;">
+        <span style="background: #002B5E; color: #FFFFFF; font-size: 8pt; font-weight: 700; padding: 6px 14px; border-radius: 3px; text-transform: uppercase; line-height: 1.4; white-space: nowrap; display: inline-block; vertical-align: middle;">
           Status: ${escapeHtml(dados.deliberacao.status)}
         </span>
       </div>
@@ -581,7 +596,7 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
   </table>
 
   <!-- Apuração dos Itens da Pauta -->
-  <div class="section-title">2. Apuração e Escrutínio dos Itens de Pauta (${dados.apuracao.itens.length} matérias)</div>
+  <div class="section-title">2. Apuração e Escrutínio dos Itens de Pauta (${itensApurados.length} matérias)</div>
   ${itensHtml}
 
   <!-- Integridade Criptográfica e Cadeia de Custódia -->
