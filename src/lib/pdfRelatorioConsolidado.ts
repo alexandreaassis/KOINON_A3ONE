@@ -119,7 +119,6 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       const totaisCandidatos = (Array.isArray(item.porCandidato) ? item.porCandidato : []).map(
         (p) => p.total || 0,
       )
-      const totalEleicao = totaisCandidatos.reduce((s, v) => s + v, 0)
       const cargos = ehEleicao ? apurarEleicaoPorCargo(candidatos, totaisCandidatos) : []
       const empateEleicao = cargos.some((c) => c.empate)
       const eleitosTotal = cargos.reduce((s, c) => s + c.eleitosCount, 0)
@@ -129,8 +128,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       })
       const badgeBase =
         'padding: 3px 8px; border-radius: 4px; font-weight: 700; font-size: 8pt; text-transform: uppercase;'
+      const temVotosEleicao = totaisCandidatos.some((v) => v > 0)
       const badgeResultado = ehEleicao
-        ? totalEleicao === 0
+        ? !temVotosEleicao
           ? `<span style="background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; ${badgeBase}">Sem votos registrados</span>`
           : empateEleicao
             ? `<span style="background: #FFFBEB; color: #B45309; border: 1px solid #FCD34D; ${badgeBase}">Empate na última vaga</span>`
@@ -156,7 +156,11 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
           .map((cargo) => {
             const linhas = cargo.situacoes
               .map((s) => {
-                const pct = formatarPercentualPtBr(s.total, cargo.totalVotos)
+                // Percentual do candidato sobre o TOTAL de votos válidos da
+                // eleição (= total de participantes, 17 votantes = 100%) —
+                // mesma regra da Apuração ao Vivo e do Boletim de Urna.
+                // Nunca sobre a somatória de votos do cargo (36).
+                const pct = formatarPercentualPtBr(s.total, totalParticipantes)
                 const fundo = s.empate ? '#FFFBEB' : s.eleito ? '#ECFDF5' : '#FFFFFF'
                 const situacao = s.empate
                   ? 'EMPATE — decisão da mesa'
@@ -190,12 +194,6 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
                 </thead>
                 <tbody>
                   ${linhas}
-                  <tr style="background: #F1F5F9; font-weight: 700;">
-                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0;">Total do cargo</td>
-                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${cargo.totalVotos}</td>
-                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">100%</td>
-                    <td style="padding: 4px 6px; border: 1px solid #E2E8F0; text-align: center;">${cargo.eleitosCount} de ${cargo.vagas} vaga(s)</td>
-                  </tr>
                 </tbody>
               </table>
             </div>`
@@ -206,11 +204,15 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
             ? `<div style="font-size: 8pt; color: #64748B; margin-top: 4px;">${abst} abstenção(ões) — não computa para o resultado da eleição.</div>`
             : ''
         }
-        <div style="background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 4px; padding: 6px 8px; margin-top: 6px; font-size: 8.5pt;">
-          <strong>Total de votos apurados (eleição): ${totalEleicao}</strong> — Urna digital${
-            fisico ? ' + lançamento físico da mesa' : ''
-          }. Cédulas sem opção registrada não entram na contagem.
-        </div>`
+        ${
+          totalParticipantes > 0
+            ? `<div style="background: #F1F5F9; border: 1px solid #E2E8F0; border-radius: 4px; padding: 6px 8px; margin-top: 6px; font-size: 8.5pt;">
+                 <strong>Percentuais apurados sobre ${totalParticipantes} voto(s) válido(s) da eleição</strong> — Urna digital${
+                   fisico ? ' + lançamento físico da mesa' : ''
+                 }. Cédulas sem opção registrada não entram na contagem.
+               </div>`
+            : ''
+        }`
         : ''
 
       const pctFav = formatarPercentualPtBr(fav, totalItem)

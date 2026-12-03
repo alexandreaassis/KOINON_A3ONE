@@ -704,7 +704,6 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                         const cand = item.candidatos_eleicao
                         const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
                         const totCand = pc.map((p) => p.total || 0)
-                        const totalEleicao = totCand.reduce((s, v) => s + v, 0)
                         // Apuração por CARGO: os N mais votados de cada cargo
                         // (N = vagas) são eleitos; cargos não competem entre si.
                         const cargos = apurarEleicaoPorCargo(cand, totCand)
@@ -735,8 +734,9 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               {cand.map((c, i) => {
                                 const qtd = totCand[i] || 0
                                 // Percentual do candidato sobre o TOTAL DE
-                                // PARTICIPANTES (presenças presencial + remoto),
-                                // mesmo critério dos itens regulares.
+                                // PARTICIPANTES (presenças presencial + remoto =
+                                // votos válidos da eleição), mesmo critério do
+                                // Relatório Consolidado e da Apuração ao Vivo.
                                 const pct = formatarPercentualPtBr(qtd, totalParticipantes)
                                 const situacao = mapIndice.get(i)
                                 const eleito = situacao?.eleito && !situacao?.empate
@@ -752,7 +752,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                       {qtd}
                                     </td>
                                     <td className="p-1.5 border border-slate-200 text-center font-bold">
-                                      {pct}%
+                                      {pct}
                                     </td>
                                     <td className="p-1.5 border border-slate-200 text-center">
                                       {situacao?.empate ? (
@@ -818,7 +818,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               {item.votos.favoravel}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
-                              {pctFav}%
+                              {pctFav}
                             </td>
                             <td className="p-1.5 border border-slate-200">
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
@@ -837,7 +837,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               {item.votos.contrario}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
-                              {pctCont}%
+                              {pctCont}
                             </td>
                             <td className="p-1.5 border border-slate-200">
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
@@ -856,7 +856,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               {item.votos.abstencao}
                             </td>
                             <td className="p-1.5 border border-slate-200 text-center font-bold">
-                              {pctAbs}%
+                              {pctAbs}
                             </td>
                             <td className="p-1.5 border border-slate-200">
                               <div className="w-full bg-slate-200 h-2 rounded-xs overflow-hidden">
