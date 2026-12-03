@@ -81,8 +81,10 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   // Contagem por item — item informativo (0063) fica FORA da apuração/boletim
   const mapaItens = {}
   for (let item of itens) {
+    const ehInformativo = item.getBool('informativo')
+
     // Item informativo (não deliberativo): sem voto, fora da apuração
-    if (item.getBool('informativo')) continue
+    if (ehInformativo) continue
 
     const candidatosItem = lerCandidatosItem(item)
     mapaItens[item.id] = {
@@ -93,6 +95,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       quorum_aplicavel: item.getString('quorum_aplicavel'),
       tipo_eleicao: item.getString('tipo_eleicao') || 'regular',
       candidatos_eleicao: candidatosItem,
+      informativo: ehInformativo,
       // Contagem por candidato — inclui lançamento físico por candidato (0055)
       porCandidato: candidatosItem.map(() => ({ total: 0 })),
       votos: {
@@ -223,9 +226,14 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   somarLancamentoFisicoCandidatos()
 
   // Integridade: cédulas total deve ser igual a comparecimentos * quantidade de itens
-  const totalCedulas = cedulas.length
+  // Apuração conta apenas cédulas de itens DELIBERATIVOS — cédulas de item
+  // informativo (voto por engano, 0063) ficam fora do escrutínio.
+  let totalCedulas = 0
+  for (let c of cedulas) {
+    if (mapaItens[c.getString('item')]) totalCedulas++
+  }
   const totalComparecimentos = comparecimentos.length
-  const totalItensPauta = itens.length
+  const totalItensPauta = itens.filter((it) => !it.getBool('informativo')).length
   const esperadoCedulas = totalComparecimentos * totalItensPauta
   const integridadeCedulasComparecimento =
     totalComparecimentos === 0 ? true : totalCedulas === esperadoCedulas

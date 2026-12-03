@@ -422,6 +422,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
     th, td {
       border: 1px solid #CBD5E1;
       padding: 5px 8px;
+      /* Centralização vertical do conteúdo de TODAS as células de todas as
+         grades — antes alinhava na parte inferior da célula. */
+      vertical-align: middle;
     }
     th {
       background: #F1F5F9;

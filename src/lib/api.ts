@@ -805,8 +805,9 @@ export interface ApuracaoItemResult {
   /** Migration 0054 — presente quando o item é do modo eleição */
   tipo_eleicao?: TipoEleicao
   candidatos_eleicao?: CandidatoEleicao[]
-  /** Migration 0063: item informativo (não deliberativo) — propagado pelo hook apuracao_boletim.js */
-  informativo?: boolean
+  /** Migration 0063: item informativo (não deliberativo) — propagado pelo hook
+   *  apuracao_boletim.js; o hook agora SEMPRE envia o campo (true/false). */
+  informativo: boolean
   /** Contagem por candidato (índice do array candidatos_eleicao) */
   porCandidato?: { total: number }[]
   votos: {
