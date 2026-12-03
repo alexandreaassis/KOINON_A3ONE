@@ -1,10 +1,12 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react'
 import {
   api,
+  normalizarCandidatosEleicao,
   normalizarModalidadePresencial,
   type DeliberacaoRecord,
   type ItemPautaRecord,
 } from '@/lib/api'
+import { agruparCandidatosPorCargo } from '@/lib/eleicaoCabine'
 import pbClient from '@/lib/pocketbase/client'
 const pb = pbClient
 import { useAuth } from '@/context/AuthContext'
@@ -32,7 +34,12 @@ import {
 
 type Etapa = 'bloqueada' | 'aguardando' | 'votando' | 'concluido'
 
-type OpcaoVoto = 'favoravel' | 'contrario' | 'abstencao' | `candidato:${number}`
+type OpcaoVoto =
+  | 'favoravel'
+  | 'contrario'
+  | 'abstencao'
+  | `candidato:${number}`
+  | `candidato:eleicao_${string}-${number}`
 
 interface ReciboEstacao {
   reciboCodigo: string
@@ -40,11 +47,19 @@ interface ReciboEstacao {
   dataHora: string
 }
 
-const ROTULO_OPCAO: Record<OpcaoVoto, string> = {
+const ROTULO_OPCAO: Partial<Record<OpcaoVoto, string>> = {
   favoravel: 'Favorável',
   contrario: 'Contrário',
   abstencao: 'Abstenção',
 }
+
+/** Slug do cargo para a opção candidato:eleicao_<slug>-<índice> (mesma regra do hook). */
+const cargoSlug = (cargo: string): string =>
+  cargo
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '') || 'sem_cargo'
 
 /**
  * Estação de Voto Presencial (tablet do salão).
@@ -232,12 +247,30 @@ export const EstacaoPresencialPage: React.FC = () => {
     }
   }
 
+  // Item de eleição está completo quando TODO cargo tiver exatamente uma
+  // escolha (chave `${item.id}::${cargo}`); itens regulares exigem 1 opção.
+  const eleicaoCompleta = (item: ItemPautaRecord): boolean => {
+    const grupos = agruparCandidatosPorCargo(normalizarCandidatosEleicao(item.candidatos_eleicao))
+    if (grupos.size === 0) return false
+    for (const cargo of grupos.keys()) {
+      const op = votos[`${item.id}::${cargo}`]
+      if (typeof op !== 'string' || op.trim() === '') return false
+    }
+    return true
+  }
+
   const handleRegistrarVoto = async () => {
     if (!deliberacaoId || !sessao) return
-    if (itens.length === 0 || itens.some((i) => !votos[i.id])) {
+    const incompleto = itens.some((i) =>
+      i.tipo_eleicao === 'eleicao' && normalizarCandidatosEleicao(i.candidatos_eleicao).length > 0
+        ? !eleicaoCompleta(i)
+        : !votos[i.id],
+    )
+    if (itens.length === 0 || incompleto) {
       toast({
         title: 'Cédula incompleta',
-        description: 'Registre o voto em todos os itens da pauta.',
+        description:
+          'Registre o voto em todos os itens da pauta (na eleição, uma escolha por cargo).',
         variant: 'destructive',
       })
       return
@@ -247,7 +280,30 @@ export const EstacaoPresencialPage: React.FC = () => {
       const resp = await api.estacaoRegistrarVoto({
         tokenVoto: sessao.tokenVoto,
         deliberacaoId,
-        votos: itens.map((i) => ({ itemId: i.id, opcao: votos[i.id] })),
+        // Uma CÉDULA POR CARGO no item de eleição: cada escolha vira um voto no
+        // lote, com opção `candidato:eleicao_<cargoSlug>-<índice>` (o hook grava
+        // uma cédula separada e valida 1 escolha por cargo). Itens regulares
+        // continuam 1 voto = 1 cédula.
+        votos: itens.flatMap((i) => {
+          if (
+            i.tipo_eleicao === 'eleicao' &&
+            normalizarCandidatosEleicao(i.candidatos_eleicao).length > 0
+          ) {
+            const grupos = agruparCandidatosPorCargo(
+              normalizarCandidatosEleicao(i.candidatos_eleicao),
+            )
+            const lote: { itemId: string; opcao: string }[] = []
+            for (const cargo of grupos.keys()) {
+              const op = votos[`${i.id}::${cargo}`]
+              if (typeof op === 'string' && op.trim() !== '') {
+                lote.push({ itemId: i.id, opcao: op })
+              }
+            }
+            return lote
+          }
+          const op = votos[i.id]
+          return typeof op === 'string' && op.trim() !== '' ? [{ itemId: i.id, opcao: op }] : []
+        }),
       })
       if (!resp.success || !resp.reciboCodigo) {
         throw new Error(resp.message || 'Falha ao registrar o voto na urna.')
@@ -430,41 +486,64 @@ export const EstacaoPresencialPage: React.FC = () => {
                     {item.titulo}
                   </p>
                   {item.tipo_eleicao === 'eleicao' &&
-                  Array.isArray(item.candidatos_eleicao) &&
-                  item.candidatos_eleicao.length > 0 ? (
-                    <div
-                      role="radiogroup"
-                      aria-label={`Candidatos do item ${item.ordem ?? ''}`}
-                      className="grid grid-cols-1 gap-2"
-                    >
-                      {item.candidatos_eleicao.map((candidato, idx) => {
-                        const opcaoCandidato = `candidato:${idx}` as OpcaoVoto
-                        const selecionado = votos[item.id] === opcaoCandidato
+                  normalizarCandidatosEleicao(item.candidatos_eleicao).length > 0 ? (
+                    // Eleição por cargo: um grupo (uma escolha) POR CARGO. Cada
+                    // escolha grava UMA cédula `candidato:eleicao_<slug>-<índice>`.
+                    <div className="space-y-3">
+                      {[
+                        ...agruparCandidatosPorCargo(
+                          normalizarCandidatosEleicao(item.candidatos_eleicao),
+                        ).entries(),
+                      ].map(([cargo, idxs]) => {
+                        const chave = `${item.id}::${cargo}`
+                        const slug = cargoSlug(cargo)
+                        const candidatos = normalizarCandidatosEleicao(item.candidatos_eleicao)
                         return (
-                          <Button
-                            key={`${item.id}-candidato-${idx}`}
-                            type="button"
-                            role="radio"
-                            aria-checked={selecionado}
-                            variant={selecionado ? 'default' : 'outline'}
-                            className={
-                              selecionado
-                                ? 'bg-[#0066FF] hover:bg-[#0055d4] text-white justify-start'
-                                : 'text-slate-700 justify-start'
-                            }
-                            onClick={() => setVotos((v) => ({ ...v, [item.id]: opcaoCandidato }))}
-                          >
-                            <span className="flex flex-col items-start leading-tight">
-                              <span>{candidato.nome}</span>
-                              {candidato.cargo && (
-                                <span
-                                  className={`text-[10px] ${selecionado ? 'text-blue-100' : 'text-slate-400'}`}
-                                >
-                                  {candidato.cargo}
-                                </span>
-                              )}
-                            </span>
-                          </Button>
+                          <div key={`${item.id}-cargo-${slug}`} className="space-y-1.5">
+                            <p className="text-[11px] font-bold uppercase tracking-wider text-[#002B5E]">
+                              {cargo}
+                            </p>
+                            <div
+                              role="radiogroup"
+                              aria-label={`Candidatos ao cargo ${cargo} no item ${item.ordem ?? ''}`}
+                              className="grid grid-cols-1 gap-2"
+                            >
+                              {idxs.map((idx) => {
+                                const candidato = candidatos[idx]
+                                const opcaoCandidato =
+                                  `candidato:eleicao_${slug}-${idx}` as OpcaoVoto
+                                const selecionado = votos[chave] === opcaoCandidato
+                                return (
+                                  <Button
+                                    key={`${item.id}-cargo-${slug}-candidato-${idx}`}
+                                    type="button"
+                                    role="radio"
+                                    aria-checked={selecionado}
+                                    variant={selecionado ? 'default' : 'outline'}
+                                    className={
+                                      selecionado
+                                        ? 'bg-[#0066FF] hover:bg-[#0055d4] text-white justify-start'
+                                        : 'text-slate-700 justify-start'
+                                    }
+                                    onClick={() =>
+                                      setVotos((v) => ({ ...v, [chave]: opcaoCandidato }))
+                                    }
+                                  >
+                                    <span className="flex flex-col items-start leading-tight">
+                                      <span>{candidato?.nome || 'Candidato'}</span>
+                                      {candidato?.vagas ? (
+                                        <span
+                                          className={`text-[10px] ${selecionado ? 'text-blue-100' : 'text-slate-400'}`}
+                                        >
+                                          {candidato.vagas} vaga{candidato.vagas > 1 ? 's' : ''}
+                                        </span>
+                                      ) : null}
+                                    </span>
+                                  </Button>
+                                )
+                              })}
+                            </div>
+                          </div>
                         )
                       })}
                     </div>

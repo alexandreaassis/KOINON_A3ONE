@@ -11,6 +11,8 @@
  * POST /backend/v1/estacao/registrar-voto
  *   body: { tokenVoto, deliberacaoId, votos: [{ itemId, opcao }] , dispositivoId? }
  *   - grava na MESMA urna criptográfica (cedulas + comprovante), sigilo preservado
+ *   - aceita eleição por cargo: UMA cédula POR CARGO com opção
+ *     `candidato:eleicao_<cargoSlug>-<índice>` (compatível com `candidato:<índice>`)
  *   - marca o código de uso único como usado (se for o caso) e grava auditoria
  */
 
@@ -547,18 +549,97 @@ routerAdd('POST', '/backend/v1/estacao/registrar-voto', (e) => {
     } catch (_) {}
 
     const hashesCedulas = []
+    // Eleição por cargo: valida as opções `candidato:eleicao_<slug>-<índice>`
+    // (uma cédula POR CARGO, no máx. 1 escolha por cargo) e mantém aceitação das
+    // cédulas antigas `candidato:<índice>` e das regulares favoravel/contrario/abstencao.
+    const itensEleicao = {}
+    try {
+      const itensPauta = txApp.findRecordsByFilter(
+        'itens_pauta',
+        'deliberacao = {:d} && tipo_eleicao = "eleicao"',
+        '',
+        50,
+        0,
+        { d: deliberacaoId },
+      )
+      for (const it of itensPauta || []) {
+        itensEleicao[it.id] = it.getString('candidatos_eleicao') || '[]'
+      }
+    } catch (_) {}
+    const nomesCargoEleicao = (jsonCandidatos) => {
+      try {
+        const lista = JSON.parse(jsonCandidatos) || []
+        const nomes = []
+        for (const c of lista) {
+          const cargo = (c && c.cargo ? String(c.cargo) : '').trim().toLowerCase()
+          if (cargo && nomes.indexOf(cargo) === -1) nomes.push(cargo)
+        }
+        return nomes
+      } catch (_) {
+        return []
+      }
+    }
+    const escolhasPorCargo = {} // itemId -> { slug: contagem }
     for (let v of votos) {
       const ultimoHashAntesDoItem = ultimoHashCedula
-      const opcao = (v.opcao || '').toLowerCase()
-      if (!['favoravel', 'contrario', 'abstencao'].includes(opcao)) {
-        throw new BadRequestError('Opção de voto inválida: ' + opcao)
-      }
+      const opcao = (v.opcao || '').trim()
+      const mCargo = /^candidato:eleicao_([a-z0-9_]+)-(\d+)$/.exec(opcao)
       let itemRec
       try {
         itemRec = txApp.findRecordById('itens_pauta', v.itemId)
       } catch (_) {
         throw new BadRequestError('Item de pauta não encontrado: ' + v.itemId)
       }
+      if (mCargo) {
+        // 1) O item é de eleição e o cargo existe na pauta?
+        const slug = mCargo[1]
+        const idx = parseInt(mCargo[2], 10)
+        const candidatosJson = itensEleicao[v.itemId]
+        if (!candidatosJson) {
+          throw new BadRequestError('Item não é de eleição: ' + v.itemId)
+        }
+        const cargos = nomesCargoEleicao(candidatosJson).map(
+          (c) => c.replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'sem_cargo',
+        )
+        if (cargos.indexOf(slug) === -1) {
+          throw new BadRequestError('Cargo inválido para o item: ' + slug)
+        }
+        // 2) O índice existe na lista de candidatos daquele cargo?
+        const idxs = (() => {
+          try {
+            const lista = JSON.parse(candidatosJson) || []
+            const out = []
+            for (let ci = 0; ci < lista.length; ci++) {
+              const c = lista[ci]
+              const cSlug =
+                (c && c.cargo ? String(c.cargo) : '')
+                  .trim()
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, '_')
+                  .replace(/^_+|_+$/g, '') || 'sem_cargo'
+              if (cSlug === slug) out.push(ci)
+            }
+            return out
+          } catch (_) {
+            return []
+          }
+        })()
+        if (idxs.indexOf(idx) === -1) {
+          throw new BadRequestError('Candidato inválido para o cargo ' + slug + ': índice ' + idx)
+        }
+        // 3) No máx. UMA escolha por cargo (chave itemId::slug)
+        if (!escolhasPorCargo[v.itemId]) escolhasPorCargo[v.itemId] = {}
+        escolhasPorCargo[v.itemId][slug] = (escolhasPorCargo[v.itemId][slug] || 0) + 1
+        if (escolhasPorCargo[v.itemId][slug] > 1) {
+          throw new BadRequestError('Mais de uma escolha para o cargo ' + slug)
+        }
+      } else if (!['favoravel', 'contrario', 'abstencao'].includes(opcao.toLowerCase())) {
+        // Retrocompatibilidade: cédula antiga `candidato:<índice>` sem cargo segue válida
+        if (!/^candidato:\d+$/.test(opcao)) {
+          throw new BadRequestError('Opção de voto inválida: ' + opcao)
+        }
+      }
+
       const cedulaPayload = JSON.stringify({
         deliberacao: deliberacaoId,
         item: v.itemId,
