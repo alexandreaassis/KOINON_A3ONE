@@ -61,6 +61,15 @@
  *    precisa cortar dentro de glifo (só um bloco MAIOR que a página se divide,
  *    e mesmo assim entre as linhas dele).
  *
+ * v0.0.289 — TÍTULO DE SEÇÃO NUNCA ÓRFÃO: um título de seção (H1..H6,
+ * .section-title) que coube inteiro no PÉ da página não pode ficar sozinho com
+ * o seu conteúdo na página seguinte ("3. Verificação de Integridade
+ * Criptográfica" órfão — relato do usuário no Relatório Consolidado). Quando o
+ * título é o ÚLTIMO bloco impresso e ainda há conteúdo, o corte recua para
+ * ANTES do título: ele vai para a página seguinte junto com o que vem depois
+ * dele (regra "keep with next"). Se o título for a ÚNICA coisa que coube na
+ * página, permanece (página vazia seria pior).
+ *
  * v0.0.163 (recorrência dos 2 sintomas do edital — letra serrilhada no pé da
  * página 1 e grande vazio após "PROCURAÇÕES"): os sintomas persistem porque o
  * CAMINHO DE CAPTURA (html2canvas + paginarCanvasPorBloco, usado pela ZapSign
@@ -241,10 +250,13 @@ interface BlocoQuebra {
   topo: number
   fundo: number
   altura: number
-  /** Line boxes internos (só usados quando o bloco é maior que uma página). */
+  /** Line boxes internos (só usados quando o bloco é maior que uma página).
+   */
   linhas: LinhaPintada[]
   /** Caixa fechada (nota ZapSign, bloco de assinatura) NUNCA se divide, salvo maior que a página. */
   atomica: boolean
+  /** Título de seção: não pode ficar órfão no pé da página (v0.0.289). */
+  manterComSeguinte?: boolean
 }
 
 /**
@@ -353,7 +365,7 @@ function coletarBlocosQuebra(
     return linhas
   }
 
-  const emitir = (el: Element, atomica: boolean): void => {
+  const emitir = (el: Element, atomica: boolean, manterComSeguinte = false): void => {
     const r = (el as HTMLElement).getBoundingClientRect()
     if (r.height <= 0) return
     const { topo, fundo } = paraPintura(r.top - topoContainer, r.bottom - topoContainer)
@@ -363,6 +375,7 @@ function coletarBlocosQuebra(
       altura: (fundo - topo) / escala,
       linhas: coletarLinhas(el),
       atomica,
+      manterComSeguinte,
     })
   }
 
@@ -376,6 +389,14 @@ function coletarBlocosQuebra(
     }
     const estilo = getComputedStyle(el)
     if (ehInline(el) || foraDoFluxo(estilo)) return
+    // Título de seção (H1..H6, .section-title): ATÔMICO e "keep with next" —
+    // nunca dividido e nunca órfão no pé da página (v0.0.289).
+    const ehTituloSecao =
+      /^H[1-6]$/.test(el.tagName) || /(^|\s)section-title(\s|$)/.test(el.className || '')
+    if (ehTituloSecao) {
+      emitir(el, true, true)
+      return
+    }
     // Caixa fechada (borda/fundo) — inclusive nota ZapSign (dashed) e blocos
     // de assinatura: ATÔMICA, não se abre.
     if (ehCaixaFechada(el, estilo)) {
@@ -516,6 +537,29 @@ export function paginarCanvasPorBloco(
         // entre as linhas do próprio bloco — yFim/corte já estão no último
         // intervalo entre linhas dentro do limite físico.
       }
+    }
+
+    // REGRA TÍTULO NÃO-ÓRFÃO (v0.0.289): se o ÚLTIMO bloco impresso da página
+    // é um título de seção (H1..H6, .section-title) que coube inteiro aqui e
+    // ainda há conteúdo, recua o corte para ANTES dele — o título emigra para
+    // a página seguinte junto com o seu conteúdo. Se o título foi a única
+    // coisa que coube, permanece (página em branco seria pior).
+    while (corte > linhaAtual && corte < linhasDocumento.length) {
+      const bUlt = blocos[linhasDocumento[corte - 1].bloco]
+      if (!bUlt.manterComSeguinte || bUlt.fundo !== yFim) break
+      if (!(bUlt.topo >= yDoc && bUlt.fundo <= yFim)) break
+      let novoFim = yDoc
+      let novoCorte = linhaAtual
+      for (let j = linhaAtual; j < corte - 1; j++) {
+        const bj = blocos[linhasDocumento[j].bloco]
+        if (bj.fundo <= yFim && bj.fundo <= limiteSeguro) {
+          novoCorte = j + 1
+          novoFim = Math.max(novoFim, bj.fundo)
+        }
+      }
+      if (novoCorte <= linhaAtual || novoFim <= yDoc) break
+      yFim = novoFim
+      corte = novoCorte
     }
 
     // Fatiamento (v0.0.163 — fatia SEM sobreposição de linha): a fatia começa

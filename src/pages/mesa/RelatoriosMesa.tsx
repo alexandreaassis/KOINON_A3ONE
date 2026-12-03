@@ -23,7 +23,7 @@ import {
 import { toast } from '@/hooks/use-toast'
 import { imprimirOuBaixarPdfConsolidado } from '@/lib/pdfRelatorioConsolidado'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
-import { rotularItemPauta } from '@/lib/tituloItemPauta'
+import { rotularItemPauta, decidirResultadoItemPauta } from '@/lib/tituloItemPauta'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import {
   FileText,
