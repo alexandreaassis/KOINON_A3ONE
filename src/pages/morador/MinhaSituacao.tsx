@@ -42,7 +42,7 @@ import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
 
 export const MinhaSituacaoPage: React.FC = () => {
   const { user, unidadeSelecionada } = useAuth()
-  const { rotuloUnidade } = useCondoConfig()
+  const { rotuloUnidade, nomeCondominio } = useCondoConfig()
   const navigate = useNavigate()
 
   const [credenciamento, setCredenciamento] = useState<CredenciamentoRecord | null>(null)
@@ -310,7 +310,7 @@ export const MinhaSituacaoPage: React.FC = () => {
               Olá, {user?.name || 'Morador'}!
             </h2>
             <p className="text-xs text-cyan-100 max-w-xl mt-1">
-              Assembleia Geral Eletrônica do Residencial Lago Azul. Acompanhe abaixo a regularidade
+              {`Assembleia Geral Eletrônica do ${nomeCondominio}.`} Acompanhe abaixo a regularidade
               cadastral da sua unidade e participe das decisões condominiais.
             </p>
           </div>

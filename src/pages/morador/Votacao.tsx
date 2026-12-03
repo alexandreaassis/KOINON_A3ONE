@@ -66,7 +66,7 @@ type OpcaoVoto =
 
 export const VotacaoPage: React.FC = () => {
   const { user, unidadeSelecionada, isOnline } = useAuth()
-  const { somVotoUrl, rotuloUnidade } = useCondoConfig()
+  const { somVotoUrl, rotuloUnidade, nomeCondominio } = useCondoConfig()
   const navigate = useNavigate()
 
   // Estados principais
@@ -1242,7 +1242,7 @@ export const VotacaoPage: React.FC = () => {
                     Declaração Regimental de Representação Legal (Obrigatória)
                   </Label>
                   <p className="text-amber-900 leading-relaxed">
-                    Declaro, sob as penas da lei e do Regimento Interno do Condomínio Lago Azul, que
+                    Declaro, sob as penas da lei e do Regimento Interno do {nomeCondominio}, que
                     atuo na presente deliberação devidamente investido como representante legal do
                     proprietário desta unidade para a votação de matérias restritas a proprietários.
                   </p>

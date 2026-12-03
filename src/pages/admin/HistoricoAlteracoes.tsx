@@ -137,7 +137,7 @@ const ROTULOS_CAMPOS: Record<string, string> = {
 
 export function HistoricoAlteracoesPage() {
   const { user } = useAuth()
-  const { config } = useCondoConfig()
+  const { nomeCondominio } = useCondoConfig()
   const { toast } = useToast()
 
   const [registros, setRegistros] = useState<HistoricoAlteracaoRecord[]>([])
@@ -272,7 +272,7 @@ export function HistoricoAlteracoesPage() {
       }
 
       imprimirOuBaixarPdfHistorico({
-        nomeCondominio: config?.nome_condominio || 'Condomínio Lago Azul',
+        nomeCondominio,
         registros: registrosFiltrados,
         filtros: filtrosDescritos,
         totalRegistros: totalFiltrado,

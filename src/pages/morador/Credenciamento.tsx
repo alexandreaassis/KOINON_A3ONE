@@ -49,7 +49,7 @@ import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVincula
 
 export const CredenciamentoPage: React.FC = () => {
   const { user, unidadeSelecionada } = useAuth()
-  const { rotuloUnidade } = useCondoConfig()
+  const { rotuloUnidade, nomeCondominio } = useCondoConfig()
 
   const [credExistente, setCredExistente] = useState<CredenciamentoRecord | null>(null)
   const [cpf, setCpf] = useState('')
@@ -320,8 +320,8 @@ export const CredenciamentoPage: React.FC = () => {
           Credenciamento e Vínculo com a Unidade
         </h2>
         <p className="text-xs text-slate-500 mt-1">
-          Habilitação formal para voto na assembleia do Condomínio Lago Azul (proprietário,
-          promitente ou procurador).
+          Habilitação formal para voto na assembleia do {nomeCondominio} (proprietário, promitente
+          ou procurador).
         </p>
       </div>
 

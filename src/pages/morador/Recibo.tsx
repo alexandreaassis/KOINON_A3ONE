@@ -31,7 +31,7 @@ import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVincula
 
 export const ReciboPage: React.FC = () => {
   const { unidadeSelecionada } = useAuth()
-  const { rotuloUnidade } = useCondoConfig()
+  const { rotuloUnidade, nomeCondominio } = useCondoConfig()
 
   const [comprovantes, setComprovantes] = useState<ComprovanteRecord[]>([])
   const [buscaCodigo, setBuscaCodigo] = useState('')
@@ -121,8 +121,8 @@ export const ReciboPage: React.FC = () => {
             Comprovantes e Recibos de Votação
           </h2>
           <p className="text-xs text-slate-500 mt-1">
-            Auditoria individual do voto eletrônico no Condomínio Lago Azul com código de
-            conferência criptográfica.
+            Auditoria individual do voto eletrônico no {nomeCondominio} com código de conferência
+            criptográfica.
           </p>
         </div>
 
@@ -233,7 +233,7 @@ export const ReciboPage: React.FC = () => {
                     </Badge>
                   </div>
                   <CardTitle className="text-base font-bold text-slate-900 mt-1">
-                    Assembleia Lago Azul
+                    {nomeCondominio}
                   </CardTitle>
                 </CardHeader>
 
@@ -300,7 +300,7 @@ export const ReciboPage: React.FC = () => {
 
                 <CardFooter className="pt-0 flex justify-between border-t border-slate-100 py-2 text-[11px] text-slate-400">
                   <span>Conferido pela Mesa Diretora</span>
-                  <span>Lago Azul • Skip Cloud</span>
+                  <span>{nomeCondominio} • Skip Cloud</span>
                 </CardFooter>
               </Card>
             ))}

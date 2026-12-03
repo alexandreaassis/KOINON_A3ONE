@@ -73,7 +73,7 @@ import ModalEnviarMensagem from '@/components/mensagem/ModalEnviarMensagem'
 
 export const PainelMesaPage: React.FC = () => {
   const navigate = useNavigate()
-  const { rotuloUnidade, config } = useCondoConfig()
+  const { rotuloUnidade, config, nomeCondominio } = useCondoConfig()
   const [deliberacoes, setDeliberacoes] = useState<DeliberacaoRecord[]>([])
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
   const [presencas, setPresencas] = useState<PresencaRecord[]>([])
@@ -589,8 +589,8 @@ export const PainelMesaPage: React.FC = () => {
 
           <CardContent className="space-y-4 pt-1">
             <p className="text-xs text-slate-600">
-              Conduza as etapas regimentais da assembleia em conformidade com a convenção do
-              condomínio Lago Azul:
+              Conduza as etapas regimentais da assembleia em conformidade com a convenção do{' '}
+              {nomeCondominio}:
             </p>
 
             {/* Bloco: Mesa Diretora (Presidente e Secretário da Assembleia) */}
