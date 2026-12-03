@@ -11,6 +11,7 @@ import { decidirResultadoItemPauta, rotularItemPauta } from '@/lib/tituloItemPau
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { itemEhInformativo } from '@/lib/api'
+import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
 
 export interface DadosRelatorioConsolidadoPdf {
   nomeCondominio: string
@@ -114,6 +115,9 @@ export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPd
       // Consolidação digital + físico (cédulas com opção vazia — ex. cédula
       // legada ZJAJUZN9 — NÃO entram: o total é a soma dos votos apurados).
       const c = consolidarItemApuracao(item, dados.lancamentosFisicos)
+      // Houve lançamento físico da mesa NESTE item (rótulo "Urna digital +
+      // lançamento físico da mesa" no total do quadro regular).
+      const fisico = (dados.lancamentosFisicos || []).some((l) => l.item === item.id)
       const fav = c.fav
       const cont = c.cont
       const abst = c.abst

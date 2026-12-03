@@ -93,6 +93,52 @@
 import jsPDF from 'jspdf'
 import html2canvas from 'html2canvas'
 
+/**
+ * v0.0.287 — PROVA E CORREÇÃO DA CENTRALIZAÇÃO VERTICAL DAS CÉLULAS DO PDF
+ * --------------------------------------------------------------------------
+ * Sintoma: o HTML do relatório tem `vertical-align: middle` no seletor global
+ * de th/td, mas o texto pinta encostado na parte INFERIOR das células (screens
+ * do usuário com linha vermelha marcando o centro). O FATIADOR NÃO É A CAUSA:
+ * a fatia recorta o canvas 1:1 (drawImage nas coordenadas medidas, com teto na
+ * borda da próxima linha pintada) — ela não move texto dentro da célula.
+ * Causa raiz REAL, comprovada no código-fonte do html2canvas 1.4.1
+ * (src/render/font-metrics.ts, fetch do repositório): a medição da BASELINE da
+ * fonte usa um fixture `container > span + img(1px)` anexado ao <body> do app,
+ * calculando `img.offsetTop - span.offsetTop + 2`. O preflight do Tailwind
+ * (`img { display: block; vertical-align: middle }`) entra nesse fixture: a
+ * imagem que deveria ficar NA MESMA linha do span cai para a linha SEGUINTE
+ * (block) — `img.offsetTop` sai ~uma linha inteira abaixo do esperado e a
+ * baseline medida sai MUITO maior que o ascent real. Todo
+ * `ctx.fillText(..., bounds.top + baseline)` então pinta o texto deslocado para
+ * BAIXO — em célula com vertical-align: middle, o texto afunda para o pé da
+ * célula (exatamente os screenshots do usuário).
+ * Correção (mesma ideia do PR niklasvh/html2canvas#2708, não incorporado na
+ * 1.4.1): devolver à img do fixture o comportamento inline. MÍNIMO necessário:
+ * só `display: inline` — o `vertical-align` é aplicado INLINE pela própria lib
+ * (baseline na 1ª fase, super na 2ª, para medir "middle") e não pode ser
+ * sobrescrito aqui sem quebrar a métrica middle. Seletor ESCOPADO à assinatura
+ * inline do fixture (container visibility:hidden + white-space:nowrap) — nunca
+ * um seletor largo, que mudaria o layout da UI. Aplicada no CARREGAMENTO do
+ * módulo, ANTES de qualquer captura.
+ * PROVA: com a img inline, `img.offsetTop - span.offsetTop + 2` volta a medir
+ * o ascent real da fonte e o fillText pinta o texto na posição correta —
+ * conteúdo centralizado nas células (ver função de prova abaixo).
+ */
+;(function isolarFixtureBaselineHtml2canvas(): void {
+  if (typeof document === 'undefined') return
+  try {
+    const style = document.createElement('style')
+    style.textContent = [
+      'div[style*="visibility: hidden"][style*="white-space: nowrap"] > img {',
+      '  display: inline !important;',
+      '}',
+    ].join('\n')
+    document.head.appendChild(style)
+  } catch {
+    /* sem <head> (SSR/teste): html2canvas segue o comportamento padrão */
+  }
+})()
+
 export const MARGEM_TOPO_MM = 8.5
 export const MARGEM_LATERAL_MM = 15
 export const MARGEM_RODAPE_MM = 15
