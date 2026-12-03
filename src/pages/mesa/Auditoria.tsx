@@ -7,8 +7,12 @@ import {
   type ApuracaoResponse,
   type UnidadeRecord,
   type AtaAssembleiaRecord,
+  type LancamentoFisicoRecord,
+  itemEhInformativo,
 } from '@/lib/api'
 import { formatarIdentificadorUnidade } from '@/lib/formatadorUnidade'
+import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
+import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -48,6 +52,11 @@ export const AuditoriaPage: React.FC = () => {
   const [unidades, setUnidades] = useState<UnidadeRecord[]>([])
   const [boletim, setBoletim] = useState<ApuracaoResponse | null>(null)
   const [ata, setAta] = useState<AtaAssembleiaRecord | null>(null)
+  // Lançamentos físicos da mesa — entram na MESMA consolidação (digital +
+  // físico) da Apuração ao Vivo, do Boletim de Urna e do PDF do Relatório
+  // Consolidado (consolidacaoApuracao.ts). A Auditoria NUNCA lê a collection
+  // votos direto: consome a mesma apuração do hook apuracao_boletim.js.
+  const [lancamentosFisicos, setLancamentosFisicos] = useState<LancamentoFisicoRecord[]>([])
   const [carregandoBoletim, setCarregandoBoletim] = useState(false)
   const [carregandoEventos, setCarregandoEventos] = useState(true)
 
@@ -77,8 +86,12 @@ export const AuditoriaPage: React.FC = () => {
   const buscarBoletim = async (deliberacaoId: string) => {
     setCarregandoBoletim(true)
     try {
-      const data = await api.getApuracao(deliberacaoId)
+      const [data, lanc] = await Promise.all([
+        api.getApuracao(deliberacaoId),
+        api.getLancamentosFisicos(deliberacaoId).catch(() => [] as LancamentoFisicoRecord[]),
+      ])
       setBoletim(data)
+      setLancamentosFisicos(lanc)
     } catch (err) {
       console.error('Erro ao carregar boletim de urna:', err)
       setBoletim(null)
@@ -117,6 +130,12 @@ export const AuditoriaPage: React.FC = () => {
       description: 'Hash SHA-256 copiado para a área de transferência.',
     })
   }
+
+  // Itens DELIBERATIVOS do boletim — o item "informativo (não deliberativo)"
+  // (migration 0063) não recebe voto e fica FORA da auditoria, mesma regra da
+  // Apuração ao Vivo, do Boletim de Urna e do PDF do Relatório Consolidado.
+  const itensDeliberativos =
+    boletim?.apuracao.itens.filter((item) => !itemEhInformativo(item)) ?? []
 
   const getBadgeEvento = (evento: string) => {
     const base = 'shrink-0 text-center leading-normal text-[10px] px-2 py-0.5'
@@ -336,7 +355,8 @@ export const AuditoriaPage: React.FC = () => {
                         {boletim.apuracao.totalCedulas}
                       </span>
                       <span className="text-[10px] text-slate-500 block">
-                        (esperado: {boletim.apuracao.esperadoCedulas})
+                        deliberativas — informativos fora (esperado:{' '}
+                        {boletim.apuracao.esperadoCedulas})
                       </span>
                     </div>
 
@@ -366,80 +386,179 @@ export const AuditoriaPage: React.FC = () => {
               {/* Contagem por Item da Pauta */}
               <div className="space-y-4">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700">
-                  Apuração Matéria por Matéria ({boletim.apuracao.itens.length} itens)
+                  Apuração Matéria por Matéria ({itensDeliberativos.length} itens)
                 </h3>
 
-                {boletim.apuracao.itens.map((item) => (
-                  <Card key={item.id} className="border-slate-200 shadow-xs">
-                    <CardHeader className="pb-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-cyan-800 bg-cyan-50 px-2 py-0.5 rounded">
-                          Item {item.ordem}
-                        </span>
-                        <span className="text-xs text-slate-500">
-                          Total de Votos no Item: <strong>{item.votos.total}</strong>
-                        </span>
-                      </div>
-                      <CardTitle className="text-base font-bold text-slate-900 mt-1">
-                        {item.titulo}
-                      </CardTitle>
-                      {item.quorum_aplicavel && (
-                        <CardDescription className="text-xs text-slate-500">
-                          Quórum Regimental: {item.quorum_aplicavel}
-                        </CardDescription>
-                      )}
-                    </CardHeader>
-
-                    <CardContent className="pt-2">
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
-                        {/* Favorável */}
-                        <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
-                          <span className="text-xs font-semibold text-emerald-900 block">
-                            Favorável (Sim)
+                {itensDeliberativos.map((item) => {
+                  // Consolidação DIGITAL + FÍSICO — a MESMA função do painel
+                  // "Matérias Deliberadas" (/mesa/relatorios) e do gerador do
+                  // PDF (pdfRelatorioConsolidado.ts), para os totais baterem.
+                  const c = consolidarItemApuracao(item, lancamentosFisicos)
+                  return (
+                    <Card key={item.id} className="border-slate-200 shadow-xs">
+                      <CardHeader className="pb-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-cyan-800 bg-cyan-50 px-2 py-0.5 rounded">
+                            Item {item.ordem}
                           </span>
-                          <span className="text-2xl font-black text-emerald-700">
-                            {item.votos.favoravel}
-                          </span>
-                          <span className="text-[11px] text-emerald-800 block">
-                            {item.votos.total > 0
-                              ? `${Math.round((item.votos.favoravel / item.votos.total) * 100)}% dos votos`
-                              : '0%'}
+                          <span className="text-xs text-slate-500">
+                            Total de Votos no Item: <strong>{c.total}</strong>
                           </span>
                         </div>
+                        <CardTitle className="text-base font-bold text-slate-900 mt-1">
+                          {item.titulo}
+                        </CardTitle>
+                        {item.quorum_aplicavel && (
+                          <CardDescription className="text-xs text-slate-500">
+                            Quórum Regimental: {item.quorum_aplicavel}
+                          </CardDescription>
+                        )}
+                      </CardHeader>
 
-                        {/* Contrário */}
-                        <div className="p-3 rounded-lg bg-red-50 border border-red-200">
-                          <span className="text-xs font-semibold text-red-900 block">
-                            Contrário (Não)
-                          </span>
-                          <span className="text-2xl font-black text-red-700">
-                            {item.votos.contrario}
-                          </span>
-                          <span className="text-[11px] text-red-800 block">
-                            {item.votos.total > 0
-                              ? `${Math.round((item.votos.contrario / item.votos.total) * 100)}% dos votos`
-                              : '0%'}
-                          </span>
-                        </div>
+                      <CardContent className="pt-2">
+                        {c.ehEleicao ? (
+                          /* Item de ELEIÇÃO: quadro por candidato agrupado por
+                             cargo — MESMA apuração da Apuração ao Vivo e do PDF
+                             (consolidarItemApuracao → apurarEleicaoPorCargo). O
+                             quadro Favorável/Contrário não se aplica. */
+                          <div className="space-y-3">
+                            {c.cargos.map((cargo) => (
+                              <div
+                                key={cargo.cargo}
+                                className="rounded-lg border border-slate-200 overflow-hidden"
+                              >
+                                <div className="flex items-center justify-between bg-slate-100/80 px-3 py-1.5">
+                                  <span className="text-xs font-bold text-slate-800 uppercase">
+                                    {cargo.cargo}
+                                  </span>
+                                  <span className="text-[11px] text-slate-500">
+                                    {cargo.vagas} vaga(s) • {cargo.eleitosCount} eleito(s)
+                                  </span>
+                                </div>
+                                <table className="w-full text-xs">
+                                  <thead>
+                                    <tr className="bg-slate-50 text-slate-500 text-left">
+                                      <th className="px-3 py-1.5 font-semibold">Candidato</th>
+                                      <th className="px-3 py-1.5 font-semibold text-center w-16">
+                                        Votos
+                                      </th>
+                                      <th className="px-3 py-1.5 font-semibold text-center w-20">
+                                        %
+                                      </th>
+                                      <th className="px-3 py-1.5 font-semibold text-center w-32">
+                                        Situação
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {cargo.situacoes.map((s, si) => (
+                                      <tr key={si} className="border-t border-slate-100">
+                                        <td className="px-3 py-1.5 font-semibold text-slate-800">
+                                          {s.nome}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-center font-bold text-slate-900">
+                                          {s.total}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-center text-slate-600">
+                                          {/* Mesma regra do PDF e da Apuração ao
+                                             Vivo: % sobre o total de participantes
+                                             (17 votantes = 100%), nunca por vaga. */}
+                                          {formatarPercentualPtBr(
+                                            s.total,
+                                            boletim.apuracao.presencas.total ||
+                                              boletim.apuracao.totalComparecimentos ||
+                                              0,
+                                          )}
+                                        </td>
+                                        <td className="px-3 py-1.5 text-center font-bold text-[10px]">
+                                          {s.empate ? (
+                                            <span className="text-amber-700">
+                                              EMPATE — decisão da mesa
+                                            </span>
+                                          ) : s.eleito ? (
+                                            <span className="text-emerald-700">ELEITO</span>
+                                          ) : (
+                                            <span className="text-slate-500">Não eleito</span>
+                                          )}
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            ))}
+                            {c.empateEleicao && (
+                              <p className="text-[11px] text-amber-700">
+                                Empate na disputa da última vaga — a mesa diretora decide o
+                                desempate conforme o regimento.
+                              </p>
+                            )}
+                            {c.abst > 0 && (
+                              <p className="text-[11px] text-slate-500">
+                                {c.abst} abstenção(ões) — não computa para o resultado da eleição.
+                              </p>
+                            )}
+                            {!c.temVotosEleicao && (
+                              <p className="text-[11px] text-slate-500">Sem votos registrados.</p>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center">
+                            {/* Favorável */}
+                            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                              <span className="text-xs font-semibold text-emerald-900 block">
+                                Favorável (Sim)
+                              </span>
+                              <span className="text-2xl font-black text-emerald-700">{c.fav}</span>
+                              <span className="text-[11px] text-emerald-800 block">
+                                {c.total > 0
+                                  ? `${formatarPercentualPtBr(c.fav, c.total)} dos votos`
+                                  : '0%'}
+                              </span>
+                            </div>
 
-                        {/* Abstenção */}
-                        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
-                          <span className="text-xs font-semibold text-amber-900 block">
-                            Abstenção
-                          </span>
-                          <span className="text-2xl font-black text-amber-700">
-                            {item.votos.abstencao}
-                          </span>
-                          <span className="text-[11px] text-amber-800 block">
-                            {item.votos.total > 0
-                              ? `${Math.round((item.votos.abstencao / item.votos.total) * 100)}% dos votos`
-                              : '0%'}
-                          </span>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
+                            {/* Contrário */}
+                            <div className="p-3 rounded-lg bg-red-50 border border-red-200">
+                              <span className="text-xs font-semibold text-red-900 block">
+                                Contrário (Não)
+                              </span>
+                              <span className="text-2xl font-black text-red-700">{c.cont}</span>
+                              <span className="text-[11px] text-red-800 block">
+                                {c.total > 0
+                                  ? `${formatarPercentualPtBr(c.cont, c.total)} dos votos`
+                                  : '0%'}
+                              </span>
+                            </div>
+
+                            {/* Abstenção */}
+                            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                              <span className="text-xs font-semibold text-amber-900 block">
+                                Abstenção
+                              </span>
+                              <span className="text-2xl font-black text-amber-700">{c.abst}</span>
+                              <span className="text-[11px] text-amber-800 block">
+                                {c.total > 0
+                                  ? `${formatarPercentualPtBr(c.abst, c.total)} dos votos`
+                                  : '0%'}
+                              </span>
+                            </div>
+
+                            {(c.nulo > 0 || c.branco > 0) && (
+                              <p className="text-[11px] text-slate-500 sm:col-span-3">
+                                {[
+                                  c.nulo > 0 ? `${c.nulo} nulo(s)` : '',
+                                  c.branco > 0 ? `${c.branco} branco(s)` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' • ')}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  )
+                })}
               </div>
             </>
           ) : (
