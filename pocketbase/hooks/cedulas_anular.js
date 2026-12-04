@@ -11,6 +11,12 @@
  * A apuração (apuracao_boletim.js) ignora cédulas anuladas nas opções e exibe
  * "Cédulas anuladas"; o voto correto entra via lançamento físico da mesa.
  *
+ * IMPORTANTE: o save da cédula usa saveNoValidate. Cédulas legadas gravadas
+ * antes da migration 0061 têm opcao="" e o campo virou required — qualquer
+ * update com save() normal falha na validação herdada do registro ("Cannot
+ * be blank"), mesmo sem tocar em opcao. O saveNoValidate grava só as flags
+ * anulada_* e não altera nenhum outro campo do registro.
+ *
  * Regras:
  * - Só mesa/admin (via auth).
  * - Justificativa obrigatória (mín. 10 caracteres).
@@ -125,7 +131,7 @@ routerAdd('POST', '/backend/v1/cedulas/anular', (e) => {
             'anulada_justificativa',
             anterior + ' — Complemento (' + dataHoraAgora + '): ' + justificativa,
           )
-          txApp.save(c)
+          txApp.saveNoValidate(c)
         }
       } else {
         c.set('anulada', true)
@@ -133,7 +139,10 @@ routerAdd('POST', '/backend/v1/cedulas/anular', (e) => {
         c.set('anulada_por', autorNome)
         c.set('anulada_por_id', auth.id)
         c.set('anulada_em', dataHoraAgora)
-        txApp.save(c)
+        // saveNoValidate: cédulas legadas com opcao="" violam o required
+        // herdado da 0061 e o save() normal falharia ("Cannot be blank") —
+        // só as flags anulada_* são gravadas; nada mais muda no registro.
+        txApp.saveNoValidate(c)
       }
       // opcao e hash_* NUNCA são tocados — corrente de hashes intacta.
     }
