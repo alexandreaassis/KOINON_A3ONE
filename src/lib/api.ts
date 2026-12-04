@@ -1571,6 +1571,36 @@ export const api = {
     })
   },
 
+  /**
+   * Consulta das cédulas de um recibo (GET /backend/v1/cedulas/por-recibo) —
+   * usada pelo diálogo de anulação da /mesa/auditoria para exibir os dados
+   * (item, opção, data, hash abreviado) e o status VÁLIDA / EM BRANCO / ANULADA.
+   */
+  async getCedulaPorRecibo(recibo: string) {
+    return pb.send<{
+      success: boolean
+      recibo_codigo: string
+      deliberacao: string
+      cedulas: Array<{
+        id: string
+        deliberacao: string
+        item: string
+        item_titulo: string
+        opcao: string
+        recibo_codigo: string
+        timestamp: string
+        hash_abreviado: string
+        hash_anterior_abreviado: string
+        anulada: boolean
+        anulada_justificativa: string
+        anulada_por: string
+        anulada_em: string
+      }>
+    }>(`/backend/v1/cedulas/por-recibo/${encodeURIComponent(recibo.trim().toUpperCase())}`, {
+      method: 'GET',
+    })
+  },
+
   /** Lista cédulas da deliberação (trilha de auditoria da urna). */
   async getCedulas(deliberacaoId: string) {
     return pb.collection('cedulas').getFullList<CedulaRecord>({
