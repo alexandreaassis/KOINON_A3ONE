@@ -329,6 +329,18 @@ export interface CedulaRecord extends RecordModel {
   vinculo_votante?: 'proprietario' | 'condomino' | 'locatario'
   regra_aplicada?: string
   declaracao_representante_legal?: boolean
+  /** Migration 0064 — anulação de cédula pela mesa (voto em branco legado).
+   *  NUNCA toca em opcao/hash_* — só estes flags. */
+  anulada?: boolean
+  anulada_justificativa?: string
+  anulada_por?: string
+  anulada_por_id?: string
+  anulada_em?: string
+  created?: string
+  expand?: {
+    unidade?: UnidadeRecord
+    user?: UserRecord
+  }
 }
 
 /** Status de solicitação de credenciamento como procurador (migration 0052) */
@@ -822,27 +834,6 @@ export interface ApuracaoItemResult {
    *  não somam em nenhuma opção nem nos totais válidos; contam só na
    *  conferência válidas + brancos + anuladas = depositadas. */
   cedulasAnuladas: number
-}
-
-/** Cédula (urna) — campos de anulação da migration 0064. */
-export interface CedulaRecord {
-  id: string
-  codigo_recibo: string
-  deliberacao: string
-  item: string
-  opcao: string
-  hash: string
-  hash_anterior: string
-  anulada?: boolean
-  anulada_justificativa?: string
-  anulada_por?: string
-  anulada_por_id?: string
-  anulada_em?: string
-  created?: string
-  expand?: {
-    unidade?: UnidadeRecord
-    user?: UserRecord
-  }
 }
 
 /**
