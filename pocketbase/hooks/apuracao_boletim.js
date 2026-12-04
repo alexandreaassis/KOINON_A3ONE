@@ -137,6 +137,33 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     for (let l of lancs) {
       const itemLanc = l.getString('item')
       if (!mapaItens[itemLanc]) continue
+
+      // Voto INDIVIDUAL por unidade (0065): 1 lançamento = 1 voto da unidade.
+      // Grava a opção (favoravel/contrario/abstencao) ou o candidato_indice —
+      // os agregados favoraveis/contrarios/abstencoes valem 0 nesse modo.
+      const modoLanc = l.getString('modo') || 'totais'
+      if (modoLanc === 'individual') {
+        const opcaoLanc = (l.getString('opcao') || '').toLowerCase()
+        if (opcaoLanc === 'candidato') {
+          const idxCand = Math.round(l.getInt('candidato_indice') || 0)
+          if (idxCand >= 0) {
+            const alvoCand = mapaItens[itemLanc].porCandidato
+            if (idxCand >= alvoCand.length) {
+              for (let k = alvoCand.length; k <= idxCand; k++) alvoCand.push({ total: 0 })
+            }
+            alvoCand[idxCand].total += 1
+            mapaItens[itemLanc].votos.total += 1
+          }
+        } else if (
+          mapaItens[itemLanc].tipo_eleicao !== 'eleicao' &&
+          mapaItens[itemLanc].votos[opcaoLanc] !== undefined
+        ) {
+          mapaItens[itemLanc].votos[opcaoLanc] += 1
+          mapaItens[itemLanc].votos.total += 1
+        }
+        continue
+      }
+
       let porCand = []
       try {
         porCand = JSON.parse(l.getString('votos_por_candidato') || '[]')

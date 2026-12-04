@@ -4,6 +4,7 @@
  *
  * - GET  /backend/v1/votos/lancamento-fisico/:deliberacaoId → lista lançamentos
  * - POST /backend/v1/votos/lancamento-fisico               → cria/atualiza lançamento
+ * - POST /backend/v1/votos/lancamento-individual           → voto individual por unidade (0065)
  *
  * Regras:
  * - Só mesa/admin (via auth).
@@ -14,7 +15,14 @@
  *   da urna + lancamentos_fisicos do item.
  * - Migration 0055 (modo eleição 0054): item de eleição lança contagem por
  *   candidato em votos_por_candidato (array de números, índice = candidato).
+ * - Migration 0065: voto individual por unidade — lancamentos_fisicos com
+ *   modo='individual', unidade + unidade_presenca (presença da assembleia) +
+ *   opcao (favoravel/contrario/abstencao) ou candidato_indice. Cada unidade vota
+ *   UMA vez por item (segundo lançamento da mesma unidade+item é recusado).
  */
+
+// NOTA (JSVM/goja): todas as auxiliares vivem DENTRO de cada callback
+// routerAdd — nada em top-level do pb_hooks (gera ReferenceError).
 
 routerAdd('GET', '/backend/v1/votos/lancamento-fisico/{deliberacaoId}', (e) => {
   const auth = e.auth
@@ -51,11 +59,17 @@ routerAdd('GET', '/backend/v1/votos/lancamento-fisico/{deliberacaoId}', (e) => {
     id: l.id,
     deliberacao: l.getString('deliberacao'),
     item: l.getString('item'),
+    modo: l.getString('modo') || 'totais',
+    unidade: l.getString('unidade') || '',
+    unidade_presenca: l.getString('unidade_presenca') || '',
+    opcao: l.getString('opcao') || '',
+    candidato_indice: l.getInt('candidato_indice') || 0,
     favoraveis: l.getInt('favoraveis'),
     contrarios: l.getInt('contrarios'),
     abstencoes: l.getInt('abstencoes'),
     votos_por_candidato: lerPorCandidato(l),
     lancado_por: l.getString('lancado_por'),
+    lancado_por_id: l.getString('lancado_por_id') || '',
     valores_anteriores: l.getString('valores_anteriores') || '',
     observacao: l.getString('observacao') || '',
     created: l.getString('created'),
@@ -65,6 +79,8 @@ routerAdd('GET', '/backend/v1/votos/lancamento-fisico/{deliberacaoId}', (e) => {
 })
 
 routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
+  // Helper inline: trilha de auditoria com hash encadeado (mesma mecânica dos
+  // demais hooks — registrarAuditoriaLanc é redefinida em cada callback).
   function registrarAuditoriaLanc(app, dados) {
     try {
       const audCol = app.findCollectionByNameOrId('auditoria_events')
@@ -239,8 +255,6 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
       })
     : ''
 
-  const dataHoraAgora = new Date().toISOString().replace('T', ' ').substring(0, 19)
-
   // Helper inline: rótulo do fator de auditoria
   function rotuloFator() {
     if (itemRec.getString('tipo_eleicao') === 'eleicao' && votosPorCandidato.length > 0) {
@@ -282,6 +296,7 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
       rec.set('deliberacao', deliberacaoId)
       rec.set('item', itemId)
     }
+    rec.set('modo', 'totais')
     rec.set('favoraveis', favoraveis)
     rec.set('contrarios', contrarios)
     rec.set('abstencoes', abstencoes)
@@ -289,8 +304,10 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
       rec.set('votos_por_candidato', JSON.stringify(votosPorCandidato))
     }
     rec.set('lancado_por', auth.getString('name') || auth.email() || auth.id)
+    rec.set('lancado_por_id', auth.id)
     rec.set('valores_anteriores', valoresAnteriores)
     rec.set('observacao', observacao)
+    rec.set('atualizado_em', new Date().toISOString())
     txApp.save(rec)
 
     registrarAuditoriaLanc(txApp, {
@@ -306,5 +323,234 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
     message: lancExistente
       ? 'Lançamento atualizado (valores anteriores preservados na auditoria).'
       : 'Lançamento registrado.',
+  })
+})
+
+/**
+ * 0065 — POST /backend/v1/votos/lancamento-individual
+ * Voto físico INDIVIDUAL de uma unidade (voto corretivo, presença em papel).
+ * Grava um lancamentos_fisicos com modo='individual', unidade + presença e a
+ * opção votada. Uma unidade vota UMA vez por item (duplicidade recusada).
+ */
+routerAdd('POST', '/backend/v1/votos/lancamento-individual', (e) => {
+  // Helper inline: trilha de auditoria com hash encadeado
+  function registrarAuditoriaLanc(app, dados) {
+    try {
+      const audCol = app.findCollectionByNameOrId('auditoria_events')
+      let ultimoHash = '0000000000000000000000000000000000000000000000000000000000000000'
+      let proximoSeq = 1
+      try {
+        const ultimos = app.findRecordsByFilter('auditoria_events', '', '-sequencial', 1, 0)
+        if (ultimos && ultimos.length > 0) {
+          const u = ultimos[0]
+          ultimoHash = u.getString('hash_evento') || ultimoHash
+          proximoSeq = (u.getInt('sequencial') || 0) + 1
+        }
+      } catch (_) {}
+      const payload = JSON.stringify({
+        evento: dados.evento,
+        data_hora: dados.data_hora || new Date().toISOString(),
+        unidade: dados.unidade || '',
+        fator: dados.fator || '',
+        dispositivo: dados.dispositivo || '',
+        sequencial: proximoSeq,
+        hash_anterior: ultimoHash,
+      })
+      const hashEvento = $security.sha256(ultimoHash + ':' + payload)
+      const rec = new Record(audCol)
+      rec.set('evento', dados.evento)
+      rec.set(
+        'data_hora',
+        dados.data_hora || new Date().toISOString().replace('T', ' ').substring(0, 19),
+      )
+      if (dados.unidade) rec.set('unidade', dados.unidade)
+      rec.set('fator', dados.fator || 'sistema')
+      rec.set('dispositivo', dados.dispositivo || 'servidor')
+      rec.set('sequencial', proximoSeq)
+      rec.set('hash_evento', hashEvento)
+      rec.set('hash_anterior', ultimoHash)
+      app.save(rec)
+    } catch (err) {
+      console.log('Erro ao registrar auditoria interna:', err)
+    }
+  }
+
+  const auth = e.auth
+  if (!auth || !['mesa', 'admin'].includes(auth.getString('role'))) {
+    return e.json(403, { success: false, message: 'Acesso restrito à mesa/admin.' })
+  }
+
+  const body = e.requestInfo().body || {}
+  const deliberacaoId = (body.deliberacaoId || '').trim()
+  const itemId = (body.itemId || '').trim()
+  const unidadeId = (body.unidadeId || '').trim()
+  const presenciaId = (body.presencaId || '').trim()
+  const opcao = (body.opcao || '').trim().toLowerCase()
+  const candidatoIndice = Number(body.candidatoIndice !== undefined ? body.candidatoIndice : -1)
+  const observacao = (body.observacao || '').trim()
+
+  if (!deliberacaoId || !itemId || !unidadeId || !presenciaId) {
+    return e.json(400, {
+      success: false,
+      message: 'deliberacaoId, itemId, unidadeId e presenciaId são obrigatórios.',
+    })
+  }
+  if (!['favoravel', 'contrario', 'abstencao', 'candidato'].includes(opcao)) {
+    return e.json(400, {
+      success: false,
+      message: 'opcao deve ser favoravel, contrario, abstencao ou candidato.',
+    })
+  }
+
+  let delib
+  try {
+    delib = e.app.findRecordById('deliberacoes', deliberacaoId)
+  } catch (_) {
+    return e.json(404, { success: false, message: 'Deliberação não encontrada.' })
+  }
+  const status = delib.getString('status')
+  if (!['EM_VOTACAO', 'APURADA', 'ABERTA'].includes(status)) {
+    return e.json(400, {
+      success: false,
+      message:
+        'Lançamento individual só é permitido com deliberação aberta, em votação ou apurada (antes de publicar).',
+    })
+  }
+
+  let itemRec
+  try {
+    itemRec = e.app.findRecordById('itens_pauta', itemId)
+  } catch (_) {
+    return e.json(404, { success: false, message: 'Item de pauta não encontrado.' })
+  }
+  if (itemRec.getString('deliberacao') !== deliberacaoId) {
+    return e.json(400, { success: false, message: 'Item não pertence a esta deliberação.' })
+  }
+  // Item informativo (0063) não recebe voto — nem individual
+  if (itemRec.getBool('informativo')) {
+    return e.json(400, {
+      success: false,
+      message: 'Item informativo (não deliberativo) não recebe voto.',
+    })
+  }
+
+  // Candidato: índice válido obrigatório
+  let candidatosItem = []
+  const ehEleicao = itemRec.getString('tipo_eleicao') === 'eleicao'
+  if (ehEleicao) {
+    try {
+      candidatosItem = JSON.parse(itemRec.getString('candidatos_eleicao') || '[]') || []
+    } catch (_) {
+      candidatosItem = []
+    }
+    if (!Array.isArray(candidatosItem)) candidatosItem = []
+    if (opcao === 'candidato') {
+      if (!Number.isInteger(candidatoIndice) || candidatoIndice < 0) {
+        return e.json(400, { success: false, message: 'candidatoIndice inválido.' })
+      }
+      if (candidatoIndice >= candidatosItem.length) {
+        return e.json(400, { success: false, message: 'Candidato inexistente neste item.' })
+      }
+    }
+  } else if (opcao === 'candidato') {
+    return e.json(400, {
+      success: false,
+      message: 'Voto por candidato só em item do modo eleição.',
+    })
+  }
+
+  // Unidade e presença: a presença deve pertencer à assembleia E à unidade
+  let unidadeRec
+  try {
+    unidadeRec = e.app.findRecordById('unidades', unidadeId)
+  } catch (_) {
+    return e.json(404, { success: false, message: 'Unidade não encontrada.' })
+  }
+  let presenzaRec
+  try {
+    presenzaRec = e.app.findRecordById('presencas', presenciaId)
+  } catch (_) {
+    return e.json(404, { success: false, message: 'Presença não encontrada.' })
+  }
+  if (presenzaRec.getString('deliberacao') !== deliberacaoId) {
+    return e.json(400, { success: false, message: 'Presença não pertence a esta deliberação.' })
+  }
+  if (presenzaRec.getString('unidade') !== unidadeId) {
+    return e.json(400, { success: false, message: 'Presença não pertence a esta unidade.' })
+  }
+
+  // Uma unidade vota UMA vez por item — duplicidade recusada (voto duplo)
+  let existente = null
+  try {
+    const dup = e.app.findRecordsByFilter(
+      'lancamentos_fisicos',
+      "deliberacao = {:delib} && item = {:item} && modo = 'individual' && unidade = {:unid}",
+      '-created',
+      1,
+      0,
+      { delib: deliberacaoId, item: itemId, unid: unidadeId },
+    )
+    if (dup && dup.length > 0) existente = dup[0]
+  } catch (_) {}
+
+  if (existente) {
+    const opcaoAnterior = existente.getString('opcao') || ''
+    return e.json(409, {
+      success: false,
+      message:
+        'Esta unidade já tem voto individual lançado neste item (' +
+        opcaoAnterior +
+        '). Cada unidade vota uma única vez por item.',
+      codigo: 'VOTO_DUPLICADO',
+      lancamentoId: existente.id,
+    })
+  }
+
+  e.app.runInTransaction((txApp) => {
+    const col = txApp.findCollectionByNameOrId('lancamentos_fisicos')
+    const rec = new Record(col)
+    rec.set('deliberacao', deliberacaoId)
+    rec.set('item', itemId)
+    rec.set('modo', 'individual')
+    rec.set('unidade', unidadeId)
+    rec.set('unidade_presenca', presenciaId)
+    rec.set('opcao', opcao)
+    if (opcao === 'candidato') rec.set('candidato_indice', candidatoIndice)
+    rec.set('favoraveis', 0)
+    rec.set('contrarios', 0)
+    rec.set('abstencoes', 0)
+    rec.set('lancado_por', auth.getString('name') || auth.email() || auth.id)
+    rec.set('lancado_por_id', auth.id)
+    rec.set('observacao', observacao)
+    rec.set('atualizado_em', new Date().toISOString())
+    txApp.save(rec)
+
+    // Rótulo da auditoria: quem, quando, unidade, item, opção, observação
+    let rotuloOpcao = opcao
+    if (opcao === 'candidato' && candidatosItem[candidatoIndice]) {
+      rotuloOpcao =
+        'candidato: ' +
+        (typeof candidatosItem[candidatoIndice] === 'object'
+          ? candidatosItem[candidatoIndice].nome || '?'
+          : '?')
+    }
+    registrarAuditoriaLanc(txApp, {
+      evento: 'lancamento_individual_registrado',
+      unidade: unidadeId,
+      fator:
+        'Lançamento individual pela mesa — item "' +
+        itemRec.getString('titulo') +
+        '" — unidade ' +
+        (unidadeRec.getString('identificador') || unidadeId) +
+        ' — opção: ' +
+        rotuloOpcao +
+        (observacao ? ' — obs.: ' + observacao : ''),
+      dispositivo: 'painel-mesa',
+    })
+  })
+
+  return e.json(200, {
+    success: true,
+    message: 'Voto individual registrado para a unidade e somado à apuração.',
   })
 })

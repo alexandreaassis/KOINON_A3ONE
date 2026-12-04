@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T01:40:04.941Z",
+  "generatedAt": "2026-12-04T02:49:54.414Z",
   "collections": [
     {
       "name": "users",
@@ -950,7 +950,8 @@
             "zapsign_documento_concluido",
             "zapsign_fallback_manual",
             "presenca_removida",
-            "cedula_anulada"
+            "cedula_anulada",
+            "lancamento_fisico_individual"
           ]
         },
         {
@@ -3392,6 +3393,51 @@
         {
           "name": "votos_por_candidato",
           "type": "json",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "modo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["totais", "individual"]
+        },
+        {
+          "name": "unidade",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "unidades"
+        },
+        {
+          "name": "unidade_presenca",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "opcao",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["favoravel", "contrario", "abstencao", "candidato"]
+        },
+        {
+          "name": "candidato_indice",
+          "type": "number",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "lancado_por_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "atualizado_em",
+          "type": "date",
           "required": false,
           "system": false
         }

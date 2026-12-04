@@ -206,6 +206,26 @@ export interface LancamentoFisicoRecord extends RecordModel {
   /** JSON: { favoraveis, contrarios, abstencoes, lancado_por, atualizado_em } */
   valores_anteriores?: string
   observacao?: string
+  /**
+   * Migration 0065 — modo do lançamento: 'totais' (padrão legado, contagem
+   * agregada da mesa) ou 'individual' (voto de UMA unidade, voto corretivo).
+   * Registros antigos vêm sem o campo → tratar como 'totais'.
+   */
+  modo?: 'totais' | 'individual' | string | null
+  /** Migration 0065 — só no modo individual: unidade e presença vinculadas */
+  unidade?: string | null
+  unidade_presenca?: string | null
+  /** Migration 0065 — só no modo individual: opção votada pela unidade */
+  opcao?: 'favoravel' | 'contrario' | 'abstencao' | 'candidato' | string | null
+  /** Migration 0065 — índice em candidatos_eleicao quando opcao='candidato' */
+  candidato_indice?: number | null
+  lancado_por_id?: string
+  atualizado_em?: string
+}
+
+/** true quando o lançamento é o modo legado por totais (ou registro antigo sem modo) */
+export function lancamentoEhTotais(l?: LancamentoFisicoRecord | null): boolean {
+  return (l?.modo || 'totais') === 'totais'
 }
 
 /** Normaliza votos_por_candidato (JSON pode chegar como string/array/null) */
@@ -2819,6 +2839,15 @@ export const api = {
     /** Migration 0055 — contagem por candidato (item do modo eleição) */
     votosPorCandidato?: number[]
     observacao?: string
+    /** Migration 0065 — modo do lançamento: 'totais' (padrão) ou 'individual' */
+    modo?: 'totais' | 'individual'
+    /** Migration 0065 — modo individual: unidade e presença da assembleia */
+    unidadeId?: string
+    presencaId?: string
+    /** Migration 0065 — modo individual: opção votada pela unidade */
+    opcao?: 'favoravel' | 'contrario' | 'abstencao' | 'candidato'
+    /** Migration 0065 — índice em candidatos_eleicao quando opcao='candidato' */
+    candidatoIndice?: number
   }): Promise<{ success: boolean; message: string }> {
     return pb.send('/backend/v1/votos/lancamento-fisico', {
       method: 'POST',
