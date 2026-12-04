@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-03T23:23:08.088Z",
+  "generatedAt": "2026-12-04T00:29:24.174Z",
   "collections": [
     {
       "name": "users",
@@ -699,6 +699,36 @@
           "type": "text",
           "required": true,
           "system": false
+        },
+        {
+          "name": "anulada",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anulada_justificativa",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anulada_por",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anulada_por_id",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "anulada_em",
+          "type": "date",
+          "required": false,
+          "system": false
         }
       ],
       "indexes": [
@@ -919,7 +949,8 @@
             "zapsign_assinatura_parcial",
             "zapsign_documento_concluido",
             "zapsign_fallback_manual",
-            "presenca_removida"
+            "presenca_removida",
+            "cedula_anulada"
           ]
         },
         {

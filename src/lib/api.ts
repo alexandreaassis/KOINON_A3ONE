@@ -818,6 +818,31 @@ export interface ApuracaoItemResult {
     branco: number
     total: number
   }
+  /** Migration 0064 — cédulas ANULADAS pela mesa (voto em branco legado):
+   *  não somam em nenhuma opção nem nos totais válidos; contam só na
+   *  conferência válidas + brancos + anuladas = depositadas. */
+  cedulasAnuladas: number
+}
+
+/** Cédula (urna) — campos de anulação da migration 0064. */
+export interface CedulaRecord {
+  id: string
+  codigo_recibo: string
+  deliberacao: string
+  item: string
+  opcao: string
+  hash: string
+  hash_anterior: string
+  anulada?: boolean
+  anulada_justificativa?: string
+  anulada_por?: string
+  anulada_por_id?: string
+  anulada_em?: string
+  created?: string
+  expand?: {
+    unidade?: UnidadeRecord
+    user?: UserRecord
+  }
 }
 
 /**
@@ -912,6 +937,8 @@ export interface ApuracaoResponse {
     totalCedulas: number
     esperadoCedulas: number
     totalUnidadesElegiveis?: number
+    /** Migration 0064 — total de cédulas anuladas pela mesa (urna inteira). */
+    totalCedulasAnuladas?: number
     integridadeMatematica: boolean
     presencas: {
       presencial: number
@@ -1532,6 +1559,32 @@ export const api = {
     return pb.send<ApuracaoResponse>('/backend/v1/deliberacoes/apuracao', {
       method: 'GET',
       query: { deliberacaoId },
+    })
+  },
+
+  /**
+   * 6. Anulação de cédula pela mesa (migration 0064) — nunca edita opcao/hash:
+   * grava flag + justificativa + autor + data e deixa trilha na auditoria.
+   * O recibo (codigo_recibo) identifica a cédula; a justificativa é obrigatória.
+   */
+  async anularCedula(recibo: string, justificativa: string) {
+    return pb.send<{
+      success: boolean
+      message: string
+      reciboCodigo: string
+      cedulasAnuladas: number
+      jaAnulada: boolean
+    }>('/backend/v1/cedulas/anular', {
+      method: 'POST',
+      body: { reciboCodigo: recibo.trim().toUpperCase(), justificativa: justificativa.trim() },
+    })
+  },
+
+  /** Lista cédulas da deliberação (trilha de auditoria da urna). */
+  async getCedulas(deliberacaoId: string) {
+    return pb.collection('cedulas').getFullList<CedulaRecord>({
+      filter: pb.filter('deliberacao = {:deliberacaoId}', { deliberacaoId }),
+      sort: 'created',
     })
   },
 

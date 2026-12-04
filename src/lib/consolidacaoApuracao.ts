@@ -34,6 +34,8 @@ export interface ItemConsolidado {
   eleitosTotal: number
   /** Algum candidato recebeu voto (critério do badge "Eleição apurada"). */
   temVotosEleicao: boolean
+  /** Cédulas anuladas pela mesa referentes a este item (migration 0064). */
+  anuladas: number
 }
 
 /**
@@ -52,6 +54,9 @@ export function consolidarItemApuracao(
   const abst = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
   const nulo = item.votos.nulo || 0
   const branco = item.votos.branco || 0
+  // Cédulas anuladas (migration 0064) não somam em nenhuma opção — só entram
+  // na conferência válidas + brancos + anuladas = depositadas (boletim).
+  const anuladas = item.cedulasAnuladas || 0
   const total = fav + cont + abst + nulo + branco
 
   const candidatos = Array.isArray(item.candidatos_eleicao) ? item.candidatos_eleicao : []
@@ -76,5 +81,6 @@ export function consolidarItemApuracao(
     empateEleicao,
     eleitosTotal,
     temVotosEleicao,
+    anuladas,
   }
 }

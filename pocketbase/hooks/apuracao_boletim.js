@@ -7,6 +7,12 @@
  * - Verificação de integridade da cadeia SHA-256 das cédulas
  * - Hash raiz da urna
  * - Lista de presenças (remoto vs presencial)
+ *
+ * Anulação de cédula (v0.0.305+): cédula com anulada=true NÃO entra em
+ * nenhuma opção nem nos totais de válidas/porCandidato do item — mas continua
+ * contando no totalCedulas/esperadoCedulas (ela existe na urna; a conferência
+ * matemática fecha: válidas + brancos + anuladas = depositadas). Cédula
+ * deliberativa com opcao="" NÃO anulada aparece como "Votos em branco".
  */
 
 routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
@@ -98,6 +104,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       informativo: ehInformativo,
       // Contagem por candidato — inclui lançamento físico por candidato (0055)
       porCandidato: candidatosItem.map(() => ({ total: 0 })),
+      anuladas: 0,
       votos: {
         favoravel: 0,
         contrario: 0,
@@ -166,14 +173,28 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     const itemId = c.getString('item')
     const opcao = (c.getString('opcao') || '').toLowerCase()
 
-    if (mapaItens[itemId] && mapaItens[itemId].votos[opcao] !== undefined) {
+    // Anulação (0064): a cédula anulada existe na urna mas NÃO conta em
+    // nenhuma opção, nem no total de válidas — sai do escrutínio por item.
+    const anulada = c.getBool('anulada')
+    if (anulada && mapaItens[itemId]) {
+      mapaItens[itemId].anuladas += 1
+    } else if (mapaItens[itemId] && mapaItens[itemId].votos[opcao] !== undefined) {
       mapaItens[itemId].votos[opcao] += 1
+      mapaItens[itemId].votos.total += 1
+    } else if (mapaItens[itemId] && opcao === '' && mapaItens[itemId].tipo_eleicao !== 'eleicao') {
+      // Cédula deliberativa legada com opção vazia (defeito de interface já
+      // corrigido): aparece como "Votos em branco" no boletim.
+      mapaItens[itemId].votos.branco += 1
+      mapaItens[itemId].votos.total += 1
+    } else if (mapaItens[itemId] && opcao === '' && mapaItens[itemId].tipo_eleicao === 'eleicao') {
+      // Cédula de eleição vazia também é "em branco" (sem candidato escolhido)
+      mapaItens[itemId].votos.branco += 1
       mapaItens[itemId].votos.total += 1
     }
 
     // Voto em candidato — formato 'candidato:<índice>' (migration 0054) ou
     // 'candidato:eleicao_<cargoSlug>-<índice>' (cédula por cargo, 0063)
-    if (mapaItens[itemId] && opcao.indexOf('candidato:') === 0) {
+    if (!anulada && mapaItens[itemId] && opcao.indexOf('candidato:') === 0) {
       let idxTexto = opcao.substring('candidato:'.length)
       if (idxTexto.indexOf('eleicao_') === 0) {
         idxTexto = idxTexto.substring(idxTexto.lastIndexOf('-') + 1)
@@ -228,9 +249,15 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   // Integridade: cédulas total deve ser igual a comparecimentos * quantidade de itens
   // Apuração conta apenas cédulas de itens DELIBERATIVOS — cédulas de item
   // informativo (voto por engano, 0063) ficam fora do escrutínio.
+  // Cédula ANULADA (0064) continua contando no total depositado (ela existe na
+  // urna): a conferência fecha como válidas + brancos + anuladas = depositadas.
   let totalCedulas = 0
+  let totalAnuladas = 0
   for (let c of cedulas) {
-    if (mapaItens[c.getString('item')]) totalCedulas++
+    if (mapaItens[c.getString('item')]) {
+      totalCedulas++
+      if (c.getBool('anulada')) totalAnuladas++
+    }
   }
   const totalComparecimentos = comparecimentos.length
   const totalItensPauta = itens.filter((it) => !it.getBool('informativo')).length
@@ -261,6 +288,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     apuracao: {
       totalComparecimentos: totalComparecimentos,
       totalCedulas: totalCedulas,
+      totalCedulasAnuladas: totalAnuladas,
       esperadoCedulas: esperadoCedulas,
       totalUnidadesElegiveis: totalUnidadesElegiveis,
       integridadeMatematica: integridadeCedulasComparecimento,
