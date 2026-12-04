@@ -1565,6 +1565,33 @@ export const api = {
     })
   },
 
+  /**
+   * 3.1 Re-votação pelo votante (assembleia EM_VOTACAO) — POST /backend/v1/votos/alterar.
+   * O hook anula as cédulas anteriores (só flags anulada_*, corrente de hashes
+   * intacta), recicla o token de voto da unidade e grava o novo lote encadeado.
+   * Responde com o NOVO recibo; o anterior passa a constar como anulado.
+   */
+  async alterarVoto(dados: {
+    deliberacaoId: string
+    votos: Array<{ itemId: string; opcao: string; declaracaoRepresentanteLegal?: boolean }>
+    dispositivoId?: string
+    declaracaoRepresentanteLegal?: boolean
+  }) {
+    return pb.send<{
+      success: boolean
+      reciboCodigo: string
+      comprovanteId: string
+      hashAbreviado: string
+      dataHora: string
+      deliberacaoId: string
+      cedulasAnuladas: number
+      message: string
+    }>('/backend/v1/votos/alterar', {
+      method: 'POST',
+      body: dados,
+    })
+  },
+
   // 4. Apuração e Boletim de Urna
   async getApuracao(deliberacaoId: string) {
     return pb.send<ApuracaoResponse>('/backend/v1/deliberacoes/apuracao', {

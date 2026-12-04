@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-04T02:49:54.414Z",
+  "generatedAt": "2026-12-04T22:27:42.071Z",
   "collections": [
     {
       "name": "users",
@@ -951,7 +951,8 @@
             "zapsign_fallback_manual",
             "presenca_removida",
             "cedula_anulada",
-            "lancamento_fisico_individual"
+            "lancamento_fisico_individual",
+            "voto_alterado"
           ]
         },
         {
