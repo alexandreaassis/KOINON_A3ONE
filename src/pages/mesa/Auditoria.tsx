@@ -24,8 +24,20 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { toast } from '@/hooks/use-toast'
+import { getErrorMessage } from '@/lib/pocketbase/errors'
 import {
   History,
   FileCheck2,
@@ -41,7 +53,50 @@ import {
   Share2,
   FileSignature,
   ExternalLink,
+  Ban,
+  Search,
+  Loader2,
 } from 'lucide-react'
+
+/**
+ * Cédula consultada por recibo (GET /backend/v1/cedulas/por-recibo). A
+ * anulação (migration 0064) NUNCA toca opcao/hash_* — grava só as flags
+ * anulada_*, por isso o voto original permanece visível aqui.
+ */
+type CedulaConsulta = {
+  id: string
+  item_titulo: string
+  opcao: string
+  timestamp: string
+  hash_abreviado: string
+  anulada: boolean
+  anulada_justificativa: string
+  anulada_por: string
+  anulada_em: string
+}
+
+/** Status da cédula: anulada > em branco (opcao vazia) > válida. */
+const statusCedula = (c: CedulaConsulta): { rotulo: string; classe: string } =>
+  c.anulada
+    ? { rotulo: 'ANULADA', classe: 'bg-red-600 text-white border-red-600' }
+    : c.opcao === ''
+      ? { rotulo: 'EM BRANCO', classe: 'bg-amber-100 text-amber-800 border-amber-300' }
+      : { rotulo: 'VÁLIDA', classe: 'bg-emerald-100 text-emerald-800 border-emerald-300' }
+
+/** Rótulo legível da opção gravada na cédula (candidato:<índice> incluso). */
+const rotuloOpcaoCedula = (opcao: string): string => {
+  if (!opcao) return 'Voto em branco'
+  if (opcao.startsWith('candidato:')) {
+    const idx = parseInt(opcao.slice('candidato:'.length), 10)
+    return Number.isFinite(idx) ? `Candidato ${idx + 1}` : opcao
+  }
+  const mapa: Record<string, string> = {
+    favoravel: 'Favorável (Sim)',
+    contrario: 'Contrário (Não)',
+    abstencao: 'Abstenção',
+  }
+  return mapa[opcao] || opcao
+}
 
 export const AuditoriaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -123,6 +178,83 @@ export const AuditoriaPage: React.FC = () => {
     }
   }
 
+  // --- Anulação de cédula (hook cedula_anular.js, migration 0064) -----------
+  const [dialogAnularAberto, setDialogAnularAberto] = useState(false)
+  const [reciboBusca, setReciboBusca] = useState('')
+  const [cedulasEncontradas, setCedulasEncontradas] = useState<CedulaConsulta[]>([])
+  const [buscandoCedula, setBuscandoCedula] = useState(false)
+  const [erroCedula, setErroCedula] = useState('')
+  const [justificativaAnulacao, setJustificativaAnulacao] = useState('')
+  const [anulando, setAnulando] = useState(false)
+
+  const buscarCedula = async () => {
+    const recibo = reciboBusca.trim().toUpperCase()
+    if (!recibo) return
+    setBuscandoCedula(true)
+    setErroCedula('')
+    setCedulasEncontradas([])
+    try {
+      const resp = await api.getCedulaPorRecibo(recibo)
+      if (!resp.cedulas || resp.cedulas.length === 0) {
+        setErroCedula('Nenhuma cédula encontrada para este recibo.')
+        return
+      }
+      setCedulasEncontradas(resp.cedulas)
+    } catch (err) {
+      setErroCedula(
+        getErrorMessage(
+          err,
+          'Não foi possível consultar o recibo. Verifique o código e tente novamente.',
+        ),
+      )
+    } finally {
+      setBuscandoCedula(false)
+    }
+  }
+
+  const confirmarAnulacao = async () => {
+    const justificativa = justificativaAnulacao.trim()
+    if (justificativa.length < 10) {
+      toast({
+        title: 'Justificativa insuficiente',
+        description: 'Descreva o motivo da anulação em pelo menos 10 caracteres.',
+        variant: 'destructive',
+      })
+      return
+    }
+    setAnulando(true)
+    try {
+      const resp = await api.anularCedula(reciboBusca, justificativa)
+      toast({
+        title: resp.jaAnulada ? 'Justificativa complementada' : 'Cédula anulada',
+        description: resp.jaAnulada
+          ? 'A cédula já estava anulada — a nova justificativa foi registrada na trilha (irreversível).'
+          : `${resp.cedulasAnuladas} cédula(s) do recibo ${resp.reciboCodigo} anulada(s). O voto e a corrente de hashes permanecem intactos.`,
+      })
+      setDialogAnularAberto(false)
+      setJustificativaAnulacao('')
+      setReciboBusca('')
+      setCedulasEncontradas([])
+      setErroCedula('')
+      // Recarrega boletim e trilha — o evento cedula_anulada entra no log.
+      if (deliberacaoAtiva) buscarBoletim(deliberacaoAtiva.id)
+      try {
+        const aud = await api.getAuditoriaEvents(100)
+        setEventos(aud.items)
+      } catch {
+        // mantém a trilha atual em caso de falha de rede
+      }
+    } catch (err) {
+      toast({
+        title: 'Não foi possível anular a cédula',
+        description: getErrorMessage(err, 'Tente novamente.'),
+        variant: 'destructive',
+      })
+    } finally {
+      setAnulando(false)
+    }
+  }
+
   const copiarHash = (h: string) => {
     navigator.clipboard.writeText(h)
     toast({
@@ -160,6 +292,8 @@ export const AuditoriaPage: React.FC = () => {
     switch (evento) {
       case 'cedula_registrada':
         return <Badge className={`bg-emerald-600 text-white ${base}`}>Cédula Registrada</Badge>
+      case 'cedula_anulada':
+        return <Badge className={`bg-red-600 text-white ${base}`}>Cédula Anulada</Badge>
       case 'otp_validado':
         return <Badge className={`bg-cyan-600 text-white ${base}`}>OTP Validado</Badge>
       case 'otp_enviado':
@@ -253,6 +387,148 @@ export const AuditoriaPage: React.FC = () => {
           </TabsTrigger>
         </TabsList>
 
+        {/* Diálogo de anulação de cédula (hook cedula_anular.js) — busca pelo
+           recibo, exibição do voto original e justificativa obrigatória
+           (mín. 10 caracteres). Irreversível; não altera opcao/hash. */}
+        <Dialog open={dialogAnularAberto} onOpenChange={setDialogAnularAberto}>
+          <DialogContent className="sm:max-w-lg">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-base">
+                <Ban className="h-4 w-4 text-red-600" /> Anular cédula
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                A anulação é irreversível e NÃO altera o voto nem a corrente de hashes: grava apenas
+                a marca de anulação, a justificativa e o autor. Para corrigir a vontade do
+                condômino, registre o voto corretivo no Lançamento Físico da mesa.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <Label htmlFor="recibo-anular" className="text-xs">
+                  Código do recibo
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="recibo-anular"
+                    value={reciboBusca}
+                    onChange={(e) => setReciboBusca(e.target.value.toUpperCase())}
+                    placeholder="Ex.: ZJAJUZN9"
+                    className="font-mono uppercase h-9"
+                    autoComplete="off"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') void buscarCedula()
+                    }}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void buscarCedula()}
+                    disabled={buscandoCedula || !reciboBusca.trim()}
+                    className="h-9 shrink-0"
+                  >
+                    {buscandoCedula ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Search className="h-3.5 w-3.5" />
+                    )}
+                    Buscar
+                  </Button>
+                </div>
+              </div>
+
+              {erroCedula && <p className="text-xs text-red-700">{erroCedula}</p>}
+
+              {cedulasEncontradas.length > 0 && (
+                <div className="space-y-2">
+                  {cedulasEncontradas.map((c) => {
+                    const st = statusCedula(c)
+                    return (
+                      <div
+                        key={c.id}
+                        className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-slate-800">
+                            {c.item_titulo || 'Item'}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-2 py-0.5 rounded border shrink-0 ${st.classe}`}
+                          >
+                            {st.rotulo}
+                          </span>
+                        </div>
+                        <p className="text-slate-600">
+                          Voto registrado: <strong>{rotuloOpcaoCedula(c.opcao)}</strong>
+                        </p>
+                        <p className="text-slate-500 text-[11px]">
+                          Registrada em {formatarDataHora(c.timestamp, true)} • hash{' '}
+                          {c.hash_abreviado || '—'}
+                        </p>
+                        {c.anulada && (
+                          <p className="text-[11px] text-red-700">
+                            Anulada em {formatarDataHora(c.anulada_em, true)} por{' '}
+                            {c.anulada_por || 'mesa'} — &ldquo;{c.anulada_justificativa}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="space-y-1">
+                <Label htmlFor="justificativa-anular" className="text-xs">
+                  Justificativa (mínimo 10 caracteres)
+                </Label>
+                <Textarea
+                  id="justificativa-anular"
+                  value={justificativaAnulacao}
+                  onChange={(e) => setJustificativaAnulacao(e.target.value)}
+                  placeholder="Ex.: voto em branco registrado por engano; o condômino reapresentará o voto em papel."
+                  rows={3}
+                  maxLength={500}
+                />
+                <p className="text-[10px] text-slate-500">
+                  Fica registrada na trilha de auditoria (evento <code>cedula_anulada</code>). Se a
+                  cédula já estiver anulada, a nova justificativa apenas complementa a existente.
+                </p>
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setDialogAnularAberto(false)}
+                disabled={anulando}
+              >
+                Cancelar
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => void confirmarAnulacao()}
+                disabled={
+                  anulando ||
+                  cedulasEncontradas.length === 0 ||
+                  justificativaAnulacao.trim().length < 10
+                }
+              >
+                {anulando ? (
+                  <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Ban className="mr-1 h-3.5 w-3.5" />
+                )}
+                Confirmar anulação
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
         {/* ================= ABA 1: BOLETIM DE URNA ================= */}
         <TabsContent value="boletim" className="space-y-4">
           {boletim ? (
@@ -326,6 +602,15 @@ export const AuditoriaPage: React.FC = () => {
                       className="text-xs gap-1.5 bg-slate-900 text-white hover:bg-slate-800 hover:text-white border-slate-900"
                     >
                       <Printer className="h-3.5 w-3.5" /> Imprimir Boletim Oficial
+                    </Button>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setDialogAnularAberto(true)}
+                      className="text-xs gap-1.5 border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800"
+                    >
+                      <Ban className="h-3.5 w-3.5" /> Anular cédula
                     </Button>
                   </div>
                 </CardHeader>
@@ -516,6 +801,11 @@ export const AuditoriaPage: React.FC = () => {
                                 {c.abst} abstenção(ões) — não computa para o resultado da eleição.
                               </p>
                             )}
+                            {(c.branco > 0 || c.anuladas > 0) && (
+                              <p className="text-[11px] text-slate-500">
+                                Votos em branco: {c.branco} • Cédulas anuladas: {c.anuladas}
+                              </p>
+                            )}
                             {!c.temVotosEleicao && (
                               <p className="text-[11px] text-slate-500">Sem votos registrados.</p>
                             )}
@@ -566,6 +856,7 @@ export const AuditoriaPage: React.FC = () => {
                                 {[
                                   c.nulo > 0 ? `${c.nulo} nulo(s)` : '',
                                   c.branco > 0 ? `${c.branco} branco(s)` : '',
+                                  c.anuladas > 0 ? `${c.anuladas} cédula(s) anulada(s)` : '',
                                 ]
                                   .filter(Boolean)
                                   .join(' • ')}

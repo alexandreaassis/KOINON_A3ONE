@@ -189,6 +189,12 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
             Digite os totais apurados nas cédulas de papel de cada item. A trilha de auditoria
             registra quem lançou, quando e os valores anteriores.
           </p>
+          <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2.5 py-1.5 mt-1.5 max-w-2xl">
+            <strong>Voto corretivo:</strong> se uma cédula da urna eletrônica foi anulada pela mesa
+            (rota /mesa/auditoria), o voto do condômino pode ser reapresentado em papel e registrado
+            aqui como lançamento físico. Registre o motivo no campo "Observação geral" — ele consta
+            na trilha de auditoria.
+          </p>
         </div>
         {user && (
           <Badge variant="outline" className="text-[10px]">
@@ -336,7 +342,7 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
           id="obs-lancamento"
           value={observacao}
           onChange={(e) => setObservacao(e.target.value)}
-          placeholder="Ex.: cédulas conferidas pelo secretário às 20h35"
+          placeholder="Ex.: cédulas conferidas pelo secretário às 20h35 — ou voto corretivo de cédula anulada (recibo ZJAJUZN9)"
           maxLength={200}
         />
       </div>

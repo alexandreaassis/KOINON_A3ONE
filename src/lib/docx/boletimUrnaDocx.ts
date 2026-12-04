@@ -385,13 +385,31 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
             : 'Não eleito'
         return [c.nome || `Candidato ${i + 1}`, c.cargo || '—', String(qtd), pct, resultado]
       })
-      if (cons.nulo > 0 || cons.branco > 0) {
+      if (cons.nulo > 0 || cons.branco > 0 || cons.anuladas > 0) {
         linhas.push([
-          `Outros (nulos: ${cons.nulo} / brancos: ${cons.branco})`,
+          `Outros (nulos: ${cons.nulo})`,
           '—',
-          String(cons.nulo + cons.branco),
-          formatarPercentualPtBr(cons.nulo + cons.branco, totalItem),
+          String(cons.nulo),
+          formatarPercentualPtBr(cons.nulo, totalItem),
           '—',
+        ])
+      }
+      if (cons.branco > 0) {
+        linhas.push([
+          'Votos em branco',
+          '—',
+          String(cons.branco),
+          formatarPercentualPtBr(cons.branco, totalItem),
+          '—',
+        ])
+      }
+      if (cons.anuladas > 0) {
+        linhas.push([
+          'Cédulas anuladas pela mesa',
+          '—',
+          String(cons.anuladas),
+          '—',
+          'Fora do total de votos válidos',
         ])
       }
       partes.push(
@@ -408,12 +426,22 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
         ['Contrário (Não)', String(cons.cont), pctCont],
         ['Abstenção', String(cons.abst), pctAbs],
       ]
-      if (cons.nulo > 0 || cons.branco > 0) {
+      if (cons.nulo > 0 || cons.branco > 0 || cons.anuladas > 0) {
         linhas.push([
-          `Outros (nulos: ${cons.nulo} / brancos: ${cons.branco})`,
-          String(cons.nulo + cons.branco),
-          formatarPercentualPtBr(cons.nulo + cons.branco, totalItem),
+          `Outros (nulos: ${cons.nulo})`,
+          String(cons.nulo),
+          formatarPercentualPtBr(cons.nulo, totalItem),
         ])
+      }
+      if (cons.branco > 0) {
+        linhas.push([
+          'Votos em branco',
+          String(cons.branco),
+          formatarPercentualPtBr(cons.branco, totalItem),
+        ])
+      }
+      if (cons.anuladas > 0) {
+        linhas.push(['Cédulas anuladas pela mesa', String(cons.anuladas), '—'])
       }
       linhas.push(['Total de Votos Apurados', String(totalItem), '100%'])
       partes.push(

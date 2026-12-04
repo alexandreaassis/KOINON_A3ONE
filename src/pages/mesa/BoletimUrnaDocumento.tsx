@@ -728,6 +728,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 const abst = cons.abst
                 const nulo = cons.nulo
                 const branco = cons.branco
+                // Cédulas ANULADAS pela mesa (migration 0064) — ficam fora do
+                // total de votos válidos (consolidarItemApuracao já exclui) e
+                // aparecem como linha dedicada no quadro do item.
+                const anuladas = cons.anuladas
                 const totalItem = cons.total
                 // Percentuais de itens REGULARES sobre o TOTAL DE PARTICIPANTES
                 // (presenças presencial + remoto = votos válidos da eleição),
@@ -866,22 +870,60 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                                   </tr>
                                 )
                               })}
-                              {(nulo > 0 || branco > 0) && (
+                              {(nulo > 0 || branco > 0 || anuladas > 0) && (
                                 <tr>
                                   <td
                                     className="p-1.5 border border-slate-200 text-slate-500"
                                     colSpan={2}
                                   >
-                                    Outros (nulos: {nulo} / brancos: {branco})
+                                    Outros (nulos: {nulo})
                                   </td>
                                   <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-500">
-                                    {nulo + branco}
+                                    {nulo}
                                   </td>
                                   <td
                                     className="p-1.5 border border-slate-200 text-center font-bold text-slate-500"
                                     colSpan={2}
                                   >
-                                    {formatarPercentualPtBr(nulo + branco, totalItem)}
+                                    {formatarPercentualPtBr(nulo, totalItem)}
+                                  </td>
+                                </tr>
+                              )}
+                              {branco > 0 && (
+                                <tr>
+                                  <td
+                                    className="p-1.5 border border-slate-200 text-slate-600"
+                                    colSpan={2}
+                                  >
+                                    Votos em branco
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-600">
+                                    {branco}
+                                  </td>
+                                  <td
+                                    className="p-1.5 border border-slate-200 text-center font-bold text-slate-600"
+                                    colSpan={2}
+                                  >
+                                    {formatarPercentualPtBr(branco, totalItem)}
+                                  </td>
+                                </tr>
+                              )}
+                              {anuladas > 0 && (
+                                <tr>
+                                  <td
+                                    className="p-1.5 border border-slate-200 font-medium text-red-700"
+                                    colSpan={2}
+                                  >
+                                    Cédulas anuladas pela mesa
+                                  </td>
+                                  <td className="p-1.5 border border-slate-200 text-center font-bold text-red-700">
+                                    {anuladas}
+                                  </td>
+                                  <td
+                                    className="p-1.5 border border-slate-200 text-center font-bold text-red-700"
+                                    colSpan={2}
+                                  >
+                                    —
                                   </td>
                                 </tr>
                               )}
@@ -963,18 +1005,48 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                               </div>
                             </td>
                           </tr>
-                          {(nulo > 0 || branco > 0) && (
+                          {(nulo > 0 || branco > 0 || anuladas > 0) && (
                             <tr>
                               <td className="p-1.5 border border-slate-200 font-medium text-slate-500">
-                                Outros (nulos: {nulo} / brancos: {branco})
+                                Outros (nulos: {nulo})
                               </td>
                               <td className="p-1.5 border border-slate-200 text-center text-slate-500">
-                                {nulo + branco}
+                                {nulo}
                               </td>
                               <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-500">
-                                {formatarPercentualPtBr(nulo + branco, totalItem)}
+                                {formatarPercentualPtBr(nulo, totalItem)}
                               </td>
                               <td className="p-1.5 border border-slate-200">—</td>
+                            </tr>
+                          )}
+                          {branco > 0 && (
+                            <tr>
+                              <td className="p-1.5 border border-slate-200 font-medium text-slate-600">
+                                Votos em branco
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center text-slate-600">
+                                {branco}
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-bold text-slate-600">
+                                {formatarPercentualPtBr(branco, totalItem)}
+                              </td>
+                              <td className="p-1.5 border border-slate-200">—</td>
+                            </tr>
+                          )}
+                          {anuladas > 0 && (
+                            <tr>
+                              <td className="p-1.5 border border-slate-200 font-medium text-red-700">
+                                Cédulas anuladas pela mesa
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center text-red-700">
+                                {anuladas}
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-center font-bold text-red-700">
+                                —
+                              </td>
+                              <td className="p-1.5 border border-slate-200 text-[11px] text-red-600">
+                                Fora do total de votos válidos
+                              </td>
                             </tr>
                           )}
                           <tr className="bg-slate-50">
