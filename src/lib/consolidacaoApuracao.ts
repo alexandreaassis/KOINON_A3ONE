@@ -9,8 +9,9 @@ import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
  * Regras (v0.0.322+):
  * - item.votos do hook apuracao_boletim.js JÁ inclui o lançamento físico
  *   (somarLancamentoFisicoCandidatos soma os agregados favoraveis/contrarios/
- *   abstencoes nos votos do item REGULAR) — NUNCA somar o físico de novo aqui:
- *   somar duplicaria (17 → 34 no boletim do lançamento retroativo).
+ *   abstencoes nos votos do item REGULAR, inclusive lançamento RETROATIVO
+ *   modo 'totais') — NUNCA somar o físico de novo aqui: somar duplicaria
+ *   (17 → 34 no boletim do lançamento retroativo).
  * - votos POR CANDIDATO já vêm consolidados (digital + físico) no
  *   item.porCandidato do hook apuracao_boletim.js — NUNCA somar de novo.
  * - cédulas com opção vazia (cédula legada) não entram: o total é a soma

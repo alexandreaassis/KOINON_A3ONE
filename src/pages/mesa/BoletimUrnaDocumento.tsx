@@ -203,7 +203,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
       // apuracao_boletim.js. O loop antigo sobrescrevia a cada lançamento
       // (last-wins) e ignorava o voto individual, inflando o Digital.
       const fis = consolidarFisicoDoItem(item, lancamentosFisicos)
-      // item.votos do hook JÁ inclui os lançamentos físicos (itens regulares):
+      // item.votos do hook JÁ inclui os lançamentos físicos — agregados modo
+      // 'totais' (inclusive lançamento retroativo) e voto individual 0065:
       // Digital exibida = votos − físico — nunca somar físico de novo.
       porItem.set(item.id, {
         digital: {
