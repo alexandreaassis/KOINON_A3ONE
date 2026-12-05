@@ -1,7 +1,9 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useMemo } from 'react'
 import { useAuth } from '@/context/AuthContext'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { api, type ComprovanteRecord } from '@/lib/api'
+import { BotaoAlterarVoto } from '@/components/morador/BotaoAlterarVoto'
+import { useDeliberacoesEmVotacao } from '@/hooks/useDeliberacoesEmVotacao'
 import { formatarIdentificadorUnidade, formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
 import {
   Card,
@@ -32,8 +34,17 @@ import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVincula
 export const ReciboPage: React.FC = () => {
   const { unidadeSelecionada } = useAuth()
   const { rotuloUnidade, nomeCondominio } = useCondoConfig()
+  // Assembleias EM_VOTACAO: só nelas o "Alterar meu voto" fica disponível.
+  const { deliberacoes: deliberacoesEmVotacao } = useDeliberacoesEmVotacao()
+  const idsEmVotacao = useMemo(
+    () => new Set(deliberacoesEmVotacao.map((d) => d.id)),
+    [deliberacoesEmVotacao],
+  )
 
   const [comprovantes, setComprovantes] = useState<ComprovanteRecord[]>([])
+  // Recibos (codigo_conferencia) cujas cédulas foram anuladas (re-votação ou
+  // anulação pela mesa) — mesma fonte (cedulas.anulada) que a Auditoria usa.
+  const [recibosAnulados, setRecibosAnulados] = useState<Record<string, boolean>>({})
   const [buscaCodigo, setBuscaCodigo] = useState('')
   const [comprovanteBuscado, setComprovanteBuscado] = useState<ComprovanteRecord | null>(null)
   const [carregando, setCarregando] = useState(true)
@@ -63,6 +74,36 @@ export const ReciboPage: React.FC = () => {
       ativo = false
     }
   }, [unidadeSelecionada])
+
+  // Status de anulação por recibo: cédulas de cada deliberação dos comprovantes,
+  // comparando recibo_codigo (cédula) com codigo_conferencia (comprovante).
+  useEffect(() => {
+    let ativo = true
+    const carregar = async () => {
+      const idsDelibs = [...new Set(comprovantes.map((c) => c.deliberacao))]
+      if (idsDelibs.length === 0) {
+        setRecibosAnulados({})
+        return
+      }
+      try {
+        const lotes = await Promise.all(idsDelibs.map((id) => api.getCedulas(id).catch(() => [])))
+        if (!ativo) return
+        const mapa: Record<string, boolean> = {}
+        for (const cedulas of lotes) {
+          for (const ced of cedulas) {
+            if (ced.anulada) mapa[ced.recibo_codigo] = true
+          }
+        }
+        setRecibosAnulados(mapa)
+      } catch (err) {
+        console.error('Erro ao carregar status de anulação das cédulas:', err)
+      }
+    }
+    carregar()
+    return () => {
+      ativo = false
+    }
+  }, [comprovantes])
 
   // Gestor (admin/mesa) sem unidade vinculada: sem unidade fantasma.
   if (!unidadeSelecionada) {
@@ -231,6 +272,11 @@ export const ReciboPage: React.FC = () => {
                     >
                       Encadeada SHA-256
                     </Badge>
+                    {recibosAnulados[comp.codigo_conferencia] && (
+                      <Badge className="bg-red-600 text-white text-[10px] shrink-0 text-center leading-normal">
+                        ANULADA
+                      </Badge>
+                    )}
                   </div>
                   <CardTitle className="text-base font-bold text-slate-900 mt-1">
                     {nomeCondominio}
@@ -296,6 +342,24 @@ export const ReciboPage: React.FC = () => {
                     comprova que sua unidade compareceu e teve sua cédula computada na apuração
                     final, sem expor suas opções nominais em deliberações de escrutínio secreto.
                   </div>
+
+                  {recibosAnulados[comp.codigo_conferencia] && (
+                    <div className="p-2.5 rounded bg-red-50 border border-red-200 text-[11px] text-red-800">
+                      <strong>Cédula anulada:</strong> este voto foi anulado (re-votação do votante
+                      ou anulação pela Mesa) e <strong>não entra na apuração</strong>. O recibo
+                      válido é o mais recente.
+                    </div>
+                  )}
+
+                  {/* Re-votação (hook votos_alterar.js): só durante EM_VOTACAO. */}
+                  {idsEmVotacao.has(comp.deliberacao) && (
+                    <div className="pt-1">
+                      <BotaoAlterarVoto
+                        deliberacaoId={comp.deliberacao}
+                        className="w-full border-amber-300 text-amber-800 hover:bg-amber-50"
+                      />
+                    </div>
+                  )}
                 </CardContent>
 
                 <CardFooter className="pt-0 flex justify-between border-t border-slate-100 py-2 text-[11px] text-slate-400">

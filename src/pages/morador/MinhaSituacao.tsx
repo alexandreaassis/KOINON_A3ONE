@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
 import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
+import { BotaoAlterarVoto } from '@/components/morador/BotaoAlterarVoto'
 
 export const MinhaSituacaoPage: React.FC = () => {
   const { user, unidadeSelecionada } = useAuth()
@@ -460,14 +461,21 @@ export const MinhaSituacaoPage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <Link to="/recibo">
-                  <Button
-                    size="sm"
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
-                  >
-                    <Receipt className="mr-1.5 h-4 w-4" /> Ver Recibo
-                  </Button>
-                </Link>
+                <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center">
+                  <Link to="/recibo">
+                    <Button
+                      size="sm"
+                      className="bg-emerald-700 hover:bg-emerald-800 text-white font-semibold"
+                    >
+                      <Receipt className="mr-1.5 h-4 w-4" /> Ver Recibo
+                    </Button>
+                  </Link>
+                  {/* Re-votação (0066): só com assembleia EM_VOTACAO e voto já
+                      registrado (há comprovante) — o botão já valida isso. */}
+                  {deliberacaoAtiva?.status === 'EM_VOTACAO' && comprovante && (
+                    <BotaoAlterarVoto deliberacaoId={deliberacaoAtiva.id} />
+                  )}
+                </div>
               </div>
             )}
             {/* Atalho para Ata da Assembleia */}
