@@ -918,9 +918,16 @@ export const AuditoriaPage: React.FC = () => {
                               : 'Item — (item)'}
                           </span>{' '}
                           — {lanc.favoraveis} favoráveis, {lanc.contrarios} contrários,{' '}
-                          {lanc.abstencoes} abstenções — lançado por {lanc.operador_nome || 'mesa'}{' '}
-                          — registrado em {formatarDataHora(lanc.created, true)}
-                          {lanc.observacoes ? ` — obs.: "${lanc.observacoes}"` : ''}
+                          {lanc.abstencoes} abstenções — lançado por {lanc.lancado_por || 'mesa'} —
+                          registrado em {formatarDataHora(lanc.created, true)}
+                          {/* Migration 0067: o lançamento RETROATIVO carrega a
+                             justificativa em retroativo_justificativa (não em
+                             observacao) — exibi-la é obrigatório na trilha. */}
+                          {lanc.retroativo
+                            ? ` — LANÇAMENTO RETROATIVO: "${lanc.retroativo_justificativa || 'sem justificativa'}"`
+                            : lanc.observacao
+                              ? ` — obs.: "${lanc.observacao}"`
+                              : ''}
                         </div>
                       )
                     })}
