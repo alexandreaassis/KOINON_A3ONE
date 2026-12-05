@@ -11,7 +11,8 @@
  */
 import { criarZip, escapeXml, type ArquivoZip } from './zipWriter'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
-import { itemEhInformativo, normalizarVotosPorCandidato } from '@/lib/api'
+import { consolidarFisicoDoItem } from '@/lib/consolidacaoFisico'
+import { itemEhInformativo } from '@/lib/api'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import type {
   ApuracaoResponse,
@@ -577,12 +578,16 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
 
     itens.forEach((item, idx) => {
       const cons = consolidarItemApuracao(item, lancamentosFisicos)
-      const fis = (lancamentosFisicos || []).find((l) => l.item === item.id)
+      // Físico = somatório de TODOS os lançamentos do item (migration 0065:
+      // modo 'individual' + modo 'totais') — espelha o memo consolidacaoPorItem
+      // do BoletimUrnaDocumento.tsx. Um .find() no primeiro lançamento zerava
+      // o Físico quando a mesa lançava por totais depois de individuais.
+      const fis = consolidarFisicoDoItem(item, lancamentosFisicos)
       const tituloItem = `Item ${item.ordem || idx + 1} — ${item.titulo || ''}`
 
       // Sem lançamento físico neste item: uma única linha Digital (urna),
       // como no PDF (sem linhas de papel zeradas).
-      if (!fis) {
+      if (fis.total <= 0) {
         linhasCons.push(
           `<w:tr>` +
             celulaTabelaAvancada(tituloItem, { bold: true }) +
@@ -600,6 +605,26 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
             ) +
             `</w:tr>`,
         )
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada('') +
+            celulaTabelaAvancada('Votos em branco', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada(String(item.votos.branco || 0), { align: 'center' }) +
+            `</w:tr>`,
+        )
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada('') +
+            celulaTabelaAvancada('Cédulas anuladas', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada('—', { align: 'center' }) +
+            celulaTabelaAvancada(String(item.cedulasAnuladas || 0), { align: 'center' }) +
+            `</w:tr>`,
+        )
         return
       }
 
@@ -614,7 +639,7 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
         const pcConsolidado = (Array.isArray(item.porCandidato) ? item.porCandidato : []).map(
           (pc) => pc.total || 0,
         )
-        const pcFisico = normalizarVotosPorCandidato(fis.votos_por_candidato)
+        const pcFisico = fis.porCandidato
         const mapIndice = new Map<number, (typeof cons.cargos)[number]['situacoes'][number]>()
         for (const cg of cons.cargos) for (const s of cg.situacoes) mapIndice.set(s.indice, s)
 
@@ -658,18 +683,37 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
               `</w:tr>`,
           )
         })
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada('Votos em branco', { bold: true, colSpan: 5 }) +
+            celulaTabelaAvancada(String(item.votos.branco || 0), { align: 'center' }) +
+            `</w:tr>`,
+        )
+        linhasCons.push(
+          `<w:tr>` +
+            celulaTabelaAvancada('Cédulas anuladas', { bold: true, colSpan: 5 }) +
+            celulaTabelaAvancada(String(item.cedulasAnuladas || 0), { align: 'center' }) +
+            `</w:tr>`,
+        )
         return
       }
 
       // Item regular: três linhas (Digital / Físico / Consolidado) com a
       // coluna "Item" e o total do item mesclados verticalmente (vMerge).
-      const digFav = item.votos.favoravel || 0
-      const digCont = item.votos.contrario || 0
-      const digAbst = item.votos.abstencao || 0
-      const fisFav = fis.favoraveis || 0
-      const fisCont = fis.contrarios || 0
-      const fisAbst = fis.abstencoes || 0
-      const totalItem = digFav + digCont + digAbst + fisFav + fisCont + fisAbst
+      // O hook (apuracao_boletim.js) JÁ soma os lançamentos físicos em
+      // item.votos nos itens regulares: Consolidado = item.votos, Físico =
+      // merge de TODOS os lançamentos, Digital = Consolidado − Físico
+      // (somar o físico de novo sobre item.votos seria dupla contagem).
+      const conFav = item.votos.favoravel || 0
+      const conCont = item.votos.contrario || 0
+      const conAbst = item.votos.abstencao || 0
+      const fisFav = fis.favoraveis
+      const fisCont = fis.contrarios
+      const fisAbst = fis.abstencoes
+      const digFav = Math.max(0, conFav - fisFav)
+      const digCont = Math.max(0, conCont - fisCont)
+      const digAbst = Math.max(0, conAbst - fisAbst)
+      const totalItem = item.votos.total || conFav + conCont + conAbst
 
       linhasCons.push(
         `<w:tr>` +
@@ -699,22 +743,44 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
         `<w:tr>` +
           celulaTabelaAvancada('', { vMerge: 'continue' }) +
           celulaTabelaAvancada('Consolidado', { bold: true, fill: 'F1F5F9', align: 'center' }) +
-          celulaTabelaAvancada(String(digFav + fisFav), {
+          celulaTabelaAvancada(String(conFav), {
             bold: true,
             fill: 'F1F5F9',
             align: 'center',
           }) +
-          celulaTabelaAvancada(String(digCont + fisCont), {
+          celulaTabelaAvancada(String(conCont), {
             bold: true,
             fill: 'F1F5F9',
             align: 'center',
           }) +
-          celulaTabelaAvancada(String(digAbst + fisAbst), {
+          celulaTabelaAvancada(String(conAbst), {
             bold: true,
             fill: 'F1F5F9',
             align: 'center',
           }) +
           celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          `</w:tr>`,
+      )
+      // Votos em branco e cédulas anuladas — mesmas linhas do PDF (seção 5),
+      // dentro do bloco mesclado do item.
+      linhasCons.push(
+        `<w:tr>` +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          celulaTabelaAvancada('Votos em branco', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada(String(item.votos.branco || 0), { align: 'center' }) +
+          `</w:tr>`,
+      )
+      linhasCons.push(
+        `<w:tr>` +
+          celulaTabelaAvancada('', { vMerge: 'continue' }) +
+          celulaTabelaAvancada('Cédulas anuladas', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada('—', { align: 'center' }) +
+          celulaTabelaAvancada(String(item.cedulasAnuladas || 0), { align: 'center' }) +
           `</w:tr>`,
       )
     })
