@@ -285,9 +285,12 @@ const ApuracaoAoVivoPage: React.FC = () => {
       .map((item) => {
         const quorum = normalizarQuorumItem(item.quorum_aplicavel)
         const fisico = porItemFisico.get(item.id)
-        const favoravel = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
-        const desfavoravel = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
-        const abstencao = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
+        // item.votos do hook apuracao_boletim.js JÁ inclui os lançamentos
+        // físicos (itens regulares) — NUNCA somar o físico de novo aqui,
+        // senão o boletim dobra (17 → 34 no lançamento retroativo).
+        const favoravel = item.votos.favoravel || 0
+        const desfavoravel = item.votos.contrario || 0
+        const abstencao = item.votos.abstencao || 0
         const nulo = item.votos.nulo || 0
         const totalVotos = favoravel + desfavoravel + abstencao + nulo
 

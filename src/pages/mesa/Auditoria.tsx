@@ -320,6 +320,24 @@ export const AuditoriaPage: React.FC = () => {
         return <Badge className={`bg-blue-700 text-white ${base}`}>Configuração Atualizada</Badge>
       case 'usuario_gerenciado':
         return <Badge className={`bg-violet-700 text-white ${base}`}>Usuário Gerenciado</Badge>
+      case 'lancamento_fisico_registrado':
+        return (
+          <Badge className={`bg-sky-700 text-white ${base}`}>Lançamento Físico Registrado</Badge>
+        )
+      case 'lancamento_fisico_alterado':
+        return (
+          <Badge className={`bg-amber-700 text-white ${base}`}>Lançamento Físico Alterado</Badge>
+        )
+      case 'lancamento_fisico_registrado_retroativo':
+        return (
+          <Badge className={`bg-orange-700 text-white ${base}`}>Lançamento Físico Retroativo</Badge>
+        )
+      case 'lancamento_fisico_alterado_retroativo':
+        return (
+          <Badge className={`bg-orange-800 text-white ${base}`}>
+            Lançamento Físico Alterado Retroativo
+          </Badge>
+        )
       default:
         return (
           <Badge variant="outline" className={base}>

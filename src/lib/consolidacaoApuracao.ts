@@ -6,9 +6,11 @@ import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
  * TANTO pelo painel "Matérias Deliberadas" (/mesa/relatorios) QUANTO pelo
  * gerador do Relatório Consolidado (pdfRelatorioConsolidado.ts).
  *
- * Regras (v0.0.286+):
- * - favoraveis/contrarios/abstencoes do lançamento físico da mesa SOMAM com
- *   os votos digitais do item (cédulas da urna).
+ * Regras (v0.0.322+):
+ * - item.votos do hook apuracao_boletim.js JÁ inclui o lançamento físico
+ *   (somarLancamentoFisicoCandidatos soma os agregados favoraveis/contrarios/
+ *   abstencoes nos votos do item REGULAR) — NUNCA somar o físico de novo aqui:
+ *   somar duplicaria (17 → 34 no boletim do lançamento retroativo).
  * - votos POR CANDIDATO já vêm consolidados (digital + físico) no
  *   item.porCandidato do hook apuracao_boletim.js — NUNCA somar de novo.
  * - cédulas com opção vazia (cédula legada) não entram: o total é a soma
@@ -39,19 +41,18 @@ export interface ItemConsolidado {
 }
 
 /**
- * Consolida um item da apuração com o lançamento físico correspondente.
- * O mapa de lançamentos físicos é indexado pelo id do item
- * (lancamentosFisicos do mesmo critério de ApuracaoAoVivo/PDF).
+ * Consolida um item da apuração para exibição em painel/relatório.
+ * Os votos do item JÁ vêm consolidados (digital + físico) do hook
+ * apuracao_boletim.js — o parâmetro lancamentosFisicos é mantido na
+ * assinatura (usado pelos consumidores) mas não altera mais os totais.
  */
 export function consolidarItemApuracao(
   item: ApuracaoItemResult,
   lancamentosFisicos: LancamentoFisicoRecord[] | undefined,
 ): ItemConsolidado {
-  const fisico = (lancamentosFisicos || []).find((l) => l.item === item.id)
-
-  const fav = (item.votos.favoravel || 0) + (fisico?.favoraveis || 0)
-  const cont = (item.votos.contrario || 0) + (fisico?.contrarios || 0)
-  const abst = (item.votos.abstencao || 0) + (fisico?.abstencoes || 0)
+  const fav = item.votos.favoravel || 0
+  const cont = item.votos.contrario || 0
+  const abst = item.votos.abstencao || 0
   const nulo = item.votos.nulo || 0
   const branco = item.votos.branco || 0
   // Cédulas anuladas (migration 0064) não somam em nenhuma opção — só entram
