@@ -8,6 +8,12 @@
  * - Hash raiz da urna
  * - Lista de presenças (remoto vs presencial)
  *
+ * v0.0.323: agregados modo='totais' (favoraveis/contrarios/abstencoes) —
+ * incluindo lançamentos RETROATIVOS (retroativo=true, ex.: assembleia
+ * extraordinária 16/10/2026, 17 favoráveis por item) — são somados aos
+ * item.votos (ver somarLancamentoFisicoCandidatos); itens regulares com
+ * votação 100% em papel deixam de sair zerados no boletim e no painel.
+ *
  * Anulação de cédula (v0.0.305+): cédula com anulada=true NÃO entra em
  * nenhuma opção nem nos totais de válidas/porCandidato do item — mas continua
  * contando no totalCedulas/esperadoCedulas (ela existe na urna; a conferência
