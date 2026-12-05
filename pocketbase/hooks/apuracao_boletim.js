@@ -8,6 +8,12 @@
  * - Hash raiz da urna
  * - Lista de presenças (remoto vs presencial)
  *
+ * v0.0.330: falha na consulta de lancamentos_fisicos dentro de
+ * somarLancamentoFisicoCandidatos deixa de ser engolida — o catch agora
+ * registra '[apuracao_boletim] ERRO ao consultar lancamentos_fisicos: ...'
+ * e a contagem de lançamentos encontrados é logada (prova observável).
+ * Se a consulta falhar, o erro aparece no log de hooks em vez de engolir.
+ *
  * v0.0.323: agregados modo='totais' (favoraveis/contrarios/abstencoes) —
  * incluindo lançamentos RETROATIVOS (retroativo=true, ex.: assembleia
  * extraordinária 16/10/2026, 17 favoráveis por item) — são somados aos
@@ -125,12 +131,12 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   let cadeiaValida = true
   let ultimoHash = '0000000000000000000000000000000000000000000000000000000000000000'
 
-  // v0.0.329: marcador de versão da lógica de apuração — prova observável de
+  // v0.0.330: marcador de versão da lógica de apuração — prova observável de
   // qual lógica está em execução no backend (sintoma "boletim zerado" com dados
   // íntegros precisava de prova real da resposta, não de teoria de cache).
   try {
     console.log(
-      '[apuracao_boletim v0.0.329] deliberacaoId=' +
+      '[apuracao_boletim v0.0.330] deliberacaoId=' +
         deliberacaoId +
         ' itens=' +
         itens.length +
@@ -153,7 +159,14 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
         0,
         { delib: deliberacaoId },
       )
-    } catch (_) {
+      // v0.0.330: prova observável da consulta de lançamentos físicos —
+      // xdsbv7ge3f97wc8 deve mostrar 2 lançamentos (ld307i579tt3zop,
+      // 78lfb1o06x1xxwm) para os itens 1 e 2.
+      console.log('[apuracao_boletim v0.0.330] lancamentos encontrados=' + lancs.length)
+    } catch (err) {
+      // v0.0.330: NÃO engolir a falha — sem este log, uma consulta quebrada
+      // (assinatura, campo, binding no JSVM) pareceria boletim zerado.
+      console.log('[apuracao_boletim] ERRO ao consultar lancamentos_fisicos: ' + err)
       return
     }
     for (let l of lancs) {
@@ -163,7 +176,10 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       // Voto INDIVIDUAL por unidade (0065): 1 lançamento = 1 voto da unidade.
       // Grava a opção (favoravel/contrario/abstencao) ou o candidato_indice —
       // os agregados favoraveis/contrarios/abstencoes valem 0 nesse modo.
-      const modoLanc = l.getString('modo') || 'totais'
+      // v0.0.330: SEM coerce de modo vazio→'totais' — lançamento LEGADO pré-0065
+      // grava modo='' e NÃO é contagem de papel do fluxo atual; tratá-lo como
+      // totais dobraria a apuração (mt6dwxfs1t4zj64: fav=5 → 17).
+      const modoLanc = (l.getString('modo') || '').trim()
       if (modoLanc === 'individual') {
         const opcaoLanc = (l.getString('opcao') || '').toLowerCase()
         if (opcaoLanc === 'candidato') {
@@ -186,13 +202,22 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
         continue
       }
 
+      // v0.0.330 (CAUSA RAIZ do boletim zerado): campo json vazio/grava o texto
+      // "null" — getString devolve "null" (truthy), o || '[]' não entra,
+      // JSON.parse("null") devolve null e o `continue` antigo pulava TAMBÉM a
+      // soma dos agregados favoraveis/contrarios/abstencoes abaixo, zerando o
+      // boletim de itens regulares com votação 100% em papel (16/10/2026,
+      // xdsbv7ge3f97wc8). Tratamento: "null"/vazio → [] e NUNCA pular a soma
+      // dos agregados (a guarda temCandidatosEleicao já protege eleições).
+      const rawPorCand = l.getString('votos_por_candidato') || ''
       let porCand = []
       try {
-        porCand = JSON.parse(l.getString('votos_por_candidato') || '[]')
+        const t = rawPorCand.trim()
+        porCand = t === '' || t === 'null' ? [] : JSON.parse(t)
       } catch (_) {
         porCand = []
       }
-      if (!Array.isArray(porCand)) continue
+      if (!Array.isArray(porCand)) porCand = []
       const alvo = mapaItens[itemLanc].porCandidato
       for (let i = 0; i < porCand.length; i++) {
         if (typeof porCand[i] !== 'number' || isNaN(porCand[i])) continue
@@ -214,6 +239,21 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       const temCandidatosEleicao =
         Array.isArray(mapaItens[itemLanc].candidatos_eleicao) &&
         mapaItens[itemLanc].candidatos_eleicao.length > 0
+      // v0.0.330: lançamentos LEGADOS (pré-0065, modo='') não somam AGREGADOS —
+      // somar os favoraveis=12 deles dobraria a apuração da assembleia teste
+      // mt6dwxfs1t4zj64 (fav=5 → 17, os 12 já estão nas cédulas digitais).
+      // Só somam agregados os lançamentos do fluxo atual (modo='totais'), que
+      // a mesa lançou como CONTAGEM de papel paralela à urna — nunca os legados.
+      if (modoLanc !== 'totais') {
+        console.log(
+          '[apuracao_boletim v0.0.330] lanc=' +
+            l.id +
+            ' legado (modo="' +
+            modoLanc +
+            '") — agregados NÃO somados',
+        )
+        continue
+      }
       if (!temCandidatosEleicao) {
         const fav = Math.max(0, Math.round(l.getInt('favoraveis') || 0))
         const con = Math.max(0, Math.round(l.getInt('contrarios') || 0))
@@ -303,13 +343,13 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   // Lançamento físico por candidato (0055) entra na contagem porCandidato
   somarLancamentoFisicoCandidatos()
 
-  // v0.0.329: prova observável da apuração consolidada por item (diagnóstico
+  // v0.0.330: prova observável da apuração consolidada por item (diagnóstico
   // do boletim "zerado" com lançamentos físicos modo totais) — uma linha por
   // item no log de hooks do backend.
   try {
     for (let it of itensResultado) {
       console.log(
-        '[apuracao_boletim v0.0.329] item=' +
+        '[apuracao_boletim v0.0.330] item=' +
           it.id +
           ' ordem=' +
           it.ordem +
