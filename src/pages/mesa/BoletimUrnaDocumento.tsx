@@ -17,6 +17,7 @@ import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
 import { formatarCpf } from '@/lib/cpf'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
+import { consolidarFisicoDoItem } from '@/lib/consolidacaoFisico'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { Button } from '@/components/ui/button'
@@ -197,35 +198,30 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         Array.isArray(item.candidatos_eleicao) &&
         item.candidatos_eleicao.length > 0
       const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
+      // Físico = somatório de TODOS os lançamentos do item (0065: individuais
+      // + totais) — consolidarFisicoDoItem, mesma regra do hook
+      // apuracao_boletim.js. O loop antigo sobrescrevia a cada lançamento
+      // (last-wins) e ignorava o voto individual, inflando o Digital.
+      const fis = consolidarFisicoDoItem(item, lancamentosFisicos)
+      // item.votos do hook JÁ inclui os lançamentos físicos (itens regulares):
+      // Digital exibida = votos − físico — nunca somar físico de novo.
       porItem.set(item.id, {
         digital: {
-          favoravel: item.votos.favoravel,
-          contrario: item.votos.contrario,
-          abstencao: item.votos.abstencao,
+          favoravel: Math.max(0, (item.votos.favoravel || 0) - fis.favoraveis),
+          contrario: Math.max(0, (item.votos.contrario || 0) - fis.contrarios),
+          abstencao: Math.max(0, (item.votos.abstencao || 0) - fis.abstencoes),
         },
-        fisico: { favoraveis: 0, contrarios: 0, abstencoes: 0 },
+        fisico: {
+          favoraveis: fis.favoraveis,
+          contrarios: fis.contrarios,
+          abstencoes: fis.abstencoes,
+        },
+        lancamento: lancamentosFisicos.find((l) => l.item === item.id),
         eleicao: ehEleicao,
         candidatos: ehEleicao ? item.candidatos_eleicao : [],
         porCandidatoConsolidado: pc.map((p) => p.total || 0),
-        porCandidatoFisico: ehEleicao ? item.candidatos_eleicao.map(() => 0) : [],
+        porCandidatoFisico: ehEleicao ? [...fis.porCandidato] : [],
       })
-    }
-    for (const l of lancamentosFisicos) {
-      const c = porItem.get(l.item)
-      if (!c) continue
-      c.fisico = {
-        favoraveis: l.favoraveis || 0,
-        contrarios: l.contrarios || 0,
-        abstencoes: l.abstencoes || 0,
-      }
-      c.lancamento = l
-      if (c.eleicao) {
-        const porCand = normalizarVotosPorCandidato(l.votos_por_candidato)
-        porCand.forEach((v, i) => {
-          if (i >= c.porCandidatoFisico.length) c.porCandidatoFisico.push(0)
-          c.porCandidatoFisico[i] += v
-        })
-      }
     }
     return porItem
   }, [boletim, lancamentosFisicos])
@@ -1073,7 +1069,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Seção de Integridade Criptográfica e Cadeia de Custódia */}
-          <section className="my-2 font-sans break-inside-avoid">
+          <section className="my-2 font-sans">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-slate-700" /> 4. Integridade Criptográfica e
               Conferência da Urna
@@ -1140,7 +1136,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </section>
 
           {/* Seção 5: Consolidação Digital + Físico (migration 0053) */}
-          <section className="my-2 font-sans break-inside-avoid">
+          <section className="my-2 font-sans">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 border-b border-slate-300 pb-1 mb-2.5 flex items-center gap-1.5">
               <PenLine className="h-3.5 w-3.5 text-slate-700" /> 5. Consolidação dos Votos Físicos
               (Presencial em Papel) com a Urna Eletrônica
