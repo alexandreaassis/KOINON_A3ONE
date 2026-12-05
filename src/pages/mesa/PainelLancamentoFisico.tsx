@@ -16,7 +16,7 @@ import { Label } from '@/components/ui/label'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/hooks/use-toast'
-import { Save, RotateCcw, Loader2, PenLine, History } from 'lucide-react'
+import { Save, RotateCcw, Loader2, PenLine, History, ArchiveRestore } from 'lucide-react'
 
 interface TotaisItem {
   favoraveis: string
@@ -53,6 +53,11 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
   const [observacao, setObservacao] = useState('')
   const [salvando, setSalvando] = useState<string | null>(null)
   const [carregando, setCarregando] = useState(true)
+  // Migration 0067 — lançamento retroativo (assembleia PUBLICADA)
+  const ehPublicada = deliberacao.status === 'PUBLICADA'
+  const [retroativo, setRetroativo] = useState(false)
+  const [justificativaRetro, setJustificativaRetro] = useState('')
+  const justificativaValida = justificativaRetro.trim().length >= 10
 
   useEffect(() => {
     let cancel = false
@@ -103,6 +108,25 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
   const salvar = async (itemId: string) => {
     const item = itens.find((i) => i.id === itemId)
     if (!item) return
+    if (ehPublicada) {
+      if (!retroativo) {
+        toast({
+          title: 'Lançamento retroativo obrigatório',
+          description:
+            'Esta assembleia já está PUBLICADA: marque "Lançamento retroativo" para lançar.',
+          variant: 'destructive',
+        })
+        return
+      }
+      if (!justificativaValida) {
+        toast({
+          title: 'Justificativa obrigatória',
+          description: 'Informe a justificativa do lançamento retroativo (mínimo 10 caracteres).',
+          variant: 'destructive',
+        })
+        return
+      }
+    }
     setSalvando(itemId)
     try {
       if (ehItemEleicao(item)) {
@@ -115,6 +139,8 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
           abstencoes: 0,
           votosPorCandidato: arr,
           observacao: observacao.trim() || undefined,
+          retroativo: ehPublicada ? true : undefined,
+          retroativoJustificativa: ehPublicada ? justificativaRetro.trim() : undefined,
         })
         if (!resp.success) throw new Error(resp.message || 'Falha ao salvar lançamento.')
       } else {
@@ -126,6 +152,8 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
           contrarios: parseInt(t.contrarios || '0', 10) || 0,
           abstencoes: parseInt(t.abstencoes || '0', 10) || 0,
           observacao: observacao.trim() || undefined,
+          retroativo: ehPublicada ? true : undefined,
+          retroativoJustificativa: ehPublicada ? justificativaRetro.trim() : undefined,
         })
         if (!resp.success) throw new Error(resp.message || 'Falha ao salvar lançamento.')
       }
@@ -203,6 +231,52 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
         )}
       </div>
 
+      {ehPublicada && (
+        <Card className="border-violet-200 bg-violet-50">
+          <CardContent className="py-3 space-y-2.5">
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4 accent-[#0066FF]"
+                checked={retroativo}
+                onChange={(e) => setRetroativo(e.target.checked)}
+                aria-describedby="desc-retroativo"
+              />
+              <span className="text-sm">
+                <span className="font-semibold text-slate-900">Lançamento retroativo</span>
+                <span id="desc-retroativo" className="block text-xs text-slate-600">
+                  Esta assembleia já está <strong>PUBLICADA</strong>. Para registrar totais de
+                  cédulas de papel que não foram lançados na ocasião, marque esta opção — o
+                  lançamento fica marcado como retroativo na trilha de auditoria.
+                </span>
+              </span>
+            </label>
+            {retroativo && (
+              <div className="space-y-1">
+                <Label htmlFor="justificativa-retro" className="text-[11px]">
+                  Justificativa obrigatória (mínimo 10 caracteres — consta na trilha de auditoria)
+                </Label>
+                <Input
+                  id="justificativa-retro"
+                  value={justificativaRetro}
+                  onChange={(e) => setJustificativaRetro(e.target.value)}
+                  maxLength={500}
+                  autoComplete="off"
+                  aria-required="true"
+                  aria-invalid={!justificativaValida}
+                  placeholder="Ex.: cédulas de papel não lançadas na ocasião; resultado conferido e confirmado pela mesa"
+                />
+                <p className="text-[11px] text-slate-500">
+                  {justificativaValida
+                    ? 'Justificativa válida.'
+                    : `Faltam ${10 - justificativaRetro.trim().length} caracteres.`}
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       <div className="space-y-3">
         {itens.length === 0 && (
           <p className="text-sm text-slate-500">
@@ -277,6 +351,14 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
                     <span className="text-[11px] text-slate-500 flex items-center gap-1">
                       <History className="h-3 w-3" />
                       Último lançamento por {l.lancado_por || 'mesa'} — {l.created || ''}
+                      {l.retroativo && (
+                        <Badge
+                          variant="outline"
+                          className="ml-1 text-[10px] border-violet-300 text-violet-700 bg-violet-50"
+                        >
+                          Retroativo
+                        </Badge>
+                      )}
                     </span>
                   ) : (
                     <span className="text-[11px] text-slate-400">Sem lançamento físico ainda.</span>

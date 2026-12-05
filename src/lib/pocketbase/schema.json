@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-05T01:45:51.028Z",
+  "generatedAt": "2026-12-05T02:24:45.964Z",
   "collections": [
     {
       "name": "users",
@@ -952,7 +952,9 @@
             "presenca_removida",
             "cedula_anulada",
             "lancamento_fisico_individual",
-            "voto_alterado"
+            "voto_alterado",
+            "lancamento_fisico_alterado_retroativo",
+            "lancamento_fisico_registrado_retroativo"
           ]
         },
         {
@@ -3439,6 +3441,18 @@
         {
           "name": "atualizado_em",
           "type": "date",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "retroativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "retroativo_justificativa",
+          "type": "text",
           "required": false,
           "system": false
         }

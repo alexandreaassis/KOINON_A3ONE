@@ -19,6 +19,10 @@
  *   modo='individual', unidade + unidade_presenca (presença da assembleia) +
  *   opcao (favoravel/contrario/abstencao) ou candidato_indice. Cada unidade vota
  *   UMA vez por item (segundo lançamento da mesma unidade+item é recusado).
+ * - Migration 0067: lançamento RETROATIVO com status PUBLICADA — só quando
+ *   retroativo=true E justificativa >= 10 caracteres (campos retroativo e
+ *   retroativo_justificativa em lancamentos_fisicos; trilha em auditoria_events
+ *   com evento lancamento_fisico_registrado/alterado_retroativo).
  */
 
 // NOTA (JSVM/goja): todas as auxiliares vivem DENTRO de cada callback
@@ -72,6 +76,8 @@ routerAdd('GET', '/backend/v1/votos/lancamento-fisico/{deliberacaoId}', (e) => {
     lancado_por_id: l.getString('lancado_por_id') || '',
     valores_anteriores: l.getString('valores_anteriores') || '',
     observacao: l.getString('observacao') || '',
+    retroativo: l.getBool('retroativo'),
+    retroativo_justificativa: l.getString('retroativo_justificativa') || '',
     created: l.getString('created'),
     updated: l.getString('updated'),
   }))
@@ -178,11 +184,32 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
     return e.json(404, { success: false, message: 'Deliberação não encontrada.' })
   }
   const status = delib.getString('status')
-  if (!['EM_VOTACAO', 'APURADA', 'ABERTA'].includes(status)) {
+
+  // Migration 0067 — lançamento RETROATIVO em assembleia já PUBLICADA:
+  // exige explicitamente retroativo=true E justificativa de no mínimo 10
+  // caracteres. Sem isso, o bloqueio de PUBLICADA segue valendo.
+  const retroativo = body.retroativo === true || body.retroativo === 'true'
+  const justificativaRetro = (body.retroativoJustificativa || '').trim()
+  if (retroativo && justificativaRetro.length < 10) {
+    return e.json(400, {
+      success: false,
+      message: 'Justificativa obrigatória no lançamento retroativo (mínimo 10 caracteres).',
+      codigo: 'JUSTIFICATIVA_CURTA',
+    })
+  }
+  if (status === 'PUBLICADA' && !retroativo) {
     return e.json(400, {
       success: false,
       message:
-        'Lançamento só é permitido com deliberação aberta, em votação ou apurada (antes de publicar).',
+        'Assembleia PUBLICADA: lance como "Lançamento retroativo" informando a justificativa obrigatória.',
+      codigo: 'RETROATIVO_OBRIGATORIO',
+    })
+  }
+  if (!['EM_VOTACAO', 'APURADA', 'ABERTA', 'PUBLICADA'].includes(status)) {
+    return e.json(400, {
+      success: false,
+      message:
+        'Lançamento só é permitido com deliberação aberta, em votação, apurada (antes de publicar) ou publicada (modo retroativo).',
     })
   }
 
@@ -194,6 +221,13 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
   }
   if (itemRec.getString('deliberacao') !== deliberacaoId) {
     return e.json(400, { success: false, message: 'Item não pertence a esta deliberação.' })
+  }
+  if (status === 'PUBLICADA' && itemRec.getBool('informativo')) {
+    return e.json(400, {
+      success: false,
+      message: 'Item informativo (não deliberativo) não recebe voto — nem retroativo.',
+      codigo: 'ITEM_INFORMATIVO',
+    })
   }
 
   // Validação eleição: array deve ter um valor por candidato
@@ -257,6 +291,9 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
 
   // Helper inline: rótulo do fator de auditoria
   function rotuloFator() {
+    const prefixo = retroativo
+      ? 'LANÇAMENTO RETROATIVO (assembleia PUBLICADA) — '
+      : 'Lançamento manual pela mesa — '
     if (itemRec.getString('tipo_eleicao') === 'eleicao' && votosPorCandidato.length > 0) {
       let det = ''
       for (let i = 0; i < votosPorCandidato.length; i++) {
@@ -267,15 +304,18 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
         det += (det ? '; ' : '') + nomeCand + '=' + votosPorCandidato[i]
       }
       return (
-        'Lançamento manual pela mesa — item "' +
+        prefixo +
+        'item "' +
         itemRec.getString('titulo') +
         '" (por candidato: ' +
         det +
-        ')'
+        ')' +
+        (retroativo ? ' — justificativa: ' + justificativaRetro : '')
       )
     }
     return (
-      'Lançamento manual pela mesa — item "' +
+      prefixo +
+      'item "' +
       itemRec.getString('titulo') +
       '" (F:' +
       favoraveis +
@@ -283,7 +323,8 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
       contrarios +
       ' A:' +
       abstencoes +
-      ')'
+      ')' +
+      (retroativo ? ' — justificativa: ' + justificativaRetro : '')
     )
   }
 
@@ -307,11 +348,19 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
     rec.set('lancado_por_id', auth.id)
     rec.set('valores_anteriores', valoresAnteriores)
     rec.set('observacao', observacao)
+    rec.set('retroativo', retroativo)
+    rec.set('retroativo_justificativa', retroativo ? justificativaRetro : '')
     rec.set('atualizado_em', new Date().toISOString())
     txApp.save(rec)
 
     registrarAuditoriaLanc(txApp, {
-      evento: lancExistente ? 'lancamento_fisico_alterado' : 'lancamento_fisico_registrado',
+      evento: lancExistente
+        ? retroativo
+          ? 'lancamento_fisico_alterado_retroativo'
+          : 'lancamento_fisico_alterado'
+        : retroativo
+          ? 'lancamento_fisico_registrado_retroativo'
+          : 'lancamento_fisico_registrado',
       unidade: '',
       fator: rotuloFator(),
       dispositivo: 'painel-mesa',
@@ -322,7 +371,9 @@ routerAdd('POST', '/backend/v1/votos/lancamento-fisico', (e) => {
     success: true,
     message: lancExistente
       ? 'Lançamento atualizado (valores anteriores preservados na auditoria).'
-      : 'Lançamento registrado.',
+      : retroativo
+        ? 'Lançamento retroativo registrado com trilha de auditoria.'
+        : 'Lançamento registrado.',
   })
 })
 
@@ -409,11 +460,30 @@ routerAdd('POST', '/backend/v1/votos/lancamento-individual', (e) => {
     return e.json(404, { success: false, message: 'Deliberação não encontrada.' })
   }
   const status = delib.getString('status')
-  if (!['EM_VOTACAO', 'APURADA', 'ABERTA'].includes(status)) {
+
+  // Migration 0067: lançamento retroativo em assembleia PUBLICADA
+  const retroativoInd = body.retroativo === true || body.retroativo === 'true'
+  const justRetroInd = (body.retroativoJustificativa || '').trim()
+  if (retroativoInd && justRetroInd.length < 10) {
+    return e.json(400, {
+      success: false,
+      message: 'Justificativa obrigatória no lançamento retroativo (mínimo 10 caracteres).',
+      codigo: 'JUSTIFICATIVA_CURTA',
+    })
+  }
+  if (status === 'PUBLICADA' && !retroativoInd) {
     return e.json(400, {
       success: false,
       message:
-        'Lançamento individual só é permitido com deliberação aberta, em votação ou apurada (antes de publicar).',
+        'Assembleia PUBLICADA: lance como "Lançamento retroativo" informando a justificativa obrigatória.',
+      codigo: 'RETROATIVO_OBRIGATORIO',
+    })
+  }
+  if (!['EM_VOTACAO', 'APURADA', 'ABERTA', 'PUBLICADA'].includes(status)) {
+    return e.json(400, {
+      success: false,
+      message:
+        'Lançamento individual só é permitido com deliberação aberta, em votação, apurada (antes de publicar) ou publicada (modo retroativo).',
     })
   }
 
@@ -522,6 +592,8 @@ routerAdd('POST', '/backend/v1/votos/lancamento-individual', (e) => {
     rec.set('lancado_por', auth.getString('name') || auth.email() || auth.id)
     rec.set('lancado_por_id', auth.id)
     rec.set('observacao', observacao)
+    rec.set('retroativo', retroativoInd)
+    rec.set('retroativo_justificativa', retroativoInd ? justRetroInd : '')
     rec.set('atualizado_em', new Date().toISOString())
     txApp.save(rec)
 
@@ -535,16 +607,20 @@ routerAdd('POST', '/backend/v1/votos/lancamento-individual', (e) => {
           : '?')
     }
     registrarAuditoriaLanc(txApp, {
-      evento: 'lancamento_individual_registrado',
+      evento: retroativoInd
+        ? 'lancamento_fisico_registrado_retroativo'
+        : 'lancamento_individual_registrado',
       unidade: unidadeId,
       fator:
+        (retroativoInd ? 'LANÇAMENTO RETROATIVO (assembleia PUBLICADA) — ' : '') +
         'Lançamento individual pela mesa — item "' +
         itemRec.getString('titulo') +
         '" — unidade ' +
         (unidadeRec.getString('identificador') || unidadeId) +
         ' — opção: ' +
         rotuloOpcao +
-        (observacao ? ' — obs.: ' + observacao : ''),
+        (observacao ? ' — obs.: ' + observacao : '') +
+        (retroativoInd ? ' — justificativa: ' + justRetroInd : ''),
       dispositivo: 'painel-mesa',
     })
   })

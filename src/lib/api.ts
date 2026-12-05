@@ -221,6 +221,10 @@ export interface LancamentoFisicoRecord extends RecordModel {
   candidato_indice?: number | null
   lancado_por_id?: string
   atualizado_em?: string
+  /** Migration 0067 — lançamento retroativo em assembleia PUBLICADA */
+  retroativo?: boolean
+  /** Migration 0067 — justificativa obrigatória do lançamento retroativo */
+  retroativo_justificativa?: string
 }
 
 /** true quando o lançamento é o modo legado por totais (ou registro antigo sem modo) */
@@ -2875,6 +2879,10 @@ export const api = {
     opcao?: 'favoravel' | 'contrario' | 'abstencao' | 'candidato'
     /** Migration 0065 — índice em candidatos_eleicao quando opcao='candidato' */
     candidatoIndice?: number
+    /** Migration 0067 — lançamento retroativo em assembleia PUBLICADA */
+    retroativo?: boolean
+    /** Migration 0067 — justificativa obrigatória (mín. 10 caracteres) */
+    retroativoJustificativa?: string
   }): Promise<{ success: boolean; message: string }> {
     return pb.send('/backend/v1/votos/lancamento-fisico', {
       method: 'POST',
