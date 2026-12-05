@@ -474,7 +474,10 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   })
 
   // --- 4. Integridade criptográfica (mesmo conteúdo do PDF/impresso) ---------
-  const hashUrna = ap.hashRaizUrna || deliberacao?.hash_raiz || '—'
+  // Hash raiz honesto (v0.0.329): hash zerado = assembleia sem urna digital —
+  // imprime rótulo honesto em vez de 64 zeros (espelha BoletimUrnaDocumento.tsx).
+  const hashUrnaBruto = (ap.hashRaizUrna || deliberacao?.hash_raiz || '').trim()
+  const semUrnaDigital = /^0{64}$/.test(hashUrnaBruto)
   const integridadeValida = ap.integridadeMatematica
   partes.push(pTituloSecao('4. Integridade Criptográfica e Conferência da Urna'))
   partes.push(
@@ -497,24 +500,49 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
       espacoDepois: 40,
     }),
   )
-  partes.push(
-    pTexto('Hash Raiz da Urna Eletrônica (Transcrição Obrigatória em Ata de Assembleia):', {
-      tamanho: 14,
-      fonte: FONTE_SANS,
-      cor: COR_CINZA,
-      maiusculas: true,
-      espacoDepois: 20,
-    }),
-  )
-  partes.push(
-    pTexto(hashUrna, {
-      bold: true,
-      tamanho: 14,
-      fonte: 'Consolas',
-      cor: '0F172A',
-      espacoDepois: 60,
-    }),
-  )
+  if (semUrnaDigital) {
+    partes.push(
+      pTexto('Urna Eletrônica: não utilizada nesta assembleia', {
+        bold: true,
+        tamanho: 14,
+        fonte: FONTE_SANS,
+        cor: '0F172A',
+        maiusculas: true,
+        espacoDepois: 20,
+      }),
+    )
+    partes.push(
+      pTexto(
+        'Votação registrada integralmente nos lançamentos físicos da mesa — trilha auditável dos lançamentos em /mesa/auditoria (hash de custódia SHA-256 por lançamento). Não há hash raiz de urna digital a transcrever em ata.',
+        {
+          bold: true,
+          tamanho: 14,
+          fonte: FONTE_SANS,
+          cor: '0F172A',
+          espacoDepois: 60,
+        },
+      ),
+    )
+  } else {
+    partes.push(
+      pTexto('Hash Raiz da Urna Eletrônica (Transcrição Obrigatória em Ata de Assembleia):', {
+        tamanho: 14,
+        fonte: FONTE_SANS,
+        cor: COR_CINZA,
+        maiusculas: true,
+        espacoDepois: 20,
+      }),
+    )
+    partes.push(
+      pTexto(hashUrnaBruto || '—', {
+        bold: true,
+        tamanho: 14,
+        fonte: 'Consolas',
+        cor: '0F172A',
+        espacoDepois: 60,
+      }),
+    )
+  }
   // Quadro de conferência: PARTICIPANTES (presenças da mesa, não só a urna
   // digital), CÉDULAS depositadas × esperado e CONFERÊNCIA matemática.
   partes.push(

@@ -428,8 +428,16 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     )
   }
 
-  const hashUrna = boletim.apuracao.hashRaizUrna || deliberacao?.hash_raiz || '—'
   const integridadeValida = boletim.apuracao.integridadeMatematica
+
+  // Hash raiz honesto (v0.0.329): numa assembleia sem cédulas digitais o
+  // hash_raiz da urna vale a sequência de 64 zeros (urna vazia). Imprimir
+  // zeros no documento oficial sugere urna comprometida — quando não há
+  // urna digital, o boletim exibe rótulo honesto apontando para a trilha
+  // dos lançamentos físicos da mesa (fonte única da apuração).
+  const hashUrnaBruto = (boletim.apuracao.hashRaizUrna || deliberacao?.hash_raiz || '').trim()
+  const semUrnaDigital = /^0{64}$/.test(hashUrnaBruto)
+  const hashUrna = semUrnaDigital ? '' : hashUrnaBruto || '—'
 
   return (
     <div className="min-h-screen bg-slate-200/70 text-slate-900 print:bg-white print:p-0">
@@ -1095,14 +1103,30 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 </span>
               </div>
 
-              {/* Hash Raiz em destaque */}
+              {/* Hash Raiz em destaque — ou rótulo honesto quando a assembleia
+                 não teve urna digital (hash zerado, v0.0.329) */}
               <div className="mt-3">
-                <span className="text-[10px] uppercase font-bold text-slate-600 block tracking-wider">
-                  Hash Raiz da Urna Eletrônica (Transcrição Obrigatória em Ata de Assembleia):
-                </span>
-                <p className="font-mono text-[11px] font-bold text-slate-950 bg-white p-2 border border-slate-400 mt-1 break-all select-all">
-                  {hashUrna}
-                </p>
+                {semUrnaDigital ? (
+                  <>
+                    <span className="text-[10px] uppercase font-bold text-slate-600 block tracking-wider">
+                      Urna Eletrônica: não utilizada nesta assembleia
+                    </span>
+                    <p className="text-[11px] font-bold text-slate-900 bg-white p-2 border border-slate-400 mt-1">
+                      Votação registrada integralmente nos lançamentos físicos da mesa — trilha
+                      auditável dos lançamentos em /mesa/auditoria (hash de custódia SHA-256 por
+                      lançamento). Não há hash raiz de urna digital a transcrever em ata.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <span className="text-[10px] uppercase font-bold text-slate-600 block tracking-wider">
+                      Hash Raiz da Urna Eletrônica (Transcrição Obrigatória em Ata de Assembleia):
+                    </span>
+                    <p className="font-mono text-[11px] font-bold text-slate-950 bg-white p-2 border border-slate-400 mt-1 break-all select-all">
+                      {hashUrna}
+                    </p>
+                  </>
+                )}
               </div>
 
               {/* Conferência matemática cédulas vs comparecimento */}

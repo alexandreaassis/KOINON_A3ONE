@@ -125,6 +125,22 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   let cadeiaValida = true
   let ultimoHash = '0000000000000000000000000000000000000000000000000000000000000000'
 
+  // v0.0.329: marcador de versão da lógica de apuração — prova observável de
+  // qual lógica está em execução no backend (sintoma "boletim zerado" com dados
+  // íntegros precisava de prova real da resposta, não de teoria de cache).
+  try {
+    console.log(
+      '[apuracao_boletim v0.0.329] deliberacaoId=' +
+        deliberacaoId +
+        ' itens=' +
+        itens.length +
+        ' cedulas=' +
+        cedulas.length +
+        ' comparecimentos=' +
+        comparecimentos.length,
+    )
+  } catch (_) {}
+
   // Helper inline: soma lançamento físico por candidato (0055) ao porCandidato do item
   function somarLancamentoFisicoCandidatos() {
     let lancs = []
@@ -188,9 +204,17 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       // Soma TAMBÉM os agregados do lançamento físico (favoráveis/contrários/
       // abstenções) aos votos do item REGULAR — antes entravam só no
       // porCandidato e itens regulares com votação 100% em papel saíam zerados
-      // no boletim. Em item de ELEIÇÃO esses agregados não se aplicam (a
-      // apuração é por candidato, via votos_por_candidato acima).
-      if (mapaItens[itemLanc].tipo_eleicao !== 'eleicao') {
+      // no boletim. Em item de ELEIÇÃO COM CANDIDATOS esses agregados não se
+      // aplicam (a apuração é por candidato, via votos_por_candidato acima).
+      // v0.0.329: a guarda anterior comparava tipo_eleicao !== 'eleicao'
+      // diretamente, mas o campo pode vir com valor residual/outro texto
+      // (item regular criado por formulário) — o critério correto é TER
+      // candidatos: assembleia 16/10/2026 (xdsbv7ge3f97wc8) tinha
+      // tipo_eleicao='' e caía fora da soma (boletim zerado).
+      const temCandidatosEleicao =
+        Array.isArray(mapaItens[itemLanc].candidatos_eleicao) &&
+        mapaItens[itemLanc].candidatos_eleicao.length > 0
+      if (!temCandidatosEleicao) {
         const fav = Math.max(0, Math.round(l.getInt('favoraveis') || 0))
         const con = Math.max(0, Math.round(l.getInt('contrarios') || 0))
         const abs = Math.max(0, Math.round(l.getInt('abstencoes') || 0))
@@ -278,6 +302,30 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
 
   // Lançamento físico por candidato (0055) entra na contagem porCandidato
   somarLancamentoFisicoCandidatos()
+
+  // v0.0.329: prova observável da apuração consolidada por item (diagnóstico
+  // do boletim "zerado" com lançamentos físicos modo totais) — uma linha por
+  // item no log de hooks do backend.
+  try {
+    for (let it of itensResultado) {
+      console.log(
+        '[apuracao_boletim v0.0.329] item=' +
+          it.id +
+          ' ordem=' +
+          it.ordem +
+          ' tipo_eleicao=[' +
+          it.tipo_eleicao +
+          '] fav=' +
+          it.votos.favoravel +
+          ' con=' +
+          it.votos.contrario +
+          ' abst=' +
+          it.votos.abstencao +
+          ' total=' +
+          it.votos.total,
+      )
+    }
+  } catch (_) {}
 
   // Integridade: cédulas total deve ser igual a comparecimentos * quantidade de itens
   // Apuração conta apenas cédulas de itens DELIBERATIVOS — cédulas de item
