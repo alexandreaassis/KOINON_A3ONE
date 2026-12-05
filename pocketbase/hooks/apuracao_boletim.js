@@ -8,11 +8,24 @@
  * - Hash raiz da urna
  * - Lista de presenças (remoto vs presencial)
  *
+ * v0.0.332: REVERTE a regra de v0.0.330 que excluía lançamentos LEGADOS
+ * (modo='', pré-0065) da soma dos agregados — essa regra era uma REGRESSÃO
+ * confirmada (mt6dwxfs1t4zj64: itens 2 e 3 caíram de 17 para 5 favoráveis,
+ * pois o 12 físico legado deixou de somar aos 5 digitais). A migration 0065
+ * documenta "registro antigo sem valor = totais" — modo='' é TOTAIS legado,
+ * não "não totais". Agora somam como totais os lançamentos que carregam
+ * VALORES (agregados > 0 OU votos_por_candidato não vazio); o modo
+ * 'individual' (0065) segue contando 1 voto por unidade e NUNCA soma
+ * agregados. Sem dupla contagem: o POST do fluxo modo-totais ATUALIZA o
+ * lançamento existente do item (não coexiste legado + totais do mesmo item).
+ *
  * v0.0.330: falha na consulta de lancamentos_fisicos dentro de
  * somarLancamentoFisicoCandidatos deixa de ser engolida — o catch agora
  * registra '[apuracao_boletim] ERRO ao consultar lancamentos_fisicos: ...'
  * e a contagem de lançamentos encontrados é logada (prova observável).
  * Se a consulta falhar, o erro aparece no log de hooks em vez de engolir.
+ * MANTIDAS: json "null"/vazio → [] SEM abortar a soma; itens informativos
+ * fora de totalCedulas/esperadoCedulas; log por item com marcador.
  *
  * v0.0.323: agregados modo='totais' (favoraveis/contrarios/abstencoes) —
  * incluindo lançamentos RETROATIVOS (retroativo=true, ex.: assembleia
@@ -131,12 +144,12 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   let cadeiaValida = true
   let ultimoHash = '0000000000000000000000000000000000000000000000000000000000000000'
 
-  // v0.0.330: marcador de versão da lógica de apuração — prova observável de
+  // v0.0.332: marcador de versão da lógica de apuração — prova observável de
   // qual lógica está em execução no backend (sintoma "boletim zerado" com dados
   // íntegros precisava de prova real da resposta, não de teoria de cache).
   try {
     console.log(
-      '[apuracao_boletim v0.0.330] deliberacaoId=' +
+      '[apuracao_boletim v0.0.332] deliberacaoId=' +
         deliberacaoId +
         ' itens=' +
         itens.length +
@@ -162,7 +175,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       // v0.0.330: prova observável da consulta de lançamentos físicos —
       // xdsbv7ge3f97wc8 deve mostrar 2 lançamentos (ld307i579tt3zop,
       // 78lfb1o06x1xxwm) para os itens 1 e 2.
-      console.log('[apuracao_boletim v0.0.330] lancamentos encontrados=' + lancs.length)
+      console.log('[apuracao_boletim v0.0.332] lancamentos encontrados=' + lancs.length)
     } catch (err) {
       // v0.0.330: NÃO engolir a falha — sem este log, uma consulta quebrada
       // (assinatura, campo, binding no JSVM) pareceria boletim zerado.
@@ -176,9 +189,13 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       // Voto INDIVIDUAL por unidade (0065): 1 lançamento = 1 voto da unidade.
       // Grava a opção (favoravel/contrario/abstencao) ou o candidato_indice —
       // os agregados favoraveis/contrarios/abstencoes valem 0 nesse modo.
-      // v0.0.330: SEM coerce de modo vazio→'totais' — lançamento LEGADO pré-0065
-      // grava modo='' e NÃO é contagem de papel do fluxo atual; tratá-lo como
-      // totais dobraria a apuração (mt6dwxfs1t4zj64: fav=5 → 17).
+      // v0.0.332: modo='' (LEGADO pré-0065) VOLTA a ser tratado como totais —
+      // a migration 0065 documenta "registro antigo sem valor = totais". A
+      // regra de v0.0.330 que os excluía era uma regressão: o lançamento
+      // físico de 12 favoráveis da assembleia teste mt6dwxfs1t4zj64 deixou de
+      // somar aos 5 digitais (itens 2 e 3 caíram de 17 para 5). Não há risco
+      // de dobro: o POST modo-totais ATUALIZA o lançamento existente do item,
+      // então legado e totais nunca coexistem para o mesmo item.
       const modoLanc = (l.getString('modo') || '').trim()
       if (modoLanc === 'individual') {
         const opcaoLanc = (l.getString('opcao') || '').toLowerCase()
@@ -239,25 +256,31 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       const temCandidatosEleicao =
         Array.isArray(mapaItens[itemLanc].candidatos_eleicao) &&
         mapaItens[itemLanc].candidatos_eleicao.length > 0
-      // v0.0.330: lançamentos LEGADOS (pré-0065, modo='') não somam AGREGADOS —
-      // somar os favoraveis=12 deles dobraria a apuração da assembleia teste
-      // mt6dwxfs1t4zj64 (fav=5 → 17, os 12 já estão nas cédulas digitais).
-      // Só somam agregados os lançamentos do fluxo atual (modo='totais'), que
-      // a mesa lançou como CONTAGEM de papel paralela à urna — nunca os legados.
-      if (modoLanc !== 'totais') {
+      // v0.0.332: lançamentos LEGADOS (pré-0065, modo='') com VALORES gravados
+      // voltam a somar como totais (regressão de v0.0.330: mt6dwxfs1t4zj64
+      // itens 2 e 3 caíram de 17 para 5 favoráveis). Somam agregados os
+      // lançamentos modo='totais' E os legados modo='' que carregam valores
+      // (favoraveis/contrarios/abstencoes > 0 OU votos_por_candidato não
+      // vazio) — a migration 0065 define "registro antigo sem valor = totais".
+      // Um legado TODO-ZERADO (fav=con=abs=0 E sem porCandidato) não soma —
+      // mas o item dele segue recebendo o porCandidato/individual quando
+      // houver. Sem dupla contagem: o POST do fluxo modo-totais atualiza o
+      // lançamento existente do item, então legado e totais nunca coexistem.
+      const fav = Math.max(0, Math.round(l.getInt('favoraveis') || 0))
+      const con = Math.max(0, Math.round(l.getInt('contrarios') || 0))
+      const abs = Math.max(0, Math.round(l.getInt('abstencoes') || 0))
+      const temValores = porCand.length > 0 || fav > 0 || con > 0 || abs > 0
+      if (modoLanc !== 'totais' && !temValores) {
         console.log(
-          '[apuracao_boletim v0.0.330] lanc=' +
+          '[apuracao_boletim v0.0.332] lanc=' +
             l.id +
             ' legado (modo="' +
             modoLanc +
-            '") — agregados NÃO somados',
+            '") SEM valores — agregados não somados',
         )
         continue
       }
       if (!temCandidatosEleicao) {
-        const fav = Math.max(0, Math.round(l.getInt('favoraveis') || 0))
-        const con = Math.max(0, Math.round(l.getInt('contrarios') || 0))
-        const abs = Math.max(0, Math.round(l.getInt('abstencoes') || 0))
         mapaItens[itemLanc].votos.favoravel += fav
         mapaItens[itemLanc].votos.contrario += con
         mapaItens[itemLanc].votos.abstencao += abs
@@ -349,7 +372,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   try {
     for (let it of itensResultado) {
       console.log(
-        '[apuracao_boletim v0.0.330] item=' +
+        '[apuracao_boletim v0.0.332] item=' +
           it.id +
           ' ordem=' +
           it.ordem +
