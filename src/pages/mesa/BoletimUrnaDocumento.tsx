@@ -546,7 +546,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Calendar className="h-3 w-3 text-slate-500" />
-                  Abertura: {formatarDataHora(deliberacao?.data_inicio || deliberacao?.created)}
+                  {/* Abertura = data_inicio (data da REUNIÃO) — nunca cair para
+                     created (data de CADASTRO da assembleia no sistema). Se
+                     data_inicio estiver vazia, mostra "Não informada". */}
+                  Abertura:{' '}
+                  {deliberacao?.data_inicio
+                    ? formatarDataHora(deliberacao.data_inicio)
+                    : 'Não informada'}
                 </span>
                 {deliberacao?.data_fim && (
                   <span className="inline-flex items-center gap-1">

@@ -251,7 +251,7 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   )
   partes.push(
     pTexto(
-      `Plenário Híbrido (Presencial no Salão Social e Remoto Online)  •  Abertura: ${formatarDataHoraDocx(deliberacao?.data_inicio || deliberacao?.created)}${deliberacao?.data_fim ? `  •  Encerramento: ${formatarDataHoraDocx(deliberacao.data_fim)}` : ''}`,
+      `Plenário Híbrido (Presencial no Salão Social e Remoto Online)  •  Abertura: ${deliberacao?.data_inicio ? formatarDataHoraDocx(deliberacao.data_inicio) : 'Não informada'}${deliberacao?.data_fim ? `  •  Encerramento: ${formatarDataHoraDocx(deliberacao.data_fim)}` : ''}`,
       { tamanho: 16, fonte: FONTE_SANS, cor: '334155', alinhamento: 'center', espacoDepois: 180 },
     ),
   )
