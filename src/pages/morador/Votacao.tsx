@@ -9,6 +9,7 @@ import {
   type ItemPautaRecord,
   type ComparecimentoRecord,
   type CredenciamentoRecord,
+  type ComprovanteRecord,
 } from '@/lib/api'
 import { formatarIdentificadorUnidade, formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
 import {
@@ -34,6 +35,10 @@ import {
 } from '@/components/ui/dialog'
 import { toast } from '@/hooks/use-toast'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
+import {
+  lerSessaoAlterarVoto,
+  limparSessaoAlterarVoto,
+} from '@/components/morador/BotaoAlterarVoto'
 import { formatarCpf, validarCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
 import {
   Vote,
@@ -104,6 +109,13 @@ export const VotacaoPage: React.FC = () => {
     dataHora: string
   } | null>(null)
 
+  // MODO ALTERAÇÃO (hook votos_alterar.js): a flag vem da sessão gravada pelo
+  // diálogo "Alterar meu voto" no /recibo ou /minha-situacao. Nela a cabine
+  // pré-marca as escolhas anteriores da unidade e a submissão grava via
+  // api.alterarVoto (anula as cédulas antigas e emite recibo novo).
+  const [modoAlteracao, setModoAlteracao] = useState(false)
+  const [prevSelecionadas, setPrevSelecionadas] = useState<Record<string, string>>({})
+
   // Lista de todas as assembleias EM_VOTACAO (pode haver mais de uma simultânea)
   const [deliberacoesAbertas, setDeliberacoesAbertas] = useState<DeliberacaoRecord[]>([])
 
@@ -171,6 +183,67 @@ export const VotacaoPage: React.FC = () => {
     }
   }, [unidadeSelecionada])
 
+  // MODO ALTERAÇÃO: ler a flag de re-votação no carregamento da cabine e abrir
+  // direto na assembleia em que o voto vai ser alterado. As escolhas anteriores
+  // da unidade são reconstruídas a partir das CÉDULAS VÁLIDAS (recibo do último
+  // comprovante não anulado — mesmo dado que o recibo antigo aponta) e
+  // pré-marcadas na cabine.
+  useEffect(() => {
+    if (!unidadeSelecionada || carregando) return
+    const idAlvo = lerSessaoAlterarVoto()
+    if (!idAlvo) return
+    const alvo = deliberacoesAbertas.find((d) => d.id === idAlvo)
+    if (!alvo) {
+      // A assembleia saiu de EM_VOTACAO: a alteração não é mais possível.
+      limparSessaoAlterarVoto()
+      return
+    }
+    if (alvo.id !== deliberacao?.id) {
+      setDeliberacao(alvo)
+      return
+    }
+    setModoAlteracao(true)
+    // Pré-marcar as escolhas anteriores (cédulas válidas do último recibo).
+    let ativo = true
+    const premarcar = async () => {
+      try {
+        // O recibo antigo fica anulado após a alteração; o último comprovante
+        // não anulado é o voto vigente — é dele que se copia a escolha.
+        const comps = (
+          await api.getComprovantesPorUnidade(unidadeSelecionada.id).catch(() => [])
+        ).filter((c: ComprovanteRecord) => c.deliberacao === alvo.id)
+        if (!ativo) return
+        let valido: ComprovanteRecord | null = null
+        for (let i = comps.length - 1; i >= 0; i--) {
+          const resp = await api.getCedulaPorRecibo(comps[i].codigo_conferencia).catch(() => null)
+          if (resp?.cedulas?.some((ced) => !ced.anulada)) {
+            valido = comps[i]
+            break
+          }
+        }
+        if (!valido) return
+        const resp = await api.getCedulaPorRecibo(valido.codigo_conferencia).catch(() => null)
+        if (!ativo || !resp?.cedulas?.length) return
+        const prev: Record<string, string> = {}
+        for (const ced of resp.cedulas) {
+          if (ced.anulada) continue
+          const opcao = String(ced.opcao || '').trim()
+          if (!opcao) continue
+          prev[ced.item] = opcao
+        }
+        setPrevSelecionadas(prev)
+      } catch {
+        // silencioso
+      }
+    }
+    premarcar()
+    return () => {
+      ativo = false
+    }
+  }, [unidadeSelecionada, carregando, deliberacoesAbertas, deliberacao?.id])
+  // (a lista de dependências inclui deliberacao?.id para reexecutar quando a
+  // assembleia-alvo da re-votação se torna a selecionada)
+
   // Dados da assembleia selecionada (itens, comparecimento, presenças) —
   // sempre amarrados à deliberação escolhida, nunca mesclados entre assembleias.
   useEffect(() => {
@@ -216,8 +289,14 @@ export const VotacaoPage: React.FC = () => {
   const trocarDeliberacao = (id: string) => {
     if (id === deliberacao?.id) return
     const alvo = deliberacoesAbertas.find((d) => d.id === id) || null
+    // Saiu da assembleia que estava em modo alteração? A sessão é por
+    // deliberação (a flag carrega um id): só mantém o modo se for a mesma.
+    if (modoAlteracao && alvo?.id !== lerSessaoAlterarVoto()) {
+      setModoAlteracao(false)
+    }
     setDeliberacao(alvo)
     setVotosSelecionados({})
+    setPrevSelecionadas({})
     setTokenVoto(null)
     setSessaoId(null)
     setOtpCodigo('')
@@ -235,6 +314,36 @@ export const VotacaoPage: React.FC = () => {
     setIsPresencial(false)
   }
 
+  // MODO ALTERAÇÃO: aplicar as escolhas anteriores (pré-marcadas) como votos
+  // iniciais da cabine — o usuário pode mudar cada um antes de confirmar.
+  // Roda quando itensPauta chega (o item de eleição precisa dos cargos, e a
+  // chave da cabine é `${itemId}::${cargo}` por cargo, não itemId puro).
+  useEffect(() => {
+    if (!modoAlteracao || Object.keys(prevSelecionadas).length === 0) return
+    if (itensPauta.length === 0) return
+    setVotosSelecionados((atual) => {
+      const base = { ...atual }
+      for (const itemId of Object.keys(prevSelecionadas)) {
+        const item = itensPauta.find((i) => i.id === itemId)
+        if (!item) continue
+        const opcao = prevSelecionadas[itemId]
+        if (!opcao) continue
+        if (item.tipo_eleicao === 'eleicao') {
+          // Eleição: a opção gravada é `candidato:eleicao_<cargoSlug>-<idx>`.
+          // Repor em TODOS os cargos cuja escolha anterior coincide (a cédula
+          // grava uma linha por cargo, então o recibo pode ter mais de uma).
+          const m = opcao.match(/^candidato:eleicao_(.+)-(\d+)$/)
+          if (m) {
+            const chave = `${itemId}::${m[1]}`
+            if (!base[chave]) base[chave] = opcao as OpcaoVoto
+          }
+        } else if (!base[itemId]) {
+          base[itemId] = opcao as OpcaoVoto
+        }
+      }
+      return base
+    })
+  }, [modoAlteracao, prevSelecionadas, itensPauta])
   // Timer regressivo do OTP (5 minutos)
   useEffect(() => {
     if (passo !== '2fa_otp' || segundosRestantes <= 0) return
@@ -499,13 +608,27 @@ export const VotacaoPage: React.FC = () => {
         }
       }
 
-      const resp = await api.registrarVoto({
-        tokenVoto: tokenVoto,
-        deliberacaoId: deliberacao.id,
-        votos: listaVotos,
-        dispositivoId: navigator.userAgent,
-        declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
-      })
+      const emModoAlteracao = modoAlteracao
+
+      const resp = await (emModoAlteracao
+        ? api.alterarVoto({
+            deliberacaoId: deliberacao.id,
+            votos: listaVotos,
+            dispositivoId: navigator.userAgent,
+            declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
+          })
+        : api.registrarVoto({
+            tokenVoto: tokenVoto,
+            deliberacaoId: deliberacao.id,
+            votos: listaVotos,
+            dispositivoId: navigator.userAgent,
+            declaracaoRepresentanteLegal: exigeDeclaracaoRepresentante ? true : undefined,
+          }))
+
+      if (emModoAlteracao) {
+        limparSessaoAlterarVoto()
+        setModoAlteracao(false)
+      }
 
       setResultadoRecibo({
         reciboCodigo: resp.reciboCodigo,
@@ -524,9 +647,18 @@ export const VotacaoPage: React.FC = () => {
       }
 
       toast({
-        title: 'Voto registrado na urna',
-        description: 'Seu voto foi criptografado e computado com sucesso.',
+        title: emModoAlteracao ? 'Voto alterado na urna' : 'Voto registrado na urna',
+        description: emModoAlteracao
+          ? 'Seu voto anterior foi anulado e o novo voto foi computado com sucesso.'
+          : 'Seu voto foi criptografado e computado com sucesso.',
       })
+
+      if (emModoAlteracao) {
+        // Vai direto ao Recibo do NOVO voto (o hook devolve recibo novo; o
+        // antigo passa a constar como anulado na tela de recibo).
+        navigate('/recibo')
+        return
+      }
     } catch (err: any) {
       console.error('Erro ao registrar cédulas:', err)
 
@@ -537,14 +669,32 @@ export const VotacaoPage: React.FC = () => {
         // silencioso
       }
 
+      const status409 =
+        err?.status === 409 ||
+        err?.response?.status === 409 ||
+        (getErrorMessage(err) || '').toLowerCase().includes('não está em votação')
+
       const mensagemErro =
         getErrorMessage(err) || err?.message || 'Não foi possível gravar o voto na urna.'
 
-      toast({
-        title: 'Falha no Registro',
-        description: mensagemErro,
-        variant: 'destructive',
-      })
+      if (status409 && modoAlteracao) {
+        // A assembleia saiu de EM_VOTACAO enquanto a cabine estava aberta:
+        // não há nada a alterar — limpa a sessão e fica na cabine (sem
+        // redirecionar para recibo, que não existiria para este novo voto).
+        limparSessaoAlterarVoto()
+        setModoAlteracao(false)
+        toast({
+          title: 'Votação encerrada',
+          description: 'A votação já foi encerrada — não é possível alterar o voto agora.',
+          variant: 'destructive',
+        })
+      } else {
+        toast({
+          title: 'Falha no Registro',
+          description: mensagemErro,
+          variant: 'destructive',
+        })
+      }
     } finally {
       setEnviandoVoto(false)
     }
@@ -556,8 +706,9 @@ export const VotacaoPage: React.FC = () => {
     return <AvisoSemUnidadeVinculada modulo="Votação" />
   }
 
-  // Casos impeditivos de votação
-  if (jaVotou && passo !== 'concluido') {
+  // Casos impeditivos de votação — em modo ALTERAÇÃO o voto anterior não
+  // impede: a cabine segue o fluxo 2FA normal e a submissão usa a rota de alteração.
+  if (jaVotou && passo !== 'concluido' && !modoAlteracao) {
     return (
       <div className="max-w-2xl mx-auto py-8 space-y-6">
         {/* Com várias assembleias abertas, permite escolher outra mesmo com voto já computado nesta */}
@@ -933,6 +1084,18 @@ export const VotacaoPage: React.FC = () => {
       {/* ================= PASSO 3: CABINE DE VOTAÇÃO ================= */}
       {passo === 'cabine' && deliberacao && (
         <div className="space-y-6">
+          {/* MODO ALTERAÇÃO: aviso claro no topo da cabine */}
+          {modoAlteracao && (
+            <Alert className="border-amber-300 bg-amber-50 text-amber-950">
+              <ShieldAlert className="h-4 w-4 text-amber-600" />
+              <AlertTitle className="text-sm font-bold">Você está alterando seu voto</AlertTitle>
+              <AlertDescription className="text-xs">
+                Seu voto anterior será anulado e substituído pelo novo. Ao confirmar, um novo recibo
+                será emitido e o anterior ficará registrado como anulado.
+              </AlertDescription>
+            </Alert>
+          )}
+
           {/* Cabeçalho da Deliberação */}
           <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-xs">
             <div className="flex items-center justify-between gap-2 mb-2">
