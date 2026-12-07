@@ -401,6 +401,10 @@ export const VotacaoPage: React.FC = () => {
         unidadeId: unidadeSelecionada.id,
         cpf: cpf,
         deliberacaoId: deliberacao.id,
+        // Re-votação: a flag da sessão (koinon:alterar_voto) chega ao otp/send,
+        // que isenta o bloqueio de comparecimento único quando a unidade tem
+        // voto anterior (sessão consumida) e a assembleia está EM_VOTACAO.
+        alterarVoto: modoAlteracao && lerSessaoAlterarVoto() === deliberacao.id,
       })
 
       setSessaoId(resp.sessaoId)

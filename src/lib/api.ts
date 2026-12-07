@@ -1516,7 +1516,13 @@ export const api = {
 
   // Hooks do Backend
   // 1. Enviar OTP
-  async enviarOtp(dados: { unidadeId: string; cpf: string; deliberacaoId: string }) {
+  async enviarOtp(dados: {
+    unidadeId: string
+    cpf: string
+    deliberacaoId: string
+    /** Re-votação (hook votos_alterar.js): isenta o bloqueio de comparecimento único no otp/send */
+    alterarVoto?: boolean
+  }) {
     return pb.send<{
       success: boolean
       sessaoId: string

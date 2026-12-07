@@ -97,48 +97,106 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
     })
   }
 
-  // 3. Verificar se já votou (comparecimentos)
-  try {
-    const comps = e.app.findRecordsByFilter(
-      'comparecimentos',
-      'deliberacao = {:delib} && unidade = {:unidade}',
-      '',
-      1,
-      0,
-      { delib: deliberacaoId, unidade: unidadeId },
-    )
-    if (comps && comps.length > 0) {
-      return e.json(400, {
-        success: false,
-        message: 'O voto desta unidade já foi registrado nesta deliberação.',
-      })
+  // 3. Verificar se já votou (comparecimentos) — bloqueio do voto DUPLICADO.
+  // Exceção (re-votação, hook votos_alterar.js): a cabine pede o OTP com
+  // alterarVoto=true (sessão koinon:alterar_voto) E a unidade tem sessão
+  // consumida nesta deliberação (prova do voto anterior). Nesse caso o
+  // comparecimento existente não bloqueia o 2FA — o novo lote será gravado
+  // por /backend/v1/votos/alterar, que anula as cédulas antigas. Sem a flag,
+  // o bloqueio abaixo continua valendo (voto normal de quem já votou).
+  const pediuAlteracao = !!body.alterarVoto
+  let temSessaoConsumida = false
+  let temSessaoConsumidaOutroUsuario = false
+  if (pediuAlteracao) {
+    try {
+      const consumidas = e.app.findRecordsByFilter(
+        'sessoes',
+        "user = {:u} && deliberacao = {:d} && status = 'consumida'",
+        '-created',
+        1,
+        0,
+        { u: authRecord.id, d: deliberacaoId },
+      )
+      temSessaoConsumida = !!(consumidas && consumidas.length > 0)
+    } catch (_) {}
+    if (!temSessaoConsumida) {
+      // A unidade votou por outro usuário autenticado (ex.: outro titular):
+      // a alteração continua bloqueada (mesma invariante do votos_alterar.js,
+      // que só aceita a sessão consumida do próprio user), mas com uma
+      // mensagem honesta — não a de "voto duplicado".
+      try {
+        const compsUnidade = e.app.findRecordsByFilter(
+          'comparecimentos',
+          'deliberacao = {:delib} && unidade = {:unidade}',
+          '',
+          1,
+          0,
+          { delib: deliberacaoId, unidade: unidadeId },
+        )
+        temSessaoConsumidaOutroUsuario = !!(compsUnidade && compsUnidade.length > 0)
+      } catch (_) {}
     }
-  } catch (err) {
-    if (err && err.message && err.message.includes('já foi registrado')) {
-      return e.json(400, { success: false, message: err.message })
+  }
+  const ehRevotacao =
+    pediuAlteracao && temSessaoConsumida && delibRec.getString('status') === 'EM_VOTACAO'
+  if (!ehRevotacao) {
+    try {
+      const comps = e.app.findRecordsByFilter(
+        'comparecimentos',
+        'deliberacao = {:delib} && unidade = {:unidade}',
+        '',
+        1,
+        0,
+        { delib: deliberacaoId, unidade: unidadeId },
+      )
+      if (comps && comps.length > 0) {
+        if (pediuAlteracao && temSessaoConsumidaOutroUsuario) {
+          // Veio de "Alterar meu voto" mas o voto anterior foi por outro
+          // usuário autenticado: a urna não localiza a sessão consumida do
+          // próprio user — orientar a procurar a mesa, não acusar duplicidade.
+          return e.json(400, {
+            success: false,
+            message:
+              'Não foi possível confirmar a alteração: o voto anterior desta unidade foi registrado por outro acesso. Procure a mesa diretora.',
+          })
+        }
+        return e.json(400, {
+          success: false,
+          message: 'O voto desta unidade já foi registrado nesta deliberação.',
+        })
+      }
+    } catch (err) {
+      if (err && err.message && err.message.includes('já foi registrado')) {
+        return e.json(400, { success: false, message: err.message })
+      }
     }
   }
 
-  // 4. Verificar se possui presença física registrada (reconciliação presencial/remoto)
-  try {
-    const presencas = e.app.findRecordsByFilter(
-      'presencas',
-      "deliberacao = {:delib} && unidade = {:unidade} && tipo = 'presencial'",
-      '',
-      1,
-      0,
-      { delib: deliberacaoId, unidade: unidadeId },
-    )
-    if (presencas && presencas.length > 0) {
-      return e.json(400, {
-        success: false,
-        message:
-          'Esta unidade foi registrada presencialmente na assembleia. O canal online está bloqueado.',
-      })
-    }
-  } catch (err) {
-    if (err && err.message && err.message.includes('bloqueado')) {
-      return e.json(400, { success: false, message: err.message })
+  // 4. Verificar se possui presença física registrada (reconciliação presencial/remoto).
+  // Na re-votação (ehRevotacao) esse bloqueio é isentado: o comparecimento já
+  // existe e o novo lote vem por /backend/v1/votos/alterar, não por registrar —
+  // a unidade presencial que votou online pode refazer a escolha pela cabine.
+  if (!ehRevotacao) {
+    try {
+      const presencas = e.app.findRecordsByFilter(
+        'presencas',
+        "deliberacao = {:delib} && unidade = {:unidade} && tipo = 'presencial'",
+        '',
+        1,
+        0,
+        { delib: deliberacaoId, unidade: unidadeId },
+      )
+      if (presencas && presencas.length > 0) {
+        return e.json(400, {
+          success: false,
+          message:
+            'Esta unidade foi registrada presencialmente na assembleia. O canal online está bloqueado.',
+        })
+      }
+    } catch (err) {
+      if (err && err.message && err.message.includes('bloqueado')) {
+        return e.json(400, { success: false, message: err.message })
+      }
     }
   }
 
