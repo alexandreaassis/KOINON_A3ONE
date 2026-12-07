@@ -1029,7 +1029,7 @@ export const ListaPresencaPage: React.FC = () => {
     </tbody>
   </table>
 
-  <footer style="margin-top:32px;font-family:Arial,Helvetica,sans-serif;">
+  <footer style="margin-top:10px;font-family:Arial,Helvetica,sans-serif;">
     <div style="display:flex;justify-content:space-around;text-align:center;">
       <div style="width:45%;">
         <div style="border-bottom:1px solid #12314F;height:48px;"></div>
@@ -1786,8 +1786,10 @@ export const ListaPresencaPage: React.FC = () => {
         {/* Rodapé Institucional com Assinatura da Mesa e Resalva LGPD */}
         {/* v0.0.196: linha separadora entre o fim da tabela e as assinaturas removida
             (pedido do usuário) — sem border-t; permanecem as linhas de assinatura em si */}
-        <footer className="mt-8 font-sans break-inside-avoid">
-          <div className="grid grid-cols-2 gap-8 text-center pt-6 pb-2">
+        {/* v0.0.347: espaço entre a última unidade e a assinatura da mesa = um
+            espaço duplo (pedido do usuário) — mt-8/pt-6 → mt-4/pt-2 */}
+        <footer className="mt-4 font-sans break-inside-avoid">
+          <div className="grid grid-cols-2 gap-8 text-center pt-2 pb-2">
             {/* Presidente */}
             <div className="flex flex-col items-center">
               <BlocoAssinaturaCompacto

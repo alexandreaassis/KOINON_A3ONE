@@ -361,8 +361,9 @@ export const gerarPdfListaPresencaBytes = async (
     y += ALTURA_LINHA
   })
 
-  // Nota ZapSign (enxuta, sem bloco criptográfico — padrão da ata)
-  y += 6
+  // v0.0.347: espaço entre a última unidade e a assinatura da mesa = um
+  // espaço duplo (pedido do usuário) — era y += 6.
+  y += 2.4
   if (y > pageH - MARGEM_RODAPE - 30) {
     doc.addPage()
     y = MARGEM_TOPO

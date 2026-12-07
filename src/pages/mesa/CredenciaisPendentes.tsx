@@ -469,18 +469,41 @@ export const CredenciaisPendentesPage: React.FC = () => {
   const pendentesAntigosGeral = cadastrosPendentesAntigos.length + credsPendentesAntigos.length
 
   // Contagens clicáveis por status/categoria
+  // v0.0.347: deduplicação por UNIDADE (fallback CPF) — o cartão conta PESSOAS
+  // ÚNICAS, não registros. A base tem vários registros 'aprovado' da mesma
+  // pessoa/unidade (reenvios do formulário público) e a contagem crua dobrava
+  // o número em relação à relação listada. Nada é deletado da base: os
+  // duplicados seguem lá e a ABA continua listando todos os registros.
+  const dedupPorUnidade = (registros: { unidade?: string; cpf?: string }[]) => {
+    const vistos = new Set<string>()
+    registros.forEach((r) => {
+      vistos.add(r.unidade || `cpf:${(r.cpf || '').replace(/\D/g, '')}`)
+    })
+    return vistos.size
+  }
+  const aprovadosCadastrosUnicos = dedupPorUnidade(
+    cadastrosPublicos.filter((c) => (c.status_aprovacao || 'aprovado') === 'aprovado'),
+  )
+  const aprovadosCredsUnicos = dedupPorUnidade(
+    credenciamentos.filter((c) => c.status === 'aprovado'),
+  )
   const contagensCadastros = {
     pendente: totalCadastrosPendentes,
-    aprovado: cadastrosPublicos.filter((c) => (c.status_aprovacao || 'aprovado') === 'aprovado')
-      .length,
+    aprovado: aprovadosCadastrosUnicos,
     rejeitado: cadastrosPublicos.filter((c) => (c.status_aprovacao || 'aprovado') === 'rejeitado')
       .length,
   }
   const contagensCreds = {
     pendente: totalCredsPendentes,
-    aprovado: credenciamentos.filter((c) => c.status === 'aprovado').length,
+    aprovado: aprovadosCredsUnicos,
     rejeitado: credenciamentos.filter((c) => c.status === 'rejeitado').length,
   }
+  const totalAprovadosGeral = aprovadosCadastrosUnicos + aprovadosCredsUnicos
+  const totalRejeitadosGeral = contagensCadastros.rejeitado + contagensCreds.rejeitado
+  // Linhas que a ABA lista com o filtro aprovado (mesmo critério do contador)
+  const linhasAprovadosGeral =
+    cadastrosPublicos.filter((c) => (c.status_aprovacao || 'aprovado') === 'aprovado').length +
+    credenciamentos.filter((c) => c.status === 'aprovado').length
 
   const selecionarResumo = (aba: 'cadastros' | 'credenciais', status: string) => {
     setAbaAtiva(aba)
@@ -686,12 +709,18 @@ export const CredenciaisPendentesPage: React.FC = () => {
               </span>
               <span className="flex items-end gap-1.5">
                 <span className="text-2xl font-extrabold text-emerald-700">
-                  {contagensCadastros.aprovado + contagensCreds.aprovado}
+                  {totalAprovadosGeral}
                 </span>
                 <span className="text-[10px] text-slate-500 mb-1">registros</span>
               </span>
               <span className="text-[10px] text-slate-400 block mt-0.5">
                 {contagensCadastros.aprovado} cadastros • {contagensCreds.aprovado} credenciais
+                {linhasAprovadosGeral !== totalAprovadosGeral && (
+                  <span className="block">
+                    {linhasAprovadosGeral} registros na base ({totalAprovadosGeral} após
+                    desconsiderar reenvios)
+                  </span>
+                )}
               </span>
             </button>
 
@@ -709,9 +738,7 @@ export const CredenciaisPendentesPage: React.FC = () => {
                 Rejeitados (Geral)
               </span>
               <span className="flex items-end gap-1.5">
-                <span className="text-2xl font-extrabold text-red-700">
-                  {contagensCadastros.rejeitado + contagensCreds.rejeitado}
-                </span>
+                <span className="text-2xl font-extrabold text-red-700">{totalRejeitadosGeral}</span>
                 <span className="text-[10px] text-slate-500 mb-1">registros</span>
               </span>
               <span className="text-[10px] text-slate-400 block mt-0.5">
