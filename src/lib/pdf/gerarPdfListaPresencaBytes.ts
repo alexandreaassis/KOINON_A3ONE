@@ -7,6 +7,7 @@
  * Área útil de captura: 180mm de largura.
  */
 import { jsPDF } from 'jspdf'
+import { rotuloVotoRemoto } from '@/lib/listaPresencaRemoto'
 
 export interface SignatarioListaPresenca {
   nome: string
@@ -24,6 +25,8 @@ export interface LinhaPresencaPdf {
   dataHora: string
   /** v0.0.343: momento do VOTO do participante remoto (comprovante) — Registro */
   momentoVoto?: string
+  /** v0.0.346: ISO do voto remoto — desenha o registro legível no campo Assinatura */
+  momentoVotoIso?: string
   modoAssinatura?: string
 }
 
@@ -202,9 +205,28 @@ export const gerarPdfListaPresencaBytes = async (
     )
   })()
   const colProcurador = larguraProcurador
-  // A sobra da área útil vai toda para a coluna Registro (Assinatura/datas).
-  // v0.0.343: piso de 20mm — a soma das demais nunca invade a área do Registro.
-  const colRegistro = Math.max(20, LARGURA_UTIL - colUnidade - colNome - colForma - colProcurador)
+  // v0.0.346: a coluna Registro (Assinatura) encolhe para dar espaço ao
+  // Procurador(a) — os remotos exibem nele a assinatura/registro do voto
+  // ("Voto às HH:MM"), que cabe em largura menor. Piso de 22mm.
+  const registroIdeal = (() => {
+    doc.setFont('helvetica', 'italic')
+    doc.setFontSize(9)
+    const rotuloMaior = dados.linhas.reduce((m, l) => {
+      const r = l.forma === 'remoto' ? rotuloVotoRemoto(l.momentoVotoIso || '') : ''
+      return r.length > m.length ? r : m
+    }, 'Voto às 00:00')
+    return Math.ceil((doc.getTextWidth(rotuloMaior) + 5) * 10) / 10
+  })()
+  const colRegistro = Math.max(
+    22,
+    Math.min(
+      LARGURA_UTIL - colUnidade - colNome - colForma - colProcurador,
+      Math.max(registroIdeal, 24),
+    ),
+  )
+  // Sobra que o Registro liberou volta para o Procurador(a) — nunca para o Nome
+  const folgaRegistro = LARGURA_UTIL - colUnidade - colNome - colForma - colRegistro
+  const colProcuradorFinal = Math.min(85, Math.max(colProcurador, folgaRegistro))
 
   // v0.0.342: linha da tabela em altura dupla — nome em cima, CPF (presente)
   // ou "Cadastrado" (sem CPF) embaixo, nas três saídas (tela, impressão, PDF).
@@ -223,7 +245,7 @@ export const gerarPdfListaPresencaBytes = async (
     doc.text('Procurador(a)', MARGEM_LATERAL + colUnidade + colNome + colForma + 2, py + 5.5)
     doc.text(
       'Registro',
-      MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
+      MARGEM_LATERAL + colUnidade + colNome + colForma + colProcuradorFinal + 2,
       py + 5.5,
     )
     return py + 8
@@ -295,7 +317,7 @@ export const gerarPdfListaPresencaBytes = async (
     if (linha.forma === 'procuracao' && linha.nomeProcurador) {
       doc.setTextColor(100, 116, 139)
       doc.text(
-        ajustarTextoLinha(doc, linha.nomeProcurador, colProcurador - 2, 'normal', 8.5, 8.5),
+        ajustarTextoLinha(doc, linha.nomeProcurador, colProcuradorFinal - 2, 'normal', 8.5, 8.5),
         MARGEM_LATERAL + colUnidade + colNome + colForma + 2,
         yCentro(y),
       )
@@ -314,9 +336,25 @@ export const gerarPdfListaPresencaBytes = async (
     doc.setTextColor(100, 116, 139)
     doc.text(
       ajustarTextoLinha(doc, registroLinha, colRegistro - 4, 'normal', 8.5, 8.5),
-      MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
+      MARGEM_LATERAL + colUnidade + colNome + colForma + colProcuradorFinal + 2,
       yCentro(y),
     )
+    // v0.0.346: assinatura do REMOTO no campo Assinatura/Registro — o registro
+    // legível do voto ("Voto às HH:MM") em itálico manuscrito sobre a linha,
+    // espelhando a tela e a impressão limpa.
+    if (linha.forma === 'remoto') {
+      const rotulo = rotuloVotoRemoto(linha.momentoVotoIso || '')
+      if (rotulo) {
+        doc.setFont('helvetica', 'italic')
+        doc.setFontSize(9)
+        doc.setTextColor(30, 41, 59)
+        doc.text(
+          rotulo,
+          MARGEM_LATERAL + colUnidade + colNome + colForma + colProcuradorFinal + 2,
+          y + 6.5,
+        )
+      }
+    }
     doc.setTextColor(...corTexto)
     doc.setDrawColor(...corLinha)
     doc.line(MARGEM_LATERAL, y + ALTURA_LINHA, MARGEM_LATERAL + LARGURA_UTIL, y + ALTURA_LINHA)

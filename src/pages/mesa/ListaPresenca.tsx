@@ -78,6 +78,7 @@ import { bytesToBase64 } from '@/lib/pdf/gerarPdfListaPresencaBytes'
 import { ModalZapsignLinks } from '@/components/assinatura/ModalZapsignLinks'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { gerarPdfListaPresencaComHash } from '@/lib/pdfListaPresenca'
+import { rotuloVotoRemoto } from '@/lib/listaPresencaRemoto'
 import { resolverNomesTitularesEmLote } from '@/lib/titularUnidade'
 import type { ZapSignSignatarioUrl } from '@/lib/api'
 
@@ -509,14 +510,18 @@ export const ListaPresencaPage: React.FC = () => {
   // MEDIDA REAL do cabeçalho "Procurador(a)" (nunca 72px fixo) e a célula Nome
   // vira DUAS linhas (nome/CPF ou "Cadastrado") — calibragens v4 antigas,
   // feitas para a célula de UMA linha, não podem congelar a largura nova.
-  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v5'
+  // v0.0.346: chave v6 — a Assinatura encolhe MAIS (padrão 216→150px, mínimo
+  // 140→96px) para o título "Procurador(a)" aparecer inteiro; a folga liberada
+  // vai para Procurador(a)/Nome. Calibragens v5 antigas são descartadas.
+  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v6'
   const LARGURAS_PADRAO: Record<string, number> = {
     unidade: 74, // largura da palavra "Unidade" (cabeçalho)
     titular: 280, // v0.0.193: maior nome de TITULAR em UMA linha, sem folga excessiva
     situacao: 92, // largura da maior palavra (ex.: "Presencial")
     // v0.0.237: "Edilaine Pereira Lima Zanoni — CPF: 000.000.000-00" em UMA linha
     procuracao: 340,
-    assinatura: 216, // recebe o espaço restante
+    // v0.0.346: encolhe MAIS — a folga vai para Procurador(a)/Nome
+    assinatura: 150,
   }
   const LARGURAS_MINIMAS: Record<string, number> = {
     unidade: 64,
@@ -526,7 +531,7 @@ export const ListaPresencaPage: React.FC = () => {
     // Procurador(a) (quando sobrava largura livre) e mantinha o truncamento
     // do cabeçalho. v0.0.342: mínimo 96px, nunca menos — cabeçalho inteiro.
     procuracao: 96,
-    assinatura: 140,
+    assinatura: 96,
   }
 
   // v0.0.237: chave v2 — larguras salvas na v1 podiam estar congeladas estreitas
@@ -951,10 +956,14 @@ export const ListaPresencaPage: React.FC = () => {
             ? `${esc(nome)}<br /><span style="font-size:9px;color:#5C6B7A;font-style:italic;">Cadastrado</span>`
             : '&nbsp;'
         // v0.0.344: remotos com voto gravado têm registro do momento do voto.
+        // v0.0.346: o registro do voto remoto É a assinatura do remoto — aparece
+        // no campo Assinatura em fonte manuscrita (mesmo slot da tela e do PDF),
+        // não como microtexto mono; sem comprovante, linha em branco.
         const momentoVoto = pres?.forma === 'remoto' ? momentoVotoPorUnidade.get(u.id) : undefined
-        const celulaAssinatura = momentoVoto
-          ? `<span style="font-size:8px;color:#5C6B7A;font-family:monospace;">Voto às ${new Date(momentoVoto).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`
-          : '&nbsp;'
+        const celulaAssinatura =
+          pres?.forma === 'remoto'
+            ? `<span style="font-size:13px;color:#12314F;font-weight:bold;font-family:'Brush Script MT','Segoe Script','Lucida Handwriting',cursive;">${esc(rotuloVotoRemoto(momentoVoto))}</span>`
+            : '&nbsp;'
         // v0.0.236: a célula Nome mostra SOMENTE o responsável/titular
         // (nome + CPF). O procurador tem coluna própria ("Procurador(a)") —
         // nunca duplicado com o sufixo "— Procurador: X" na célula de Nome.
@@ -1108,6 +1117,9 @@ export const ListaPresencaPage: React.FC = () => {
           momentoVoto: momentoVotoPorUnidade.get(u.id)
             ? new Date(momentoVotoPorUnidade.get(u.id) as string).toLocaleString('pt-BR')
             : undefined,
+          // v0.0.346: ISO bruto do comprovante — desenha a assinatura/registro do
+          // remoto ("Voto às HH:MM") no campo Assinatura do PDF ZapSign
+          momentoVotoIso: (momentoVotoPorUnidade.get(u.id) as string) || undefined,
           modoAssinatura: assinada?.formato_assinatura || undefined,
         }
       })
@@ -1744,22 +1756,20 @@ export const ListaPresencaPage: React.FC = () => {
                                remotos — remoto com voto gravado mostra o registro do
                                momento do voto; sem registro, fica a linha em branco */
                             <div className="flex flex-col items-center">
-                              {pres &&
-                                pres.forma === 'remoto' &&
-                                momentoVotoPorUnidade.get(u.id) && (
-                                  <span
-                                    className="text-[8px] font-mono text-[#5C6B7A] block mb-1"
-                                    title={`Registro do voto remoto: ${momentoRegistroDe(pres)}`}
-                                  >
-                                    Voto às{' '}
-                                    {new Date(
-                                      momentoVotoPorUnidade.get(u.id) as string,
-                                    ).toLocaleTimeString('pt-BR', {
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    })}
-                                  </span>
-                                )}
+                              {/* v0.0.346: assinatura do REMOTO — registro legível do voto
+                                  ("Voto às HH:MM") em fonte manuscrita sobre a linha; sem
+                                  comprovante, permanece a linha em branco */}
+                              {pres && pres.forma === 'remoto' && (
+                                <span
+                                  style={{
+                                    fontFamily: '"Dancing Script", "Great Vibes", cursive',
+                                  }}
+                                  className="text-sm text-[#12314F] font-bold leading-none mb-0.5 block truncate max-w-[150px]"
+                                  title={`Registro do voto remoto: ${momentoRegistroDe(pres)}`}
+                                >
+                                  {rotuloVotoRemoto(momentoVotoPorUnidade.get(u.id))}
+                                </span>
+                              )}
                               <div className="border-b border-dashed border-[#D5DCE5] h-6 w-full max-w-[150px]" />
                             </div>
                           )}
