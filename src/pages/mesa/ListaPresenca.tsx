@@ -494,7 +494,10 @@ export const ListaPresencaPage: React.FC = () => {
   // para a coluna Procurador(a) (medidas antes do CPF entrar na mesma linha),
   // o que reproduzia a quebra em duas linhas. A troca de chave descarta de uma
   // vez o estado antigo e aplica as larguras calibradas atuais.
-  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v2'
+  // v0.0.340: chave v3 — a coluna Nome passa a ser calibrada pela linha completa
+  // "Nome — CPF: 000.000.000-00" e a Procurador(a) recolhe quando não há procurador;
+  // calibragens v2 antigas não podem congelar a largura antiga.
+  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v3'
   const LARGURAS_PADRAO: Record<string, number> = {
     unidade: 74, // largura da palavra "Unidade" (cabeçalho)
     titular: 280, // v0.0.193: maior nome de TITULAR em UMA linha, sem folga excessiva
@@ -672,14 +675,18 @@ export const ListaPresencaPage: React.FC = () => {
     return ctx.measureText(t).width
   }
   const larguraIdealTitular = useMemo(() => {
+    // v0.0.340: a célula do titular mostra "Nome — CPF: 000.000.000-00" em UMA linha
+    // (nowrap), então a medida inclui o CPF quando a presença tem CPF.
     const candidatos = [
-      ...presencasAssinadas.map((p) => p.nome || ''),
+      ...presencasAssinadas.map((p) =>
+        p.nome ? `${p.nome}${p.cpf ? ' — CPF: 000.000.000-00' : ''}` : '',
+      ),
       // Só nomes resolvíveis: placeholder "Condômino Apto NNNN" não mede largura.
       ...unidades.map((u) => nomesTitulares[u.id] || ''),
     ]
-    const maior = candidatos.reduce((m, n) => (n.length > m.length ? n : m), '')
-    const ideal = Math.ceil(medirTextoPx(maior)) + 26 // padding das células + folga mínima
-    return Math.min(320, Math.max(LARGURAS_MINIMAS.titular, ideal))
+    const maiorPx = candidatos.reduce((m, n) => Math.max(m, medirTextoPx(n)), 0)
+    const ideal = Math.ceil(maiorPx) + 26 // padding das células + folga mínima
+    return Math.min(480, Math.max(LARGURAS_MINIMAS.titular, ideal))
     // nomesTitulares participa da medição (nome resolvido pode ser maior)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presencasAssinadas, unidades, nomesTitulares])
@@ -726,23 +733,35 @@ export const ListaPresencaPage: React.FC = () => {
   // do estado real da tabela no momento da impressão, saneado e contido ao
   // papel; o localStorage nunca é aplicado cru.
   const largurasFinais = escalarParaA4(jaAjustado ? largurasColunas : largurasAplicadas)
-  const percentuais = useMemo(() => {
-    const total = Object.values(largurasFinais).reduce((s, v) => s + v, 0) || 1
-    return Object.keys(largurasFinais).reduce<Record<string, string>>((acc, key) => {
-      return { ...acc, [key]: `${((largurasFinais[key] / total) * 100).toFixed(2)}%` }
+  // v0.0.339: sem NENHUM procurador na assembleia, a coluna Procurador(a) recolhe ao
+  // mínimo e a largura liberada vai para a coluna Nome — "Nome — CPF" não quebra.
+  // Com procuradores, a coluna volta à largura calibrada (comportamento anterior).
+  const temProcuradorNaAssembleia = presencasAssinadas.some(
+    (p) => p.forma === 'procuracao' || !!p.nome_procurador,
+  )
+  const LARGURA_PROCURADOR_RECOLHIDA = 56
+  const larguraColProcurador = temProcuradorNaAssembleia
+    ? largurasFinais.procuracao
+    : LARGURA_PROCURADOR_RECOLHIDA
+  const larguraCols: Record<string, number> = {
+    unidade: largurasFinais.unidade,
+    titular: largurasFinais.titular + (largurasFinais.procuracao - larguraColProcurador),
+    situacao: largurasFinais.situacao,
+    procuracao: larguraColProcurador,
+    assinatura: largurasFinais.assinatura,
+  }
+  const percentuais: Record<string, string> = (() => {
+    const total = Object.values(larguraCols).reduce((s, v) => s + v, 0) || 1
+    return Object.keys(larguraCols).reduce<Record<string, string>>((acc, key) => {
+      return { ...acc, [key]: `${((larguraCols[key] / total) * 100).toFixed(2)}%` }
     }, {})
-  }, [
-    largurasFinais.unidade,
-    largurasFinais.titular,
-    largurasFinais.situacao,
-    largurasFinais.procuracao,
-    largurasFinais.assinatura,
-  ])
+  })()
   // Toda célula que pode receber nome/cpf quebra em vez de estourar a coluna.
   const ESTILO_CELULA_UNIDADE =
     'style="padding:6px 8px;border:1px solid #D5DCE5;text-align:center;font-weight:bold;word-break:break-word;overflow-wrap:anywhere;"'
+  // v0.0.339: nome/CPF em UMA linha (nowrap) — corta com reticências se exceder a coluna
   const ESTILO_CELULA_TEXTO =
-    'style="padding:6px 8px;border:1px solid #D5DCE5;word-break:break-word;overflow-wrap:anywhere;"'
+    'style="padding:6px 8px;border:1px solid #D5DCE5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"'
   const ESTILO_CELULA_CENTRO =
     'style="padding:6px 8px;border:1px solid #D5DCE5;text-align:center;word-break:break-word;overflow-wrap:anywhere;"'
   // v0.0.237: célula Procurador(a) da impressão limpa — nome e CPF em UMA linha
@@ -899,16 +918,16 @@ export const ListaPresencaPage: React.FC = () => {
   <header style="border-bottom:2px solid #12314F;padding-bottom:12px;margin-bottom:18px;text-align:center;font-family:Arial,Helvetica,sans-serif;">
     <div style="display:flex;align-items:center;justify-content:space-between;">
       ${logoUrl ? `<img src="${logoUrl}" alt="${esc(nomeCondominio)}" style="height:48px;width:48px;object-fit:contain;" />` : ''}
-      <div style="flex:1;text-align:center;padding:0 16px;">
+      <div style="flex:1;min-width:0;text-align:center;padding:0 16px;">
         <span style="font-size:10px;text-transform:uppercase;letter-spacing:0.15em;font-weight:bold;color:#1F6B94;display:block;">Plataforma Virtual Koinon</span>
-        <h1 style="font-size:18px;font-weight:bold;text-transform:uppercase;margin:2px 0;">${esc(nomeCondominio)}</h1>
-        <p style="font-size:12px;color:#5C6B7A;margin:0;">Lista Oficial de Presença e Registro de Comparecimento em Assembleia</p>
+        <h1 style="font-size:18px;font-weight:bold;text-transform:uppercase;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(nomeCondominio)}</h1>
+        <p style="font-size:12px;color:#5C6B7A;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Lista Oficial de Presença e Registro de Comparecimento em Assembleia</p>
       </div>
       <div style="text-align:right;font-size:11px;font-family:monospace;color:#5C6B7A;">Emissão:<br /><strong style="color:#12314F;">${new Date().toLocaleDateString('pt-BR')}</strong></div>
     </div>
-    <div style="background:#F1F4F8;border:1px solid #D5DCE5;padding:8px 10px;border-radius:4px;font-size:12px;font-weight:600;margin-top:8px;display:flex;justify-content:space-between;">
-      <span>Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
-      <span>Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
+    <div style="background:#F1F4F8;border:1px solid #D5DCE5;padding:8px 10px;border-radius:4px;font-size:12px;font-weight:600;margin-top:8px;display:flex;justify-content:space-between;gap:12px;white-space:nowrap;">
+      <span style="overflow:hidden;text-overflow:ellipsis;min-width:0;">Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
+      <span style="flex-shrink:0;white-space:nowrap;">Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
     </div>
   </header>
 
@@ -918,7 +937,7 @@ export const ListaPresencaPage: React.FC = () => {
         <th style="width:${percentuais.unidade};">Unidade</th>
         <th style="width:${percentuais.titular};">Nome</th>
         <th style="width:${percentuais.situacao};">Situação</th>
-        <th style="width:${percentuais.procuracao};">Procurador(a)</th>
+        <th style="width:${percentuais.procuracao};">${temProcuradorNaAssembleia ? 'Procurador(a)' : 'Proc.'}</th>
         <th style="width:${percentuais.assinatura};">Assinatura</th>
       </tr>
     </thead>
@@ -1272,12 +1291,14 @@ export const ListaPresencaPage: React.FC = () => {
                 className="h-12 w-12 object-contain print:h-10 print:w-10"
               />
             )}
-            <div className="flex-1 text-center px-4">
+            <div className="flex-1 min-w-0 text-center px-4">
               <span className="text-[10px] uppercase tracking-widest font-bold text-[#1F6B94] block">
                 Plataforma Virtual Koinon
               </span>
-              <h1 className="text-lg font-bold text-[#12314F] uppercase">{nomeCondominio}</h1>
-              <p className="text-xs text-[#5C6B7A]">
+              <h1 className="text-[clamp(13px,2.4vw,18px)] font-bold text-[#12314F] uppercase whitespace-nowrap truncate">
+                {nomeCondominio}
+              </h1>
+              <p className="text-[clamp(9px,1.4vw,12px)] text-[#5C6B7A] whitespace-nowrap truncate">
                 Lista Oficial de Presença e Registro de Comparecimento em Assembleia
               </p>
             </div>
@@ -1288,9 +1309,9 @@ export const ListaPresencaPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-[#F1F4F8] border border-[#D5DCE5] p-2.5 rounded text-xs font-semibold text-[#12314F] flex items-center justify-between mt-2 font-mono">
-            <span>Assembleia: {deliberacaoAtiva?.titulo || '—'}</span>
-            <span>
+          <div className="bg-[#F1F4F8] border border-[#D5DCE5] p-2.5 rounded text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] flex items-center justify-between gap-3 mt-2 font-mono whitespace-nowrap overflow-x-auto">
+            <span className="min-w-0 truncate">Assembleia: {deliberacaoAtiva?.titulo || '—'}</span>
+            <span className="shrink-0 whitespace-nowrap">
               Quórum Presente: {totalPresentes} de {unidades.length} unidades (
               {((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)
               {desdobramentoQuorum && (
@@ -1310,19 +1331,19 @@ export const ListaPresencaPage: React.FC = () => {
               style={{
                 tableLayout: 'fixed',
                 minWidth:
-                  largurasFinais.unidade +
-                  largurasFinais.titular +
-                  largurasFinais.situacao +
-                  largurasFinais.procuracao +
-                  largurasFinais.assinatura,
+                  larguraCols.unidade +
+                  larguraCols.titular +
+                  larguraCols.situacao +
+                  larguraCols.procuracao +
+                  larguraCols.assinatura,
               }}
             >
               <colgroup>
-                <col style={{ width: `${largurasFinais.unidade}px` }} />
-                <col style={{ width: `${largurasFinais.titular}px` }} />
-                <col style={{ width: `${largurasFinais.situacao}px` }} />
-                <col style={{ width: `${largurasFinais.procuracao}px` }} />
-                <col style={{ width: `${largurasFinais.assinatura}px` }} />
+                <col style={{ width: `${larguraCols.unidade}px` }} />
+                <col style={{ width: `${larguraCols.titular}px` }} />
+                <col style={{ width: `${larguraCols.situacao}px` }} />
+                <col style={{ width: `${larguraCols.procuracao}px` }} />
+                <col style={{ width: `${larguraCols.assinatura}px` }} />
               </colgroup>
               <thead>
                 <tr className="bg-[#F1F4F8] text-[#12314F] font-semibold text-[11px] uppercase tracking-wider select-none border-b border-[#D5DCE5]">
@@ -1391,7 +1412,7 @@ export const ListaPresencaPage: React.FC = () => {
                     title="Poderes de Procuração / Representante Legal com CPF e documento anexo"
                   >
                     <span className="truncate block font-semibold text-[#5C6B7A]">
-                      Procurador(a)
+                      {temProcuradorNaAssembleia ? 'Procurador(a)' : 'Proc.'}
                     </span>
                     <span
                       role="separator"
@@ -1479,7 +1500,7 @@ export const ListaPresencaPage: React.FC = () => {
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
                           {pres ? (
                             <div className="min-w-0">
-                              <span className="text-[#12314F]" title={pres.nome}>
+                              <span className="text-[#12314F] whitespace-nowrap" title={pres.nome}>
                                 <strong className="font-semibold">{pres.nome}</strong>
                                 {pres.cpf && (
                                   <span className="text-[10px] text-[#5C6B7A] font-mono whitespace-nowrap">

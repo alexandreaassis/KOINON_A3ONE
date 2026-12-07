@@ -80,12 +80,20 @@ export const gerarPdfListaPresencaBytes = async (
     }
   }
 
-  doc.setFont('helvetica', 'bold')
-  doc.setFontSize(13)
+  // v0.0.340: cabeçalho em UMA linha por campo — o nome reduz a fonte (até 9pt)
+  // e, se ainda não couber, é cortado com reticências; nunca quebra.
+  const recuoCabecalho = dados.logoDataUrl ? 28 : 0
   doc.setTextColor(...corTexto)
   doc.text(
-    dados.nomeCondominio || 'Condomínio',
-    MARGEM_LATERAL + (dados.logoDataUrl ? 28 : 0),
+    ajustarTextoLinha(
+      doc,
+      dados.nomeCondominio || 'Condomínio',
+      LARGURA_UTIL - recuoCabecalho,
+      'bold',
+      13,
+      9,
+    ),
+    MARGEM_LATERAL + recuoCabecalho,
     y + 8,
   )
 
@@ -100,19 +108,26 @@ export const gerarPdfListaPresencaBytes = async (
   doc.setFont('helvetica', 'bold')
   doc.setFontSize(11)
   doc.setTextColor(...corDestaque)
-  const tituloLinhas = doc.splitTextToSize(dados.tituloDeliberacao, LARGURA_UTIL)
-  doc.text(tituloLinhas, MARGEM_LATERAL, y)
-  y += tituloLinhas.length * 5 + 3
+  // v0.0.340: título em UMA linha (reduz a fonte até 7pt antes de cortar)
+  doc.text(
+    ajustarTextoLinha(doc, dados.tituloDeliberacao, LARGURA_UTIL, 'bold', 11, 7),
+    MARGEM_LATERAL,
+    y,
+  )
+  y += 8
 
   // Dados da assembleia
-  doc.setFont('helvetica', 'normal')
-  doc.setFontSize(9)
   doc.setTextColor(...corTexto)
   const infoAssembleia: string[] = []
   if (dados.dataAssembleia) infoAssembleia.push(`Data: ${dados.dataAssembleia}`)
   if (dados.localAssembleia) infoAssembleia.push(`Local: ${dados.localAssembleia}`)
   if (infoAssembleia.length) {
-    doc.text(infoAssembleia.join('  •  '), MARGEM_LATERAL, y)
+    doc.text(
+      ajustarTextoLinha(doc, infoAssembleia.join('  •  '), LARGURA_UTIL, 'normal', 9, 7),
+      MARGEM_LATERAL,
+      y,
+    )
+    doc.setFontSize(9)
     y += 5
   }
 
@@ -200,26 +215,30 @@ export const gerarPdfListaPresencaBytes = async (
     }
 
     doc.setTextColor(...corTexto)
-    doc.text(formatarLinha(linha.identificadorUnidade, colUnidade - 4), MARGEM_LATERAL + 2, y + 5.5)
+    // v0.0.340: cada célula em UMA linha, cortada pela MEDIDA real do texto
+    // (não por contagem de caracteres) para nunca invadir a coluna vizinha.
     doc.text(
-      formatarLinha(linha.nomeParticipante, colNome - 4),
+      ajustarTextoLinha(doc, linha.identificadorUnidade, colUnidade - 4, 'normal', 8.5, 8.5),
+      MARGEM_LATERAL + 2,
+      y + 5.5,
+    )
+    doc.text(
+      ajustarTextoLinha(doc, linha.nomeParticipante, colNome - 4, 'normal', 8.5, 8.5),
       MARGEM_LATERAL + colUnidade + 2,
       y + 5.5,
     )
     doc.text(rotuloForma(linha.forma), MARGEM_LATERAL + colUnidade + colNome + 2, y + 5.5)
     if (linha.forma === 'procuracao' && linha.nomeProcurador) {
       doc.setTextColor(100, 116, 139)
-      // v0.0.237: UMA linha só — se a string não couber na coluna, trunca com
-      // reticências (nunca quebra em duas); colNome absorve o excedente.
       doc.text(
-        formatarLinha(linha.nomeProcurador, Math.max(colProcurador - 2, 10)),
+        ajustarTextoLinha(doc, linha.nomeProcurador, colProcurador - 2, 'normal', 8.5, 8.5),
         MARGEM_LATERAL + colUnidade + colNome + colForma + 2,
         y + 5.5,
       )
       doc.setTextColor(...corTexto)
     }
     doc.text(
-      formatarLinha(linha.dataHora, colData - 4),
+      ajustarTextoLinha(doc, linha.dataHora, colData - 4, 'normal', 8.5, 8.5),
       MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
       y + 5.5,
     )
@@ -289,8 +308,31 @@ export const gerarPdfListaPresencaBytes = async (
   return new Uint8Array(doc.output('arraybuffer'))
 }
 
-const formatarLinha = (texto: string | undefined, larguraCaracteres: number): string => {
+/**
+ * v0.0.340: devolve o texto pronto para UMA linha na largura (mm) dada.
+ * Primeiro reduz a fonte (até `tamMin`); se ainda não couber, corta com
+ * reticências medindo o texto real. Deixa a fonte no tamanho final escolhido.
+ */
+const ajustarTextoLinha = (
+  doc: jsPDF,
+  texto: string | undefined,
+  larguraMax: number,
+  estilo: 'normal' | 'bold',
+  tamMax: number,
+  tamMin: number,
+): string => {
   const t = (texto || '').trim()
-  if (t.length <= larguraCaracteres) return t
-  return `${t.slice(0, larguraCaracteres - 1)}…`
+  doc.setFont('helvetica', estilo)
+  let tam = tamMax
+  doc.setFontSize(tam)
+  while (tam > tamMin && doc.getTextWidth(t) > larguraMax) {
+    tam = Math.max(tamMin, tam - 0.5)
+    doc.setFontSize(tam)
+  }
+  if (doc.getTextWidth(t) <= larguraMax) return t
+  let corte = t
+  while (corte.length > 1 && doc.getTextWidth(`${corte}…`) > larguraMax) {
+    corte = corte.slice(0, -1)
+  }
+  return `${corte.trimEnd()}…`
 }
