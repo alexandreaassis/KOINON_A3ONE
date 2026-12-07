@@ -825,8 +825,9 @@ export const ListaPresencaPage: React.FC = () => {
     (p) => formaDaPresenca(p) === 'procuracao',
   ).length
   // Desdobramento discreto exibido ao lado do quórum (tela e impressão limpa)
+  // v0.0.336: termo escolhido pelo usuário — "no salão" no lugar de "presenciais"
   const partesDesdobramento = [
-    totalPresencial > 0 ? `${totalPresencial} presencial${totalPresencial > 1 ? 'is' : ''}` : '',
+    totalPresencial > 0 ? `${totalPresencial} no salão` : '',
     totalRemoto > 0 ? `${totalRemoto} remota${totalRemoto > 1 ? 's' : ''}` : '',
     totalProcuracao > 0 ? `${totalProcuracao} por procuração` : '',
   ].filter(Boolean)
