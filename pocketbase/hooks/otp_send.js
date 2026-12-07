@@ -139,6 +139,22 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
   }
   const ehRevotacao =
     pediuAlteracao && temSessaoConsumida && delibRec.getString('status') === 'EM_VOTACAO'
+  if (pediuAlteracao) {
+    // Observabilidade da re-votação (bug "voto já registrado" em alteração):
+    // prova nos logs por que o pedido foi isentado (ou não) do bloqueio.
+    console.log(
+      '[otp_send v0.0.334] alterarVoto=' +
+        pediuAlteracao +
+        ' sessaoConsumidaProprioUser=' +
+        temSessaoConsumida +
+        ' votoOutroUsuario=' +
+        temSessaoConsumidaOutroUsuario +
+        ' status=' +
+        delibRec.getString('status') +
+        ' => ehRevotacao=' +
+        ehRevotacao,
+    )
+  }
   if (!ehRevotacao) {
     try {
       const comps = e.app.findRecordsByFilter(
