@@ -798,10 +798,41 @@ export const ListaPresencaPage: React.FC = () => {
     )
   })
 
-  const totalPresentes = presencasAssinadas.length
-  const totalPresencial = presencasAssinadas.filter((p) => p.forma === 'presencial').length
-  const totalRemoto = presencasAssinadas.filter((p) => p.forma === 'remoto').length
-  const totalProcuracao = presencasAssinadas.filter((p) => p.forma === 'procuracao').length
+  // v0.0.338: o Quórum Presente da Lista soma TODAS as presenças registradas da
+  // assembleia — presencas_assinatura (presencial/remoto/procuração) + presencas
+  // (legado: credenciamento remoto/digital e registros pré-assinatura), que é o
+  // comparecimento que a mesa considera. Dedup por UNIDADE: uma unidade com mais
+  // de um registro (ex.: troca de credenciamento) conta uma vez só; o registro
+  // com assinatura prevalece sobre o legado.
+  const presencasUnificadas = (() => {
+    const porUnidade = new Map<string, PresencaAssinaturaRecord | PresencaRecord>()
+    presencasAntigas.forEach((p) => {
+      if (p.unidade) porUnidade.set(p.unidade, p)
+    })
+    presencasAssinadas.forEach((p) => {
+      if (p.unidade) porUnidade.set(p.unidade, p)
+    })
+    return Array.from(porUnidade.values())
+  })()
+  const formaDaPresenca = (p: PresencaAssinaturaRecord | PresencaRecord): string =>
+    'forma' in p ? p.forma : p.tipo
+  const totalPresentes = presencasUnificadas.length
+  const totalPresencial = presencasUnificadas.filter(
+    (p) => formaDaPresenca(p) === 'presencial',
+  ).length
+  const totalRemoto = presencasUnificadas.filter((p) => formaDaPresenca(p) === 'remoto').length
+  const totalProcuracao = presencasUnificadas.filter(
+    (p) => formaDaPresenca(p) === 'procuracao',
+  ).length
+  // Desdobramento discreto exibido ao lado do quórum (tela e impressão limpa)
+  const partesDesdobramento = [
+    totalPresencial > 0 ? `${totalPresencial} presencial${totalPresencial > 1 ? 'is' : ''}` : '',
+    totalRemoto > 0 ? `${totalRemoto} remota${totalRemoto > 1 ? 's' : ''}` : '',
+    totalProcuracao > 0 ? `${totalProcuracao} por procuração` : '',
+  ].filter(Boolean)
+  const desdobramentoQuorum = partesDesdobramento.length
+    ? ` — sendo ${partesDesdobramento.join(', ')}`
+    : ''
 
   // Imprimir Documento A4 — protocolo "Impressão limpa (sem assinatura eletrônica)"
   const handleImprimirA4 = () => {
@@ -876,7 +907,7 @@ export const ListaPresencaPage: React.FC = () => {
     </div>
     <div style="background:#F1F4F8;border:1px solid #D5DCE5;padding:8px 10px;border-radius:4px;font-size:12px;font-weight:600;margin-top:8px;display:flex;justify-content:space-between;">
       <span>Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
-      <span>Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)</span>
+      <span>Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
     </div>
   </header>
 
@@ -950,23 +981,31 @@ export const ListaPresencaPage: React.FC = () => {
       // v0.0.237: nomeProcurador carrega "Nome — CPF: 000.000.000-00" completo —
       // o PDF ZapSign calibra a largura da coluna Procurador(a) por essa string
       // e a renderiza em uma linha só (getTextWidth/split), nunca quebrada.
-      const linhas = presencasAssinadas.map((p) => {
+      // v0.0.338: mesma fonte unificada do Quórum Presente — presencas_assinatura
+      // + presencas legado (credenciamento remoto), deduplicado por unidade.
+      // Unidade presente só no legado entra com o nome do titular resolvido.
+      const linhas = presencasUnificadas.map((p) => {
         const unid = unidades.find((u) => u.id === p.unidade)
+        const assinada = 'forma' in p ? p : undefined
+        const legada = 'forma' in p ? undefined : p
+        const forma = assinada ? assinada.forma : legada!.tipo
         return {
           identificadorUnidade: unid
             ? formatarIdentificadorUnidade(unid.identificador, unid.tipo_unidade, rotuloUnidade)
             : p.unidade,
-          nomeParticipante: p.nome || '—',
-          forma: p.forma || 'presencial',
-          nomeProcurador: p.nome_procurador
-            ? p.cpf_procurador
-              ? `${p.nome_procurador} — CPF: ${formatarCpf(p.cpf_procurador)}`
-              : p.nome_procurador
+          nomeParticipante: p.nome || nomesTitulares[p.unidade] || '—',
+          forma: forma || 'presencial',
+          nomeProcurador: assinada?.nome_procurador
+            ? assinada.cpf_procurador
+              ? `${assinada.nome_procurador} — CPF: ${formatarCpf(assinada.cpf_procurador)}`
+              : assinada.nome_procurador
             : undefined,
-          dataHora: p.data_hora_assinatura
-            ? new Date(p.data_hora_assinatura).toLocaleString('pt-BR')
-            : '',
-          modoAssinatura: p.formato_assinatura || undefined,
+          dataHora: assinada?.data_hora_assinatura
+            ? new Date(assinada.data_hora_assinatura).toLocaleString('pt-BR')
+            : legada?.data_hora
+              ? new Date(legada.data_hora).toLocaleString('pt-BR')
+              : '',
+          modoAssinatura: assinada?.formato_assinatura || undefined,
         }
       })
 
@@ -1253,6 +1292,11 @@ export const ListaPresencaPage: React.FC = () => {
             <span>
               Quórum Presente: {totalPresentes} de {unidades.length} unidades (
               {((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)
+              {desdobramentoQuorum && (
+                <span className="font-normal text-[10px] text-[#5C6B7A]">
+                  {desdobramentoQuorum}
+                </span>
+              )}
             </span>
           </div>
         </header>
