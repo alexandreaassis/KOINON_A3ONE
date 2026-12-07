@@ -513,7 +513,10 @@ export const ListaPresencaPage: React.FC = () => {
     unidade: 64,
     titular: 130,
     situacao: 80,
-    procuracao: 120,
+    // v0.0.341: mínimo 120px travava a largura recalibrada da coluna
+    // Procurador(a) (quando sobrava largura livre) e mantinha o truncamento
+    // do cabeçalho. v0.0.342: mínimo 96px, nunca menos — cabeçalho inteiro.
+    procuracao: 96,
     assinatura: 140,
   }
 
