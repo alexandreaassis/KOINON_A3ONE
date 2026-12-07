@@ -148,25 +148,41 @@ export const gerarPdfListaPresencaBytes = async (
   // v0.0.237: colunas fixas enxugadas (Unidade 18, Forma 18, Registro 30) para
   // a coluna Procurador(a) acomodar "Nome — CPF: 000.000.000-00" em UMA linha
   // sem cortar o CPF; 180mm oficiais preservados.
+  // v0.0.341: a coluna Participante termina LOGO APÓS o maior conteúdo real
+  // ("Nome — CPF: 000.000.000-00" medido por getTextWidth), com folga de
+  // respiro; a largura que sobra vai para a coluna Registro, não para o nome.
   const colUnidade = 18
   const colForma = 18
-  const colData = 30
+  // v0.0.341: colData virou colRegistro — largura derivada (180mm − demais colunas)
+  // Participante: medida real do maior "Nome — CPF: 000.000.000-00" das linhas.
+  const colNome = ((): number => {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(8.5)
+    const maior = dados.linhas.reduce((m, l) => {
+      const candidato = l.nomeParticipante + (l.nomeParticipante ? ' — CPF: 000.000.000-00' : '')
+      return candidato.length > m.length ? candidato : m
+    }, '')
+    const larguraTexto = doc.getTextWidth(maior)
+    return Math.min(120, Math.max(30, Math.ceil((larguraTexto + 4) * 10) / 10))
+  })()
   // Procurador(a): largura calibrada pela medida de texto real do maior conteúdo
-  // da coluna ("Nome — CPF: 000.000.000-00" em UMA linha, v0.0.237); 0 quando
-  // nenhuma presença for por procuração (a área volta para a coluna Nome).
+  // da coluna ("Nome — CPF: 000.000.000-00" em UMA linha, v0.0.237); SEM
+  // procuradores recolhe a 12mm — estreita, mas com o cabeçalho legível
+  // (v0.0.340 a recolhia a 0 e o título desaparecia do PDF).
   const larguraProcurador = ((): number => {
     const maior = dados.linhas.reduce(
       (m, l) => ((l.nomeProcurador || '').length > m.length ? l.nomeProcurador || '' : m),
       '',
     )
-    if (!maior) return 0
+    if (!maior) return 12
     doc.setFont('helvetica', 'normal')
     doc.setFontSize(8.5)
     const larguraTexto = doc.getTextWidth(maior)
-    return Math.min(85, Math.max(0, Math.ceil((larguraTexto + 5) * 10) / 10))
+    return Math.min(85, Math.max(12, Math.ceil((larguraTexto + 5) * 10) / 10))
   })()
   const colProcurador = larguraProcurador
-  const colNome = LARGURA_UTIL - colUnidade - colForma - colData - colProcurador
+  // A sobra da área útil vai toda para a coluna Registro (Assinatura/datas).
+  const colRegistro = LARGURA_UTIL - colUnidade - colNome - colForma - colProcurador
 
   const desenharCabecalho = (py: number): number => {
     doc.setFillColor(...corDestaque)
@@ -177,9 +193,7 @@ export const gerarPdfListaPresencaBytes = async (
     doc.text('Unidade', MARGEM_LATERAL + 2, py + 5.5)
     doc.text('Participante', MARGEM_LATERAL + colUnidade + 2, py + 5.5)
     doc.text('Forma', MARGEM_LATERAL + colUnidade + colNome + 2, py + 5.5)
-    if (colProcurador > 0) {
-      doc.text('Procurador(a)', MARGEM_LATERAL + colUnidade + colNome + colForma + 2, py + 5.5)
-    }
+    doc.text('Procurador(a)', MARGEM_LATERAL + colUnidade + colNome + colForma + 2, py + 5.5)
     doc.text(
       'Registro',
       MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
@@ -238,7 +252,7 @@ export const gerarPdfListaPresencaBytes = async (
       doc.setTextColor(...corTexto)
     }
     doc.text(
-      ajustarTextoLinha(doc, linha.dataHora, colData - 4, 'normal', 8.5, 8.5),
+      ajustarTextoLinha(doc, linha.dataHora, colRegistro - 4, 'normal', 8.5, 8.5),
       MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
       y + 5.5,
     )

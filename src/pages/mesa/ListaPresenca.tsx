@@ -497,7 +497,10 @@ export const ListaPresencaPage: React.FC = () => {
   // v0.0.340: chave v3 — a coluna Nome passa a ser calibrada pela linha completa
   // "Nome — CPF: 000.000.000-00" e a Procurador(a) recolhe quando não há procurador;
   // calibragens v2 antigas não podem congelar a largura antiga.
-  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v3'
+  // v0.0.341: chave v4 — a folga que sobrava ia para a coluna Nome (v3), que
+  // esticava até o teto 480px; na v4 o Nome fica ajustado ao CONTEÚDO e a folga
+  // vai para Assinatura; Procurador(a) recolhida = 72px, cabeçalho legível.
+  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v4'
   const LARGURAS_PADRAO: Record<string, number> = {
     unidade: 74, // largura da palavra "Unidade" (cabeçalho)
     titular: 280, // v0.0.193: maior nome de TITULAR em UMA linha, sem folga excessiva
@@ -686,7 +689,7 @@ export const ListaPresencaPage: React.FC = () => {
     ]
     const maiorPx = candidatos.reduce((m, n) => Math.max(m, medirTextoPx(n)), 0)
     const ideal = Math.ceil(maiorPx) + 26 // padding das células + folga mínima
-    return Math.min(480, Math.max(LARGURAS_MINIMAS.titular, ideal))
+    return Math.min(400, Math.max(LARGURAS_MINIMAS.titular, ideal))
     // nomesTitulares participa da medição (nome resolvido pode ser maior)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [presencasAssinadas, unidades, nomesTitulares])
@@ -733,22 +736,26 @@ export const ListaPresencaPage: React.FC = () => {
   // do estado real da tabela no momento da impressão, saneado e contido ao
   // papel; o localStorage nunca é aplicado cru.
   const largurasFinais = escalarParaA4(jaAjustado ? largurasColunas : largurasAplicadas)
-  // v0.0.339: sem NENHUM procurador na assembleia, a coluna Procurador(a) recolhe ao
-  // mínimo e a largura liberada vai para a coluna Nome — "Nome — CPF" não quebra.
+  // v0.0.339: sem NENHUM procurador na assembleia, a coluna Procurador(a) recolhe
+  // ao mínimo — mas continua LEGÍVEL: 72px comporta o cabeçalho "Procurador(a)"
+  // (11px, ~66px de texto). v0.0.341: a folga que sobra NUNCA vai para a coluna
+  // Nome (que deve terminar logo após o maior "Nome — CPF") — vai para Assinatura.
   // Com procuradores, a coluna volta à largura calibrada (comportamento anterior).
   const temProcuradorNaAssembleia = presencasAssinadas.some(
     (p) => p.forma === 'procuracao' || !!p.nome_procurador,
   )
-  const LARGURA_PROCURADOR_RECOLHIDA = 56
+  const LARGURA_PROCURADOR_RECOLHIDA = 72
   const larguraColProcurador = temProcuradorNaAssembleia
     ? largurasFinais.procuracao
     : LARGURA_PROCURADOR_RECOLHIDA
+  // v0.0.341: a coluna Nome NÃO recebe a largura da Procurador(a) recolhida —
+  // fica no conteúdo (largurasFinais.titular) e a sobra vai para Assinatura.
   const larguraCols: Record<string, number> = {
     unidade: largurasFinais.unidade,
-    titular: largurasFinais.titular + (largurasFinais.procuracao - larguraColProcurador),
+    titular: largurasFinais.titular,
     situacao: largurasFinais.situacao,
     procuracao: larguraColProcurador,
-    assinatura: largurasFinais.assinatura,
+    assinatura: largurasFinais.assinatura + (largurasFinais.procuracao - larguraColProcurador),
   }
   const percentuais: Record<string, string> = (() => {
     const total = Object.values(larguraCols).reduce((s, v) => s + v, 0) || 1
@@ -767,8 +774,11 @@ export const ListaPresencaPage: React.FC = () => {
   // v0.0.237: célula Procurador(a) da impressão limpa — nome e CPF em UMA linha
   // só (white-space:nowrap), sem a quebra global de td; overflow extremo some
   // pela largura fixa da coluna (table-layout:fixed), nunca quebra por padrão.
+  // v0.0.341: cabeçalho Procurador(a) SEMPRE completo e legível (nowrap, sem
+  // encolher) mesmo com a coluna recolhida a 72px.
   const ESTILO_CELULA_PROCURADOR =
     'style="padding:6px 8px;border:1px solid #D5DCE5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"'
+  const ESTILO_TH_PROCURADOR = 'style="white-space:nowrap;overflow:hidden;"'
 
   // Utilitário para extrair apenas a numeração da unidade
   const formatarApenasNumeroUnidade = (identificador?: string): string => {
@@ -937,7 +947,7 @@ export const ListaPresencaPage: React.FC = () => {
         <th style="width:${percentuais.unidade};">Unidade</th>
         <th style="width:${percentuais.titular};">Nome</th>
         <th style="width:${percentuais.situacao};">Situação</th>
-        <th style="width:${percentuais.procuracao};">${temProcuradorNaAssembleia ? 'Procurador(a)' : 'Proc.'}</th>
+        <th style="width:${percentuais.procuracao};${ESTILO_TH_PROCURADOR}">Procurador(a)</th>
         <th style="width:${percentuais.assinatura};">Assinatura</th>
       </tr>
     </thead>
@@ -1411,8 +1421,8 @@ export const ListaPresencaPage: React.FC = () => {
                     className="p-2 border-r border-[#D5DCE5] relative group"
                     title="Poderes de Procuração / Representante Legal com CPF e documento anexo"
                   >
-                    <span className="truncate block font-semibold text-[#5C6B7A]">
-                      {temProcuradorNaAssembleia ? 'Procurador(a)' : 'Proc.'}
+                    <span className="truncate block font-semibold text-[#5C6B7A] whitespace-nowrap">
+                      Procurador(a)
                     </span>
                     <span
                       role="separator"
