@@ -6,6 +6,7 @@ import {
   type UnidadeRecord,
   type PresencaAssinaturaRecord,
   type PresencaRecord,
+  type ComprovanteRecord,
   type CredenciamentoRecord,
   type AssinaturaDocumentoRecord,
 } from '@/lib/api'
@@ -90,6 +91,8 @@ export const ListaPresencaPage: React.FC = () => {
   const [unidades, setUnidades] = useState<UnidadeRecord[]>([])
   const [presencasAssinadas, setPresencasAssinadas] = useState<PresencaAssinaturaRecord[]>([])
   const [presencasAntigas, setPresencasAntigas] = useState<PresencaRecord[]>([])
+  // v0.0.344: comprovantes da deliberação — momento do VOTO dos participantes remotos
+  const [comprovantes, setComprovantes] = useState<ComprovanteRecord[]>([])
   const [credenciamentos, setCredenciamentos] = useState<CredenciamentoRecord[]>([])
   // v0.0.227: nome do titular resolvido como na v0.0.218 — cadastros_unidade
   // (vínculo aprovado/ativo) primeiro; unidades.responsavel_nome só como
@@ -167,13 +170,15 @@ export const ListaPresencaPage: React.FC = () => {
       setDeliberacaoAtiva(delib || null)
 
       if (delib) {
-        const [assList, presList, assinaturasDoc] = await Promise.all([
+        const [assList, presList, assinaturasDoc, comps] = await Promise.all([
           api.getPresencasAssinatura(delib.id),
           api.getPresencas(delib.id),
           api.getAssinaturasPorDeliberacao(delib.id),
+          api.getComprovantesPorDeliberacao(delib.id).catch(() => []),
         ])
         setPresencasAssinadas(assList)
         setPresencasAntigas(presList)
+        setComprovantes(comps)
 
         const docIdLista = `lista_presenca_${delib.id}`
         const presMesa = assinaturasDoc.find(
@@ -500,7 +505,11 @@ export const ListaPresencaPage: React.FC = () => {
   // v0.0.341: chave v4 — a folga que sobrava ia para a coluna Nome (v3), que
   // esticava até o teto 480px; na v4 o Nome fica ajustado ao CONTEÚDO e a folga
   // vai para Assinatura; Procurador(a) recolhida = 72px, cabeçalho legível.
-  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v4'
+  // v0.0.344: chave v5 — a Procurador(a) recolhida passa a ser calibrada pela
+  // MEDIDA REAL do cabeçalho "Procurador(a)" (nunca 72px fixo) e a célula Nome
+  // vira DUAS linhas (nome/CPF ou "Cadastrado") — calibragens v4 antigas,
+  // feitas para a célula de UMA linha, não podem congelar a largura nova.
+  const STORAGE_KEY_LARGURAS = 'koinon_lista_presenca_colunas_v5'
   const LARGURAS_PADRAO: Record<string, number> = {
     unidade: 74, // largura da palavra "Unidade" (cabeçalho)
     titular: 280, // v0.0.193: maior nome de TITULAR em UMA linha, sem folga excessiva
@@ -665,31 +674,60 @@ export const ListaPresencaPage: React.FC = () => {
   const mapaPresencas = new Map<string, PresencaAssinaturaRecord>()
   presencasAssinadas.forEach((p) => mapaPresencas.set(p.unidade, p))
 
+  // v0.0.344: momento do VOTO dos remotos — comprovante mais recente por unidade
+  // (comprovantes chegam em -created; a primeira ocorrência de cada unidade vence).
+  const momentoVotoPorUnidade = useMemo(() => {
+    const mapa = new Map<string, string>()
+    comprovantes.forEach((c) => {
+      if (c.unidade && !mapa.has(c.unidade)) mapa.set(c.unidade, c.data_hora)
+    })
+    return mapa
+  }, [comprovantes])
+  // Momento de registro da presença: comprovante (voto) > assinatura > legado
+  const momentoRegistroDe = (p: PresencaAssinaturaRecord | PresencaRecord): string => {
+    const iso =
+      momentoVotoPorUnidade.get(p.unidade) ||
+      ('data_hora_assinatura' in p ? p.data_hora_assinatura : undefined) ||
+      ('data_hora' in p ? p.data_hora : undefined) ||
+      ''
+    return iso ? new Date(iso).toLocaleString('pt-BR') : '—'
+  }
+
   // Calibração por MEDIDA DE TEXTO real (canvas) — v0.0.193:
   //   Nome          = maior nome de TITULAR em UMA linha, sem folga excessiva;
   //   Procurador(a) = maior nome de PROCURADOR em UMA linha (ex.: "Edilaine
   //                   Pereira Lima Zanoni" não pode quebrar em duas).
   //   Assinatura continua recebendo o espaço que sobrar.
   const FONTE_MEDICAO = '600 12px Inter, "Segoe UI", Arial, sans-serif'
-  const medirTextoPx = (txt: string): number => {
+  const medirTextoPx = (txt: string, fonte?: string): number => {
     const t = (txt || '').trim()
     if (!t) return 0
     const canvas = document.createElement('canvas')
     const ctx = canvas.getContext('2d')
     if (!ctx) return t.length * 6.2
-    ctx.font = FONTE_MEDICAO
+    // v0.0.344: cabeçalho da tabela usa outra fonte/tamanho (11px semibold) —
+    // medir com a fonte real evita subestimar a largura do título.
+    ctx.font = fonte || FONTE_MEDICAO
     return ctx.measureText(t).width
   }
+  // v0.0.344: o cabeçalho é uppercase + letter-spacing; a medida soma os dois.
+  const medirCabecalhoThPx = (txt: string, fonte: string, espacamentoPx: number): number => {
+    const t = (txt || '').trim().toUpperCase()
+    if (!t) return 0
+    return medirTextoPx(t, fonte) + Math.max(0, t.length - 1) * espacamentoPx
+  }
   const larguraIdealTitular = useMemo(() => {
-    // v0.0.340: a célula do titular mostra "Nome — CPF: 000.000.000-00" em UMA linha
-    // (nowrap), então a medida inclui o CPF quando a presença tem CPF.
+    // v0.0.344: a célula do titular vai em DUAS linhas (nome em cima, CPF ou
+    // "Cadastrado" embaixo) — a coluna mede o MAIOR NOME puro (e o rótulo
+    // "CPF: 000.000.000-00", quando houver CPF na lista), nunca a linha antiga.
     const candidatos = [
-      ...presencasAssinadas.map((p) =>
-        p.nome ? `${p.nome}${p.cpf ? ' — CPF: 000.000.000-00' : ''}` : '',
-      ),
+      ...presencasAssinadas.map((p) => p.nome || ''),
       // Só nomes resolvíveis: placeholder "Condômino Apto NNNN" não mede largura.
       ...unidades.map((u) => nomesTitulares[u.id] || ''),
     ]
+    if (presencasAssinadas.some((p) => !!p.cpf)) {
+      candidatos.push('CPF: 000.000.000-00')
+    }
     const maiorPx = candidatos.reduce((m, n) => Math.max(m, medirTextoPx(n)), 0)
     const ideal = Math.ceil(maiorPx) + 26 // padding das células + folga mínima
     return Math.min(400, Math.max(LARGURAS_MINIMAS.titular, ideal))
@@ -739,15 +777,20 @@ export const ListaPresencaPage: React.FC = () => {
   // do estado real da tabela no momento da impressão, saneado e contido ao
   // papel; o localStorage nunca é aplicado cru.
   const largurasFinais = escalarParaA4(jaAjustado ? largurasColunas : largurasAplicadas)
-  // v0.0.339: sem NENHUM procurador na assembleia, a coluna Procurador(a) recolhe
-  // ao mínimo — mas continua LEGÍVEL: 72px comporta o cabeçalho "Procurador(a)"
-  // (11px, ~66px de texto). v0.0.341: a folga que sobra NUNCA vai para a coluna
-  // Nome (que deve terminar logo após o maior "Nome — CPF") — vai para Assinatura.
+  // v0.0.339: sem NENHUM procurador na assembleia, a coluna Procurador(a) recolhe.
+  // v0.0.344: a largura recolhida é calibrada pela MEDIDA REAL do cabeçalho —
+  // medirTextoPx("PROCURADOR(A)") + padding das células (nunca 72px fixo), para o
+  // título nunca truncar. v0.0.341: a folga que sobra NUNCA vai para a coluna
+  // Nome (que deve terminar logo após o maior nome) — vai para Assinatura.
   // Com procuradores, a coluna volta à largura calibrada (comportamento anterior).
   const temProcuradorNaAssembleia = presencasAssinadas.some(
     (p) => p.forma === 'procuracao' || !!p.nome_procurador,
   )
-  const LARGURA_PROCURADOR_RECOLHIDA = 72
+  // Cabeçalho da tela é text-[11px] uppercase tracking-wider semibold.
+  const LARGURA_PROCURADOR_RECOLHIDA = Math.max(
+    72,
+    Math.ceil(medirCabecalhoThPx('Procurador(a)', '600 11px Poppins, sans-serif', 0.6)) + 22,
+  )
   const larguraColProcurador = temProcuradorNaAssembleia
     ? largurasFinais.procuracao
     : LARGURA_PROCURADOR_RECOLHIDA
@@ -772,6 +815,10 @@ export const ListaPresencaPage: React.FC = () => {
   // v0.0.339: nome/CPF em UMA linha (nowrap) — corta com reticências se exceder a coluna
   const ESTILO_CELULA_TEXTO =
     'style="padding:6px 8px;border:1px solid #D5DCE5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"'
+  // v0.0.344: célula Nome da impressão limpa em DUAS linhas (nome/CPF ou
+  // nome/"Cadastrado") — nome quebra se exceder, segunda linha nunca estica.
+  const ESTILO_CELULA_NOME =
+    'style="padding:6px 8px;border:1px solid #D5DCE5;word-break:break-word;overflow-wrap:anywhere;"'
   const ESTILO_CELULA_CENTRO =
     'style="padding:6px 8px;border:1px solid #D5DCE5;text-align:center;word-break:break-word;overflow-wrap:anywhere;"'
   // v0.0.237: célula Procurador(a) da impressão limpa — nome e CPF em UMA linha
@@ -894,15 +941,29 @@ export const ListaPresencaPage: React.FC = () => {
         // Placeholder "Condômino Apto NNNN" não entra como nome na impressão limpa.
         const nome = pres?.nome || nomesTitulares[u.id] || ''
         const proc = pres?.nome_procurador || ''
+        // v0.0.344: DUAS linhas na célula Nome — presente: nome em cima e CPF
+        // embaixo; ausente: nome em cima e "Cadastrado" embaixo.
+        const celulaNome = pres
+          ? pres.cpf
+            ? `${esc(nome)}<br /><span style="font-size:9px;color:#5C6B7A;font-family:monospace;">CPF: ${esc(formatarCpf(pres.cpf))}</span>`
+            : esc(nome)
+          : nome
+            ? `${esc(nome)}<br /><span style="font-size:9px;color:#5C6B7A;font-style:italic;">Cadastrado</span>`
+            : '&nbsp;'
+        // v0.0.344: remotos com voto gravado têm registro do momento do voto.
+        const momentoVoto = pres?.forma === 'remoto' ? momentoVotoPorUnidade.get(u.id) : undefined
+        const celulaAssinatura = momentoVoto
+          ? `<span style="font-size:8px;color:#5C6B7A;font-family:monospace;">Voto às ${new Date(momentoVoto).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</span>`
+          : '&nbsp;'
         // v0.0.236: a célula Nome mostra SOMENTE o responsável/titular
         // (nome + CPF). O procurador tem coluna própria ("Procurador(a)") —
         // nunca duplicado com o sufixo "— Procurador: X" na célula de Nome.
         return `<tr>
         <td ${ESTILO_CELULA_UNIDADE}>${esc(formatarApenasNumeroUnidade(u.identificador))}${u.bloco ? `<span style="font-size:8px;font-weight:normal;color:#5C6B7A;display:inline;"> ${esc(u.bloco.replace(/^Bloco\s+/i, 'Bl. '))}</span>` : ''}</td>
-        <td ${ESTILO_CELULA_TEXTO}>${esc(nome)}${pres?.cpf ? `<span style="font-size:9px;color:#5C6B7A;display:inline;"> — CPF: ${esc(formatarCpf(pres.cpf))}</span>` : ''}</td>
+        <td ${ESTILO_CELULA_NOME}>${celulaNome}</td>
         <td ${ESTILO_CELULA_CENTRO}>${esc(forma)}</td>
         <td ${ESTILO_CELULA_PROCURADOR}>${esc(proc)}${pres?.cpf_procurador ? `<span style="font-size:9px;color:#5C6B7A;display:inline;"> — CPF: ${esc(formatarCpf(pres.cpf_procurador))}</span>` : ''}</td>
-        <td ${ESTILO_CELULA_CENTRO}>&nbsp;</td>
+        <td ${ESTILO_CELULA_CENTRO}>${celulaAssinatura}</td>
       </tr>`
       })
       .join('')
@@ -1017,17 +1078,23 @@ export const ListaPresencaPage: React.FC = () => {
       // v0.0.338: mesma fonte unificada do Quórum Presente — presencas_assinatura
       // + presencas legado (credenciamento remoto), deduplicado por unidade.
       // Unidade presente só no legado entra com o nome do titular resolvido.
-      const linhas = presencasUnificadas.map((p) => {
-        const unid = unidades.find((u) => u.id === p.unidade)
-        const assinada = 'forma' in p ? p : undefined
-        const legada = 'forma' in p ? undefined : p
-        const forma = assinada ? assinada.forma : legada!.tipo
+      // v0.0.344: a lista espelha a TELA — TODAS as unidades entram (presentes
+      // com CPF na segunda linha; ausentes com "Cadastrado"); remotos levam o
+      // MOMENTO DO VOTO (comprovante) na coluna Registro.
+      const mapaUnificadas = new Map(presencasUnificadas.map((p) => [p.unidade, p]))
+      const linhas = unidades.map((u) => {
+        const p = mapaUnificadas.get(u.id)
+        const assinada = p && 'forma' in p ? p : undefined
+        const legada = p && !('forma' in p) ? p : undefined
         return {
-          identificadorUnidade: unid
-            ? formatarIdentificadorUnidade(unid.identificador, unid.tipo_unidade, rotuloUnidade)
-            : p.unidade,
-          nomeParticipante: p.nome || nomesTitulares[p.unidade] || '—',
-          forma: forma || 'presencial',
+          identificadorUnidade: formatarIdentificadorUnidade(
+            u.identificador,
+            u.tipo_unidade,
+            rotuloUnidade,
+          ),
+          nomeParticipante: (p ? p.nome : nomesTitulares[u.id]) || '—',
+          cpfParticipante: assinada?.cpf || undefined,
+          forma: p ? assinada?.forma || legada!.tipo || 'presencial' : 'ausente',
           nomeProcurador: assinada?.nome_procurador
             ? assinada.cpf_procurador
               ? `${assinada.nome_procurador} — CPF: ${formatarCpf(assinada.cpf_procurador)}`
@@ -1038,6 +1105,9 @@ export const ListaPresencaPage: React.FC = () => {
             : legada?.data_hora
               ? new Date(legada.data_hora).toLocaleString('pt-BR')
               : '',
+          momentoVoto: momentoVotoPorUnidade.get(u.id)
+            ? new Date(momentoVotoPorUnidade.get(u.id) as string).toLocaleString('pt-BR')
+            : undefined,
           modoAssinatura: assinada?.formato_assinatura || undefined,
         }
       })
@@ -1513,15 +1583,18 @@ export const ListaPresencaPage: React.FC = () => {
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
                           {pres ? (
                             <div className="min-w-0">
-                              <span className="text-[#12314F] whitespace-nowrap" title={pres.nome}>
-                                <strong className="font-semibold">{pres.nome}</strong>
-                                {pres.cpf && (
-                                  <span className="text-[10px] text-[#5C6B7A] font-mono whitespace-nowrap">
-                                    {' '}
-                                    — CPF: {formatarCpf(pres.cpf)}
-                                  </span>
-                                )}
+                              {/* v0.0.344: DUAS linhas — nome em cima, CPF embaixo */}
+                              <span
+                                className="text-[#12314F] block truncate font-semibold"
+                                title={pres.nome}
+                              >
+                                {pres.nome}
                               </span>
+                              {pres.cpf && (
+                                <span className="text-[10px] text-[#5C6B7A] font-mono block whitespace-nowrap">
+                                  CPF: {formatarCpf(pres.cpf)}
+                                </span>
+                              )}
                             </div>
                           ) : nomesTitulares[u.id] ? (
                             <div className="truncate">
@@ -1644,22 +1717,51 @@ export const ListaPresencaPage: React.FC = () => {
                                 >
                                   {pres.assinatura_hash.substring(0, 14)}...
                                 </span>
-                                {pres.data_hora_assinatura && (
+                                {(pres.data_hora_assinatura || momentoVotoPorUnidade.get(u.id)) && (
                                   <span
                                     className="text-[8px] text-[#5C6B7A] block"
-                                    title={`Credenciado às ${new Date(pres.data_hora_assinatura).toLocaleString('pt-BR')}`}
+                                    title={`Registro: ${momentoRegistroDe(pres)}`}
                                   >
-                                    Credenciado às{' '}
-                                    {new Date(pres.data_hora_assinatura).toLocaleTimeString(
-                                      'pt-BR',
-                                      { hour: '2-digit', minute: '2-digit' },
-                                    )}
+                                    {/* v0.0.344: remotos mostram o momento do VOTO */}
+                                    {pres.forma === 'remoto' && momentoVotoPorUnidade.get(u.id)
+                                      ? 'Voto às '
+                                      : 'Credenciado às '}
+                                    {momentoRegistroDe(pres).split(' ')[1] ||
+                                      new Date(
+                                        momentoVotoPorUnidade.get(u.id) ||
+                                          pres.data_hora_assinatura ||
+                                          '',
+                                      ).toLocaleTimeString('pt-BR', {
+                                        hour: '2-digit',
+                                        minute: '2-digit',
+                                      })}
                                   </span>
                                 )}
                               </div>
                             </div>
                           ) : (
-                            <div className="border-b border-dashed border-[#D5DCE5] h-6" />
+                            /* v0.0.344: linha de assinatura EXISTE para todos, inclusive
+                               remotos — remoto com voto gravado mostra o registro do
+                               momento do voto; sem registro, fica a linha em branco */
+                            <div className="flex flex-col items-center">
+                              {pres &&
+                                pres.forma === 'remoto' &&
+                                momentoVotoPorUnidade.get(u.id) && (
+                                  <span
+                                    className="text-[8px] font-mono text-[#5C6B7A] block mb-1"
+                                    title={`Registro do voto remoto: ${momentoRegistroDe(pres)}`}
+                                  >
+                                    Voto às{' '}
+                                    {new Date(
+                                      momentoVotoPorUnidade.get(u.id) as string,
+                                    ).toLocaleTimeString('pt-BR', {
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    })}
+                                  </span>
+                                )}
+                              <div className="border-b border-dashed border-[#D5DCE5] h-6 w-full max-w-[150px]" />
+                            </div>
                           )}
                         </td>
                       </tr>
