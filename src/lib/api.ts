@@ -1498,6 +1498,14 @@ export const api = {
     })
   },
 
+  /** Comprovantes de voto de uma deliberação (usado pela Lista de Presença p/ "Voto às HH:MM" dos remotos) */
+  async getComprovantesPorDeliberacao(deliberacaoId: string) {
+    return pb.collection('comprovantes').getFullList<ComprovanteRecord>({
+      filter: pb.filter('deliberacao = {:d}', { d: deliberacaoId }),
+      sort: '-created',
+    })
+  },
+
   async getComprovantePorCodigo(codigo: string) {
     const list = await pb.collection('comprovantes').getList<ComprovanteRecord>(1, 1, {
       filter: pb.filter('codigo_conferencia = {:cod}', { cod: codigo.trim().toUpperCase() }),
