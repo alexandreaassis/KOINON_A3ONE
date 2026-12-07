@@ -18,9 +18,12 @@ export interface SignatarioListaPresenca {
 export interface LinhaPresencaPdf {
   identificadorUnidade: string
   nomeParticipante: string
+  cpfParticipante?: string
   forma: string
   nomeProcurador?: string
   dataHora: string
+  /** v0.0.343: momento do VOTO do participante remoto (comprovante) — Registro */
+  momentoVoto?: string
   modoAssinatura?: string
 }
 
@@ -60,6 +63,7 @@ const rotuloForma = (forma: string): string => {
   if (forma === 'presencial') return 'Presencial'
   if (forma === 'remoto') return 'Remoto'
   if (forma === 'procuracao') return 'Procuração'
+  if (forma === 'ausente') return 'Ausente'
   return forma
 }
 
@@ -151,15 +155,23 @@ export const gerarPdfListaPresencaBytes = async (
   // v0.0.341: a coluna Participante termina LOGO APÓS o maior conteúdo real
   // ("Nome — CPF: 000.000.000-00" medido por getTextWidth), com folga de
   // respiro; a largura que sobra vai para a coluna Registro, não para o nome.
+  // v0.0.342: célula Nome em DUAS linhas (nome em cima, CPF/"Cadastrado" embaixo);
+  // Registro recebe "Voto remoto em ..." para participantes remotos.
   const colUnidade = 18
   const colForma = 18
   // v0.0.341: colData virou colRegistro — largura derivada (180mm − demais colunas)
   // Participante: medida real do maior "Nome — CPF: 000.000.000-00" das linhas.
+  // v0.0.342: a célula Nome vai em DUAS linhas (nome em cima, CPF/"Cadastrado"
+  // embaixo) — a coluna Participante mede apenas o MAIOR NOME puro, com teto
+  // 120mm; a sobra vai para a coluna Registro.
+  // v0.0.343: a lista passa a incluir TODAS as unidades — ausentes entram com
+  // a palavra "Cadastrado" na segunda linha da célula Nome (mesma regra da
+  // tela e da impressão limpa).
   const colNome = ((): number => {
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('helvetica', 'bold')
     doc.setFontSize(8.5)
     const maior = dados.linhas.reduce((m, l) => {
-      const candidato = l.nomeParticipante + (l.nomeParticipante ? ' — CPF: 000.000.000-00' : '')
+      const candidato = (l.nomeParticipante || '').trim()
       return candidato.length > m.length ? candidato : m
     }, '')
     const larguraTexto = doc.getTextWidth(maior)
@@ -167,22 +179,37 @@ export const gerarPdfListaPresencaBytes = async (
   })()
   // Procurador(a): largura calibrada pela medida de texto real do maior conteúdo
   // da coluna ("Nome — CPF: 000.000.000-00" em UMA linha, v0.0.237); SEM
-  // procuradores recolhe a 12mm — estreita, mas com o cabeçalho legível
-  // (v0.0.340 a recolhia a 0 e o título desaparecia do PDF).
+  // procuradores recolhe pela MEDIDA REAL do cabeçalho "Procurador(a)" (bold,
+  // 8.5pt, via getTextWidth) + padding — nunca 0 e nunca valor fixo: o título
+  // inteiro fica legível em qualquer fonte/ambiente (v0.0.342).
   const larguraProcurador = ((): number => {
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.5)
+    const larguraCabecalho = doc.getTextWidth('Procurador(a)')
     const maior = dados.linhas.reduce(
       (m, l) => ((l.nomeProcurador || '').length > m.length ? l.nomeProcurador || '' : m),
       '',
     )
-    if (!maior) return 12
+    if (!maior) return Math.ceil((larguraCabecalho + 5) * 10) / 10
     doc.setFont('helvetica', 'normal')
-    doc.setFontSize(8.5)
     const larguraTexto = doc.getTextWidth(maior)
-    return Math.min(85, Math.max(12, Math.ceil((larguraTexto + 5) * 10) / 10))
+    return Math.min(
+      85,
+      Math.max(
+        Math.ceil((larguraCabecalho + 5) * 10) / 10,
+        Math.ceil((larguraTexto + 5) * 10) / 10,
+      ),
+    )
   })()
   const colProcurador = larguraProcurador
   // A sobra da área útil vai toda para a coluna Registro (Assinatura/datas).
-  const colRegistro = LARGURA_UTIL - colUnidade - colNome - colForma - colProcurador
+  // v0.0.343: piso de 20mm — a soma das demais nunca invade a área do Registro.
+  const colRegistro = Math.max(20, LARGURA_UTIL - colUnidade - colNome - colForma - colProcurador)
+
+  // v0.0.342: linha da tabela em altura dupla — nome em cima, CPF (presente)
+  // ou "Cadastrado" (sem CPF) embaixo, nas três saídas (tela, impressão, PDF).
+  const ALTURA_LINHA = 12
+  const yCentro = (py: number) => py + ALTURA_LINHA / 2 + 1.5
 
   const desenharCabecalho = (py: number): number => {
     doc.setFillColor(...corDestaque)
@@ -215,7 +242,7 @@ export const gerarPdfListaPresencaBytes = async (
 
   dados.linhas.forEach((linha, idx) => {
     // Quebra de página: redesenha cabeçalho (margens oficiais preservadas)
-    if (y > pageH - MARGEM_RODAPE - 14) {
+    if (y > pageH - MARGEM_RODAPE - ALTURA_LINHA - 6) {
       doc.addPage()
       y = MARGEM_TOPO
       y = desenharCabecalho(y)
@@ -225,7 +252,7 @@ export const gerarPdfListaPresencaBytes = async (
 
     if (idx % 2 === 1) {
       doc.setFillColor(...corZebra)
-      doc.rect(MARGEM_LATERAL, y, LARGURA_UTIL, 8, 'F')
+      doc.rect(MARGEM_LATERAL, y, LARGURA_UTIL, ALTURA_LINHA, 'F')
     }
 
     doc.setTextColor(...corTexto)
@@ -234,31 +261,66 @@ export const gerarPdfListaPresencaBytes = async (
     doc.text(
       ajustarTextoLinha(doc, linha.identificadorUnidade, colUnidade - 4, 'normal', 8.5, 8.5),
       MARGEM_LATERAL + 2,
-      y + 5.5,
+      yCentro(y),
     )
+    // v0.0.342: célula Nome em DUAS linhas — nome em cima; CPF (presente com
+    // CPF) ou "Cadastrado" embaixo, em fonte menor e discreta.
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(8.5)
     doc.text(
-      ajustarTextoLinha(doc, linha.nomeParticipante, colNome - 4, 'normal', 8.5, 8.5),
+      ajustarTextoLinha(doc, linha.nomeParticipante, colNome - 4, 'bold', 8.5, 8.5),
       MARGEM_LATERAL + colUnidade + 2,
-      y + 5.5,
+      y + 5,
     )
-    doc.text(rotuloForma(linha.forma), MARGEM_LATERAL + colUnidade + colNome + 2, y + 5.5)
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(7)
+    doc.setTextColor(100, 116, 139)
+    // v0.0.342: segunda linha da célula Nome — PRESENTE: CPF; AUSENTE (sem
+    // CPF na lista): exatamente a palavra "Cadastrado".
+    doc.text(
+      ajustarTextoLinha(
+        doc,
+        linha.cpfParticipante ? `CPF: ${linha.cpfParticipante}` : 'Cadastrado',
+        colNome - 4,
+        'normal',
+        7,
+        7,
+      ),
+      MARGEM_LATERAL + colUnidade + 2,
+      y + 9.5,
+    )
+    doc.setFontSize(8.5)
+    doc.setTextColor(...corTexto)
+    doc.text(rotuloForma(linha.forma), MARGEM_LATERAL + colUnidade + colNome + 2, yCentro(y))
     if (linha.forma === 'procuracao' && linha.nomeProcurador) {
       doc.setTextColor(100, 116, 139)
       doc.text(
         ajustarTextoLinha(doc, linha.nomeProcurador, colProcurador - 2, 'normal', 8.5, 8.5),
         MARGEM_LATERAL + colUnidade + colNome + colForma + 2,
-        y + 5.5,
+        yCentro(y),
       )
       doc.setTextColor(...corTexto)
     }
+    // v0.0.343: coluna Registro — remotos recebem o MOMENTO DO VOTO (comprovante,
+    // com fallback para a data da participação); ausentes ficam sem registro.
+    const registroLinha =
+      linha.forma === 'remoto'
+        ? linha.momentoVoto || linha.dataHora
+          ? `Voto remoto em ${linha.momentoVoto || linha.dataHora}`
+          : 'Voto remoto'
+        : linha.forma === 'ausente'
+          ? ''
+          : linha.dataHora
+    doc.setTextColor(100, 116, 139)
     doc.text(
-      ajustarTextoLinha(doc, linha.dataHora, colRegistro - 4, 'normal', 8.5, 8.5),
+      ajustarTextoLinha(doc, registroLinha, colRegistro - 4, 'normal', 8.5, 8.5),
       MARGEM_LATERAL + colUnidade + colNome + colForma + colProcurador + 2,
-      y + 5.5,
+      yCentro(y),
     )
+    doc.setTextColor(...corTexto)
     doc.setDrawColor(...corLinha)
-    doc.line(MARGEM_LATERAL, y + 8, MARGEM_LATERAL + LARGURA_UTIL, y + 8)
-    y += 8
+    doc.line(MARGEM_LATERAL, y + ALTURA_LINHA, MARGEM_LATERAL + LARGURA_UTIL, y + ALTURA_LINHA)
+    y += ALTURA_LINHA
   })
 
   // Nota ZapSign (enxuta, sem bloco criptográfico — padrão da ata)
