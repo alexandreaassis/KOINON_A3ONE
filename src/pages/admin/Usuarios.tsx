@@ -78,8 +78,10 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
  */
 const unidadesDeUsuario = (u: UserRecord): string[] => {
   const ids = new Set<string>()
-  const multi = Array.isArray(u.unidades) ? u.unidades : []
-  for (const id of multi) if (id) ids.add(id)
+  const bruto: unknown = (u as unknown as { unidades?: unknown }).unidades
+  const multi = Array.isArray(bruto) ? (bruto as string[]) : bruto ? [String(bruto)] : []
+  for (const id of multi) if (id) ids.add(String(id))
+  // Legado users.unidade (relation simples): sempre considerado
   if (u.unidade) ids.add(u.unidade)
   return Array.from(ids)
 }

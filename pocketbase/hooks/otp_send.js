@@ -286,9 +286,14 @@ routerAdd('POST', '/backend/v1/otp/send', (e) => {
 
   if (!emailDestino) {
     try {
-      const usersUnidade = e.app.findRecordsByFilter('users', 'unidade = {:u}', '', 1, 0, {
-        u: unidadeId,
-      })
+      const usersUnidade = e.app.findRecordsByFilter(
+        'users',
+        'unidade = {:u} || unidades ?= {:u}',
+        '',
+        1,
+        0,
+        { u: unidadeId },
+      )
       if (usersUnidade && usersUnidade.length > 0) {
         emailDestino = (usersUnidade[0].getString('email') || '').trim()
       }

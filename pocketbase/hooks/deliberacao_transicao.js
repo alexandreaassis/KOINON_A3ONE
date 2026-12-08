@@ -132,9 +132,14 @@ routerAdd('POST', '/backend/v1/deliberacoes/transicao', (e) => {
 
         if (!emailDestAbr) {
           try {
-            const usersAbr = e.app.findRecordsByFilter('users', 'unidade = {:u}', '', 1, 0, {
-              u: uId,
-            })
+            const usersAbr = e.app.findRecordsByFilter(
+              'users',
+              'unidade = {:u} || unidades ?= {:u}',
+              '',
+              1,
+              0,
+              { u: uId },
+            )
             if (usersAbr && usersAbr.length > 0) emailDestAbr = usersAbr[0].getString('email')
           } catch (_) {}
         }
@@ -213,7 +218,14 @@ routerAdd('POST', '/backend/v1/deliberacoes/transicao', (e) => {
 
         if (!emailDest) {
           try {
-            const users = e.app.findRecordsByFilter('users', 'unidade = {:u}', '', 1, 0, { u: uId })
+            const users = e.app.findRecordsByFilter(
+              'users',
+              'unidade = {:u} || unidades ?= {:u}',
+              '',
+              1,
+              0,
+              { u: uId },
+            )
             if (users && users.length > 0) emailDest = users[0].getString('email')
           } catch (_) {}
         }

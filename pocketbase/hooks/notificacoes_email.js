@@ -288,9 +288,14 @@ onRecordUpdate((e) => {
 
       if (!emailDest) {
         try {
-          const uList = e.app.findRecordsByFilter('users', 'unidade = {:unid}', '', 1, 0, {
-            unid: unidadeId,
-          })
+          const uList = e.app.findRecordsByFilter(
+            'users',
+            'unidade = {:unid} || unidades ?= {:unid}',
+            '',
+            1,
+            0,
+            { unid: unidadeId },
+          )
           if (uList && uList.length > 0) {
             emailDest = uList[0].getString('email')
           }
