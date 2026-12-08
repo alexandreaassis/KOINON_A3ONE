@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-07T20:01:18.128Z",
+  "generatedAt": "2026-12-08T21:08:12.767Z",
   "collections": [
     {
       "name": "users",
@@ -65,17 +65,17 @@
           "system": false
         },
         {
+          "name": "deve_trocar_senha",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
           "name": "unidades",
           "type": "relation",
           "required": false,
           "system": false,
           "collectionRef": "unidades"
-        },
-        {
-          "name": "deve_trocar_senha",
-          "type": "bool",
-          "required": false,
-          "system": false
         }
       ],
       "indexes": [
