@@ -39,6 +39,7 @@ import {
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
 import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
+import { DetalhesMobile } from '@/components/morador/DetalhesMobile'
 import { BotaoAlterarVoto } from '@/components/morador/BotaoAlterarVoto'
 
 export const MinhaSituacaoPage: React.FC = () => {
@@ -300,34 +301,35 @@ export const MinhaSituacaoPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Banner de Boas-Vindas */}
-      <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-cyan-800 via-cyan-900 to-blue-950 p-6 text-white shadow-md">
+      {/* Banner de Boas-Vindas — no mobile, compacto: sem texto longo, sem
+          cartão decorativo da unidade (ela já aparece nos cards abaixo) */}
+      <div className="relative overflow-hidden rounded-xl bg-gradient-to-r from-cyan-800 via-cyan-900 to-blue-950 text-white shadow-md p-4 sm:p-6">
         <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+          <div className="min-w-0">
+            <span className="hidden sm:inline text-xs font-semibold uppercase tracking-wider text-cyan-300">
               Painel do Condômino
             </span>
-            <h2 className="text-2xl font-bold tracking-tight text-white mt-1">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white mt-0 sm:mt-1">
               Olá, {user?.name || 'Morador'}!
             </h2>
-            <p className="text-xs text-cyan-100 max-w-xl mt-1">
+            <p className="text-xs text-cyan-100 max-w-xl mt-1 hidden sm:block">
               {`Assembleia Geral Eletrônica do ${nomeCondominio}.`} Acompanhe abaixo a regularidade
               cadastral da sua unidade e participe das decisões condominiais.
             </p>
           </div>
 
-          <div className="shrink-0 bg-white/10 backdrop-blur-md border border-white/20 rounded-xl p-3 px-4 text-center">
-            <span className="text-[10px] uppercase font-semibold text-cyan-200 block">
+          <div className="shrink-0 sm:bg-white/10 sm:backdrop-blur-md sm:border sm:border-white/20 rounded-lg sm:rounded-xl py-1 sm:p-3 sm:px-4 text-left sm:text-center">
+            <span className="text-[10px] uppercase font-semibold text-cyan-200 block hidden sm:block">
               Sua Unidade Ativa
             </span>
-            <span className="text-xl font-extrabold text-white">
+            <span className="text-lg sm:text-xl font-extrabold text-white">
               {formatarIdentificadorUnidade(
                 unidadeSelecionada?.identificador,
                 unidadeSelecionada?.tipo_unidade,
                 rotuloUnidade,
               )}
             </span>
-            <span className="text-[11px] text-cyan-300 block">
+            <span className="hidden sm:inline text-[11px] text-cyan-300 block">
               {formatarUnidadeComBloco(unidadeSelecionada, rotuloUnidade) !==
               formatarIdentificadorUnidade(
                 unidadeSelecionada?.identificador,
@@ -428,7 +430,7 @@ export const MinhaSituacaoPage: React.FC = () => {
           <CardContent className="space-y-4">
             {/* Status do Credenciamento */}
             <div>
-              <span className="text-xs font-semibold text-slate-600 block mb-2">
+              <span className="text-xs font-semibold text-slate-600 block mb-2 hidden sm:block">
                 1. Situação Cadastral para Esta Deliberação:
               </span>
               {renderStatusCredenciamento()}
@@ -450,14 +452,17 @@ export const MinhaSituacaoPage: React.FC = () => {
             )}
             {jaVotou && (
               <div className="p-4 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <FileCheck2 className="h-6 w-6 text-emerald-600" />
-                  <div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <FileCheck2 className="h-6 w-6 text-emerald-600 shrink-0" />
+                  <div className="min-w-0">
                     <p className="text-sm font-bold text-emerald-950">Voto Computado com Sucesso</p>
-                    <p className="text-xs text-emerald-800">
+                    <p className="text-xs text-emerald-800 hidden sm:block">
                       Sua unidade já participou desta deliberação. O voto é irretratável e protegido
                       por chave criptográfica. Se houver outra assembleia em votação, escolha-a no
                       seletor acima.
+                    </p>
+                    <p className="text-xs text-emerald-800 sm:hidden">
+                      Se houver outra assembleia em votação, escolha-a no seletor acima.
                     </p>
                   </div>
                 </div>
@@ -481,11 +486,11 @@ export const MinhaSituacaoPage: React.FC = () => {
             {/* Atalho para Ata da Assembleia */}
             {deliberacaoAtiva && (
               <div className="p-3.5 rounded-lg bg-cyan-50 border border-cyan-200 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <FileCheck2 className="h-5 w-5 text-cyan-700" />
-                  <div>
+                <div className="flex items-center gap-3 min-w-0">
+                  <FileCheck2 className="h-5 w-5 text-cyan-700 shrink-0" />
+                  <div className="min-w-0">
                     <p className="text-xs font-bold text-cyan-950">Ata da Assembleia</p>
-                    <p className="text-[11px] text-cyan-800">
+                    <p className="text-[11px] text-cyan-800 hidden sm:block">
                       Acompanhe o registro oficial, o boletim consolidado e as assinaturas da Mesa
                       Diretora.
                     </p>
@@ -505,59 +510,61 @@ export const MinhaSituacaoPage: React.FC = () => {
           </CardContent>
 
           <CardFooter className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <span className="text-xs text-slate-500">
-              Quórum e sigilo garantidos pela convenção condominial do Lago Azul.
-            </span>
-
             {podeVotar && (
               <Button
                 size="default"
                 onClick={() => navigate('/votacao')}
-                className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md animate-bounce"
+                className="w-full sm:w-auto order-first bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-md motion-safe:animate-bounce"
               >
                 <Vote className="mr-2 h-5 w-5" /> Iniciar Votação Eletrônica{' '}
                 <ArrowRight className="ml-1 h-4 w-4" />
               </Button>
             )}
+            <span className="text-xs text-slate-500 hidden sm:block">
+              Quórum e sigilo garantidos pela convenção condominial do Lago Azul.
+            </span>
           </CardFooter>
         </Card>
       </div>
 
-      {/* Informativo de Segurança e LGPD */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 pt-2">
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
-          <ShieldCheck className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
-          <div>
-            <h4 className="font-semibold text-slate-900 mb-1">Duplo Fator de Posse (OTP)</h4>
-            <p>
-              O voto só é liberado após verificação por código exclusivo enviado ao e-mail/celular
-              cadastrado da unidade.
-            </p>
+      {/* Informativo de Segurança e LGPD — no mobile, recolhido sob toque
+          (DetalhesMobile: desktop aberto como antes, mobile colapsado) */}
+      <DetalhesMobile resumo="Segurança, sigilo e LGPD da votação">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-slate-600 pt-2">
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
+            <ShieldCheck className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-slate-900 mb-1">Duplo Fator de Posse (OTP)</h4>
+              <p>
+                O voto só é liberado após verificação por código exclusivo enviado ao e-mail/celular
+                cadastrado da unidade.
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
-          <FileCheck2 className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
-          <div>
-            <h4 className="font-semibold text-slate-900 mb-1">Urna Criptográfica SHA-256</h4>
-            <p>
-              Cédulas encadeadas com prova matemática de inviolabilidade. Seu comprovante de 8
-              caracteres permite auditar seu voto.
-            </p>
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
+            <FileCheck2 className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-slate-900 mb-1">Urna Criptográfica SHA-256</h4>
+              <p>
+                Cédulas encadeadas com prova matemática de inviolabilidade. Seu comprovante de 8
+                caracteres permite auditar seu voto.
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
-          <User className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
-          <div>
-            <h4 className="font-semibold text-slate-900 mb-1">Sigilo e Privacidade (LGPD)</h4>
-            <p>
-              Em deliberações com voto secreto, a identidade do condômino é desacoplada da cédula no
-              momento da gravação na urna.
-            </p>
+          <div className="p-4 rounded-xl bg-white border border-slate-200 shadow-xs flex items-start gap-3">
+            <User className="h-5 w-5 text-cyan-600 shrink-0 mt-0.5" />
+            <div>
+              <h4 className="font-semibold text-slate-900 mb-1">Sigilo e Privacidade (LGPD)</h4>
+              <p>
+                Em deliberações com voto secreto, a identidade do condômino é desacoplada da cédula
+                no momento da gravação na urna.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </DetalhesMobile>
     </div>
   )
 }

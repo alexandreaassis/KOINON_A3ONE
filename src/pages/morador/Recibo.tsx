@@ -30,6 +30,7 @@ import {
   Hash,
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
+import { DetalhesMobile } from '@/components/morador/DetalhesMobile'
 
 export const ReciboPage: React.FC = () => {
   const { unidadeSelecionada } = useAuth()
@@ -155,13 +156,14 @@ export const ReciboPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho */}
+      {/* Cabeçalho — no mobile, só o título; o resto é penduricalho oculto */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <h2 className="text-xl font-bold tracking-tight text-slate-900">
-            Comprovantes e Recibos de Votação
+            <span className="sm:hidden">Meus Recibos</span>
+            <span className="hidden sm:inline">Comprovantes e Recibos de Votação</span>
           </h2>
-          <p className="text-xs text-slate-500 mt-1">
+          <p className="text-xs text-slate-500 mt-1 hidden sm:block">
             Auditoria individual do voto eletrônico no {nomeCondominio} com código de conferência
             criptográfica.
           </p>
@@ -171,7 +173,8 @@ export const ReciboPage: React.FC = () => {
           variant="outline"
           size="sm"
           onClick={imprimir}
-          className="text-xs self-start sm:self-center gap-1.5"
+          className="text-xs self-start sm:self-center gap-1.5 hidden sm:inline-flex"
+          aria-label="Imprimir recibos"
         >
           <Printer className="h-4 w-4" /> Imprimir Recibo
         </Button>
@@ -181,9 +184,11 @@ export const ReciboPage: React.FC = () => {
       <Card className="border-slate-200 shadow-xs">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm font-bold text-slate-800 flex items-center gap-2">
-            <Search className="h-4 w-4 text-cyan-700" /> Validador de Recibo por Código
+            <Search className="h-4 w-4 text-cyan-700" />
+            <span className="sm:hidden">Conferir Código</span>
+            <span className="hidden sm:inline">Validador de Recibo por Código</span>
           </CardTitle>
-          <CardDescription className="text-xs text-slate-500">
+          <CardDescription className="text-xs text-slate-500 hidden sm:block">
             Digite o código de 8 caracteres alfanuméricos impresso no seu comprovante para validar
             sua existência na urna.
           </CardDescription>
@@ -228,7 +233,7 @@ export const ReciboPage: React.FC = () => {
             <p>
               <strong>Data e Hora do Registro:</strong> {comprovanteBuscado.data_hora}
             </p>
-            <p>
+            <p className="hidden sm:block">
               <strong>Hash da Cédula (SHA-256):</strong>{' '}
               <span className="font-mono">{comprovanteBuscado.hash_abreviado}...</span>
             </p>
@@ -268,7 +273,7 @@ export const ReciboPage: React.FC = () => {
                     </span>
                     <Badge
                       variant="outline"
-                      className="border-emerald-500 text-emerald-800 text-[10px] shrink-0 text-center leading-normal"
+                      className="border-emerald-500 text-emerald-800 text-[10px] shrink-0 text-center leading-normal hidden sm:inline-flex"
                     >
                       Encadeada SHA-256
                     </Badge>
@@ -306,7 +311,7 @@ export const ReciboPage: React.FC = () => {
                   </div>
 
                   <div className="space-y-1.5 text-xs text-slate-600">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between hidden sm:flex">
                       <span className="flex items-center gap-1.5 text-slate-500">
                         <Building className="h-3.5 w-3.5" /> Unidade:
                       </span>
@@ -326,7 +331,7 @@ export const ReciboPage: React.FC = () => {
                       <strong className="text-slate-900">{comp.data_hora}</strong>
                     </div>
 
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between hidden sm:flex">
                       <span className="flex items-center gap-1.5 text-slate-500">
                         <Hash className="h-3.5 w-3.5" /> Hash da Cédula:
                       </span>
@@ -336,12 +341,15 @@ export const ReciboPage: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Orientação de Guarda */}
-                  <div className="p-2.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
-                    <strong>Orientação de guarda:</strong> Guarde este código de 8 caracteres. Ele
-                    comprova que sua unidade compareceu e teve sua cédula computada na apuração
-                    final, sem expor suas opções nominais em deliberações de escrutínio secreto.
-                  </div>
+                  {/* Orientação de guarda: recolhível no mobile (DetalhesMobile
+                      mantém o conteúdo acessível sob toque, escondido no desktop) */}
+                  <DetalhesMobile resumo="Orientação de guarda">
+                    <div className="p-2.5 rounded bg-slate-50 border border-slate-200 text-[11px] text-slate-600">
+                      <strong>Orientação de guarda:</strong> Guarde este código de 8 caracteres. Ele
+                      comprova que sua unidade compareceu e teve sua cédula computada na apuração
+                      final, sem expor suas opções nominais em deliberações de escrutínio secreto.
+                    </div>
+                  </DetalhesMobile>
 
                   {recibosAnulados[comp.codigo_conferencia] && (
                     <div className="p-2.5 rounded bg-red-50 border border-red-200 text-[11px] text-red-800">
@@ -362,7 +370,7 @@ export const ReciboPage: React.FC = () => {
                   )}
                 </CardContent>
 
-                <CardFooter className="pt-0 flex justify-between border-t border-slate-100 py-2 text-[11px] text-slate-400">
+                <CardFooter className="pt-0 flex justify-between border-t border-slate-100 py-2 text-[11px] text-slate-400 hidden sm:flex">
                   <span>Conferido pela Mesa Diretora</span>
                   <span>{nomeCondominio} • Skip Cloud</span>
                 </CardFooter>

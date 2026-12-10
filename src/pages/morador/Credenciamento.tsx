@@ -46,6 +46,7 @@ import {
   Building,
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
+import { DetalhesMobile } from '@/components/morador/DetalhesMobile'
 
 export const CredenciamentoPage: React.FC = () => {
   const { user, unidadeSelecionada } = useAuth()
@@ -314,12 +315,13 @@ export const CredenciamentoPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      {/* Cabeçalho */}
+      {/* Cabeçalho — no mobile, título curto e direto ao ponto */}
       <div>
         <h2 className="text-xl font-bold tracking-tight text-slate-900">
-          Credenciamento e Vínculo com a Unidade
+          <span className="sm:hidden">Credenciamento</span>
+          <span className="hidden sm:inline">Credenciamento e Vínculo com a Unidade</span>
         </h2>
-        <p className="text-xs text-slate-500 mt-1">
+        <p className="text-xs text-slate-500 mt-1 hidden sm:block">
           Habilitação formal para voto na assembleia do {nomeCondominio} (proprietário, promitente
           ou procurador).
         </p>
@@ -341,10 +343,15 @@ export const CredenciamentoPage: React.FC = () => {
               Gere/publicize a convocação antes de credenciar
             </AlertTitle>
             <AlertDescription className="text-xs text-amber-800 mt-1 leading-relaxed">
-              O credenciamento de unidades e votantes só pode ser realizado após a publicação formal
-              do edital de convocação da assembleia. A convocação precede o credenciamento para
-              garantir a legalidade e publicidade do ato condominial.
-              <div className="mt-3 flex items-center gap-2">
+              <span className="hidden sm:inline">
+                O credenciamento de unidades e votantes só pode ser realizado após a publicação
+                formal do edital de convocação da assembleia. A convocação precede o credenciamento
+                para garantir a legalidade e publicidade do ato condominial.
+              </span>
+              <span className="sm:hidden">
+                A convocação precede o credenciamento — publique o edital antes de enviar.
+              </span>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button
                   asChild
                   size="sm"
@@ -353,7 +360,7 @@ export const CredenciamentoPage: React.FC = () => {
                   <Link to="/mesa/edital">Ir para Edital e Convocação</Link>
                 </Button>
                 {deliberacaoAtiva && (
-                  <span className="text-[11px] text-amber-700">
+                  <span className="text-[11px] text-amber-700 hidden sm:inline">
                     Assembleia ativa: <strong>{deliberacaoAtiva.titulo}</strong> (Status:{' '}
                     {deliberacaoAtiva.status})
                   </span>
@@ -412,7 +419,7 @@ export const CredenciamentoPage: React.FC = () => {
           <CardContent className="text-xs space-y-1.5 text-slate-700">
             <p>
               <strong>Titular Cadastrado:</strong> {credExistente.titular_nome} •{' '}
-              <strong>CPF:</strong> {credExistente.cpf}
+              <strong>CPF:</strong> <span className="font-mono">{credExistente.cpf}</span>
             </p>
             <p>
               <strong>Tipo de Vínculo:</strong>{' '}
@@ -435,11 +442,19 @@ export const CredenciamentoPage: React.FC = () => {
                 Motivo da recusa: {credExistente.motivo_rejeicao}
               </p>
             )}
-            <p className="text-slate-500 text-[11px] pt-1">
-              {credExistente.status === 'aprovado'
-                ? 'Sua unidade está credenciada para todas as matérias desta assembleia.'
-                : 'Prazo limite de homologação: até o momento da abertura da votação.'}
-            </p>
+            <DetalhesMobile
+              resumo={
+                credExistente.status === 'aprovado'
+                  ? 'Detalhes do credenciamento'
+                  : 'Prazo de homologação'
+              }
+            >
+              <p className="text-slate-500 text-[11px] pt-1">
+                {credExistente.status === 'aprovado'
+                  ? 'Sua unidade está credenciada para todas as matérias desta assembleia.'
+                  : 'Prazo limite de homologação: até o momento da abertura da votação.'}
+              </p>
+            </DetalhesMobile>
           </CardContent>
         </Card>
       )}
@@ -450,7 +465,7 @@ export const CredenciamentoPage: React.FC = () => {
           <CardTitle className="text-base font-bold flex items-center gap-2 text-slate-800">
             <UserCheck className="h-4 w-4 text-cyan-700" /> Formulário de Vínculo Cadastral
           </CardTitle>
-          <CardDescription className="text-xs text-slate-500">
+          <CardDescription className="text-xs text-slate-500 hidden sm:block">
             Preencha os dados do titular ou procurador e anexe os documentos comprobatórios (RG/CNH,
             Certidão de Ônus, Contrato ou Procuração).
           </CardDescription>
@@ -525,7 +540,7 @@ export const CredenciamentoPage: React.FC = () => {
                 {cpfErro ? (
                   <p className="text-[11px] font-medium text-red-600">{cpfErro}</p>
                 ) : (
-                  <span className="text-[10px] text-slate-400 block">
+                  <span className="text-[10px] text-slate-400 block hidden sm:block">
                     O CPF informado será exigido no momento do login e envio do OTP.
                   </span>
                 )}
@@ -548,9 +563,12 @@ export const CredenciamentoPage: React.FC = () => {
                   </label>{' '}
                   ou arraste para esta área
                 </div>
-                <p className="text-[11px] text-slate-400">
+                <p className="text-[11px] text-slate-400 hidden sm:block">
                   Documento de identificação com foto + Comprovante de propriedade ou procuração com
                   poderes específicos.
+                </p>
+                <p className="text-[11px] text-slate-400 sm:hidden">
+                  Foto + comprovante de propriedade ou procuração.
                 </p>
                 <input
                   id="documentos"
@@ -580,29 +598,26 @@ export const CredenciamentoPage: React.FC = () => {
               )}
             </div>
 
-            <Alert className="border-cyan-200 bg-cyan-50/60 text-cyan-950 mt-2">
-              <ShieldCheck className="h-4 w-4 text-cyan-700" />
-              <AlertTitle className="text-xs font-bold">
-                Garantia de Sigilo e Autenticidade
-              </AlertTitle>
-              <AlertDescription className="text-xs">
-                Os documentos são armazenados de forma criptografada e acessados estritamente pela
-                Mesa Diretora da assembleia para verificação da legitimidade do voto, nos termos da
-                Convenção Condominial e da LGPD.
-              </AlertDescription>
-            </Alert>
+            <DetalhesMobile resumo="Sigilo e uso dos documentos">
+              <Alert className="border-cyan-200 bg-cyan-50/60 text-cyan-950 mt-2">
+                <ShieldCheck className="h-4 w-4 text-cyan-700" />
+                <AlertTitle className="text-xs font-bold">
+                  Garantia de Sigilo e Autenticidade
+                </AlertTitle>
+                <AlertDescription className="text-xs">
+                  Os documentos são armazenados de forma criptografada e acessados estritamente pela
+                  Mesa Diretora da assembleia para verificação da legitimidade do voto, nos termos
+                  da Convenção Condominial e da LGPD.
+                </AlertDescription>
+              </Alert>
+            </DetalhesMobile>
           </CardContent>
 
-          <CardFooter className="flex items-center justify-between border-t border-slate-100 pt-3">
-            <span className="text-[11px] text-slate-500">
-              {credExistente
-                ? 'Ao reenviar, o vínculo anterior será reanalisado.'
-                : 'Campos obrigatórios (*)'}
-            </span>
+          <CardFooter className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 border-t border-slate-100 pt-3">
             <Button
               type="submit"
               disabled={enviando || (!verificandoEdital && !convocacaoPublicada)}
-              className="bg-cyan-700 hover:bg-cyan-800 text-white font-semibold disabled:opacity-50"
+              className="w-full sm:w-auto bg-cyan-700 hover:bg-cyan-800 text-white font-semibold disabled:opacity-50"
               title={
                 !convocacaoPublicada ? 'Gere/publicize a convocação antes de credenciar' : undefined
               }
@@ -615,6 +630,11 @@ export const CredenciamentoPage: React.FC = () => {
                     ? 'Atualizar Credenciamento'
                     : 'Submeter Credenciamento'}
             </Button>
+            <span className="text-[11px] text-slate-500 hidden sm:block">
+              {credExistente
+                ? 'Ao reenviar, o vínculo anterior será reanalisado.'
+                : 'Campos obrigatórios (*)'}
+            </span>
           </CardFooter>
         </form>
       </Card>
