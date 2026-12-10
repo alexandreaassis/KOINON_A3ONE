@@ -56,6 +56,7 @@ import {
 import { urnaAudio } from '@/lib/urnaAudio'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
 import { SeletorDeliberacao } from '@/components/morador/SeletorDeliberacao'
+import { DetalhesMobile } from '@/components/morador/DetalhesMobile'
 import { Switch } from '@/components/ui/switch'
 import { Checkbox } from '@/components/ui/checkbox'
 import { agruparCandidatosPorCargo, chaveCargo, formatarPercentualPtBr } from '@/lib/eleicaoCabine'
@@ -737,9 +738,18 @@ export const VotacaoPage: React.FC = () => {
                 rotuloUnidade,
               )}
             </strong>{' '}
-            já registrou seu voto nesta deliberação. Por segurança e integridade eleitoral (1
-            Unidade = 1 Voto), o voto é irretratável.
+            já registrou seu voto nesta deliberação.
           </CardDescription>
+          {/* Explicação de segurança: no mobile fica recolhida sob toque
+             (DetalhesMobile); no desktop aparece direto, como antes. */}
+          <DetalhesMobile
+            resumo="Por que o voto é irretratável?"
+            className="max-w-md mx-auto mt-2 w-full"
+          >
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
+              Por segurança e integridade eleitoral (1 Unidade = 1 Voto), o voto é irretratável.
+            </p>
+          </DetalhesMobile>
           <div className="mt-6 flex justify-center gap-3">
             <Button
               className="bg-emerald-700 hover:bg-emerald-800 text-white"
@@ -781,9 +791,17 @@ export const VotacaoPage: React.FC = () => {
                 rotuloUnidade,
               )}
             </strong>{' '}
-            no plenário da assembleia. O voto presencial tem prevalência e impede a emissão de
-            cédula eletrônica remota.
+            no plenário da assembleia.
           </CardDescription>
+          {/* Explicação de prevalência: recolhível no mobile, direta no desktop. */}
+          <DetalhesMobile
+            resumo="Por que o canal online está bloqueado?"
+            className="max-w-md mx-auto mt-2 w-full"
+          >
+            <p className="text-sm text-slate-600 max-w-md mx-auto">
+              O voto presencial tem prevalência e impede a emissão de cédula eletrônica remota.
+            </p>
+          </DetalhesMobile>
           <div className="mt-6 flex justify-center">
             <Button variant="outline" onClick={() => navigate('/')}>
               Voltar para Minha Situação
@@ -858,42 +876,47 @@ export const VotacaoPage: React.FC = () => {
         onSelecionar={trocarDeliberacao}
       />
 
-      {/* Indicador de Passos */}
-      <div className="flex items-center justify-between px-2 py-3 bg-white rounded-lg border border-slate-200 shadow-xs text-xs">
+      {/* Indicador de Passos — no mobile, rótulos curtos e conectores finos
+          (desktop inalterado) */}
+      <div className="flex items-center justify-between px-2 py-2.5 sm:py-3 bg-white rounded-lg border border-slate-200 shadow-xs text-xs">
         <div
           className={`flex items-center gap-1.5 ${passo === '2fa_cpf' ? 'font-bold text-cyan-700' : 'text-slate-500'}`}
         >
           <span className="h-5 w-5 rounded-full flex items-center justify-center bg-cyan-100 text-cyan-800 text-[11px]">
             1
           </span>
-          <span>Confirmação CPF</span>
+          <span className="hidden sm:inline">Confirmação CPF</span>
+          <span className="sm:hidden">CPF</span>
         </div>
-        <div className="h-px w-8 bg-slate-200" />
+        <div className="h-px w-3 sm:w-8 bg-slate-200" aria-hidden="true" />
         <div
           className={`flex items-center gap-1.5 ${passo === '2fa_otp' ? 'font-bold text-cyan-700' : 'text-slate-500'}`}
         >
           <span className="h-5 w-5 rounded-full flex items-center justify-center bg-cyan-100 text-cyan-800 text-[11px]">
             2
           </span>
-          <span>Código 2FA</span>
+          <span className="hidden sm:inline">Código 2FA</span>
+          <span className="sm:hidden">2FA</span>
         </div>
-        <div className="h-px w-8 bg-slate-200" />
+        <div className="h-px w-3 sm:w-8 bg-slate-200" aria-hidden="true" />
         <div
           className={`flex items-center gap-1.5 ${passo === 'cabine' || passo === 'revisao' ? 'font-bold text-cyan-700' : 'text-slate-500'}`}
         >
           <span className="h-5 w-5 rounded-full flex items-center justify-center bg-cyan-100 text-cyan-800 text-[11px]">
             3
           </span>
-          <span>Cédula de Votação</span>
+          <span className="hidden sm:inline">Cédula de Votação</span>
+          <span className="sm:hidden">Cédula</span>
         </div>
-        <div className="h-px w-8 bg-slate-200" />
+        <div className="h-px w-3 sm:w-8 bg-slate-200" aria-hidden="true" />
         <div
           className={`flex items-center gap-1.5 ${passo === 'concluido' ? 'font-bold text-emerald-700' : 'text-slate-500'}`}
         >
           <span className="h-5 w-5 rounded-full flex items-center justify-center bg-emerald-100 text-emerald-800 text-[11px]">
             4
           </span>
-          <span>Recibo Criptográfico</span>
+          <span className="hidden sm:inline">Recibo Criptográfico</span>
+          <span className="sm:hidden">Recibo</span>
         </div>
       </div>
 
