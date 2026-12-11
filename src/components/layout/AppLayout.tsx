@@ -25,6 +25,7 @@ import { KoinonLogo } from '@/components/brand/KoinonLogo'
 import { KoinonSymbol } from '@/components/brand/KoinonSymbol'
 import { EndossoA3One } from '@/components/brand/EndossoA3One'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Menu,
   LogOut,
@@ -770,7 +771,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
   }
 
   return (
-    <div className="min-h-screen flex bg-[#F3F7FC] text-[#002B5E]">
+    <div className="min-h-dvh flex bg-[#F3F7FC] text-[#002B5E] overflow-x-hidden">
       {/* Alerta de Conexão Koinon / Reconexão com o Servidor */}
       {!isOnline && (
         <div
@@ -803,8 +804,9 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
       <div className="flex-1 flex flex-col min-w-0">
         {/* Barra Superior Institucional */}
         <header className="sticky top-0 z-30 h-16 border-b border-[#5A6B82]/20 bg-white/95 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between shadow-[0_4px_24px_rgba(0,43,94,0.04)]">
-          {/* Mobile Drawer Trigger & Breadcrumb */}
-          <div className="flex items-center gap-3">
+          {/* Mobile Drawer Trigger & Breadcrumb. gap reduzido no mobile (< 640px)
+              para o cabeçalho caber em uma linha em telas de ~360px. */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
               <SheetTrigger asChild>
                 <Button
@@ -829,41 +831,75 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
               </SheetContent>
             </Sheet>
 
-            {/* Breadcrumb pequeno em Cinza de texto com último item em Marinho */}
-            <div className="flex items-center text-xs text-[#5A6B82] gap-1.5">
-              <span>{breadcrumbs[0]}</span>
-              <ChevronRight className="h-3 w-3 text-[#5A6B82]" />
-              <span className="font-semibold text-[#002B5E]">{breadcrumbs[1]}</span>
+            {/* Breadcrumb pequeno em Cinza de texto com último item em Marinho.
+                Mobile (< 640px): só o destino (último segmento), para o cabeçalho
+                caber em uma linha — desktop mostra o caminho completo. */}
+            <div className="flex items-center text-xs text-[#5A6B82] gap-1.5 min-w-0">
+              <span className="hidden sm:inline whitespace-nowrap">{breadcrumbs[0]}</span>
+              <ChevronRight className="hidden sm:inline h-3 w-3 text-[#5A6B82] shrink-0" />
+              <span className="font-semibold text-[#002B5E] truncate min-w-0 whitespace-nowrap">
+                {breadcrumbs[1]}
+              </span>
             </div>
           </div>
 
-          {/* Indicadores & Usuário à direita */}
-          <div className="flex items-center gap-3">
-            {/* Indicador de Conectividade */}
-            <div
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[8px] text-[11px] font-semibold border ${
-                isOnline
-                  ? 'bg-[#0066FF]/10 text-[#002B5E] border-[#0066FF]/25'
-                  : 'bg-red-50 text-red-700 border-red-200'
-              }`}
-              title={isOnline ? 'Conexão ativa com a plataforma' : 'Reconectando ao servidor...'}
-            >
-              {isOnline ? (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-[#0066FF]" />
-                  <span className="hidden sm:inline">Online</span>
-                </>
-              ) : (
-                <>
-                  <span className="h-2 w-2 rounded-full bg-red-600" />
-                  <span>Reconectando...</span>
-                </>
-              )}
-            </div>
+          {/* Indicadores & Usuário à direita. Mobile (< 640px): bolinha de conexão
+              abre dica ao toque (Popover), selo de perfil oculto e avatar de
+              iniciais no lugar do nome — o cabeçalho cabe em uma linha. Desktop
+              (≥ 640px) inalterado. */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            {/* Indicador de Conectividade. O texto Online/Reconectando fica em
+                Popover ao toque no mobile (tooltip nativo não abre em toque);
+                desktop segue com o title nativo. */}
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label={
+                        isOnline ? 'Conexão ativa com a plataforma' : 'Reconectando ao servidor...'
+                      }
+                      className={`flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-[8px] text-[11px] font-semibold border focus-visible:outline-2 focus-visible:outline-[#0066FF] ${
+                        isOnline
+                          ? 'bg-[#0066FF]/10 text-[#002B5E] border-[#0066FF]/25'
+                          : 'bg-red-50 text-red-700 border-red-200'
+                      }`}
+                    >
+                      {isOnline ? (
+                        <>
+                          <span className="h-2 w-2 rounded-full bg-[#0066FF]" />
+                          <span className="hidden sm:inline">Online</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="h-2 w-2 rounded-full bg-red-600" />
+                          <span className="hidden sm:inline">Reconectando...</span>
+                        </>
+                      )}
+                    </button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent className="sm:hidden">
+                  {isOnline ? 'Conexão ativa com a plataforma' : 'Reconectando ao servidor...'}
+                </TooltipContent>
+              </Tooltip>
+              <PopoverContent align="end" className="w-auto max-w-[220px] p-3 sm:hidden">
+                <p className="text-xs font-semibold text-[#002B5E]">
+                  {isOnline ? 'Online' : 'Reconectando...'}
+                </p>
+                <p className="text-[11px] text-[#5A6B82] mt-0.5">
+                  {isOnline
+                    ? 'Conexão ativa com a plataforma.'
+                    : 'Reconectando ao servidor. Suas ações estão preservadas.'}
+                </p>
+              </PopoverContent>
+            </Popover>
 
-            {/* Selo de Perfil */}
+            {/* Selo de Perfil — oculto no mobile (o papel continua acessível no
+                menu do usuário e no menu lateral) */}
             <Badge
-              className={`text-[11px] font-semibold px-2 py-0.5 uppercase tracking-wider shrink-0 text-center rounded-[8px] border ${
+              className={`hidden sm:inline-flex text-[11px] font-semibold px-2 py-0.5 uppercase tracking-wider shrink-0 text-center rounded-[8px] border ${
                 role === 'admin'
                   ? 'bg-[#002B5E] text-[#FFFFFF] border-[#002B5E]'
                   : role === 'mesa'
@@ -874,15 +910,20 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
               {role === 'admin' ? 'ADMIN' : role === 'mesa' ? 'MESA' : 'MORADOR'}
             </Badge>
 
-            {/* Menu do Usuário */}
+            {/* Menu do Usuário — mobile: avatar redondo de iniciais; desktop: botão
+                com o nome. Ambos abrem o mesmo menu (nome, e-mail, unidade, Sair). */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
                   size="sm"
-                  className="gap-2 border-[#5A6B82]/25 bg-white text-[#002B5E] hover:bg-[#F3F7FC] rounded-[10px]"
+                  aria-label="Abrir menu do usuário"
+                  className="gap-2 border-[#5A6B82]/25 bg-white text-[#002B5E] hover:bg-[#F3F7FC] rounded-[10px] sm:h-9 px-2 sm:px-3"
                 >
-                  <span className="max-w-[120px] truncate text-xs font-semibold">
+                  <span className="sm:hidden h-8 w-8 rounded-full bg-[#F3F7FC] border border-[#5A6B82]/25 flex items-center justify-center text-[11px] font-bold text-[#002B5E] leading-none">
+                    {getIniciais(user?.name || user?.email)}
+                  </span>
+                  <span className="hidden sm:inline max-w-[120px] truncate text-xs font-semibold">
                     {user?.name || user?.email}
                   </span>
                 </Button>
@@ -933,8 +974,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
         </header>
 
         {/* Corpo da Página (Fundo Gelo #F3F7FC com cartões em Branco) */}
-        <main className="flex-1 p-4 sm:p-6 lg:p-8">
-          <div className="mx-auto max-w-[1200px]">
+        <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
+          <div className="mx-auto max-w-[1200px] min-w-0">
             {/* Banner contextual de status da votação persistente */}
             <VotingStatusBar
               deliberacao={deliberacaoAtiva}
