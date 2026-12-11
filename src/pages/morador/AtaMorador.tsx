@@ -266,7 +266,7 @@ export const AtaMoradorPage: React.FC = () => {
                   <ShieldCheck className="h-3.5 w-3.5 text-cyan-700" />
                   CERTIFICAÇÃO E INTEGRIDADE CRIPTOGRÁFICA (SHA-256):
                 </p>
-                <p>
+                <p className="break-all">
                   Hash Raiz da Urna:{' '}
                   {ata.hash_raiz_urna || deliberacaoAtiva.hash_raiz || 'Consolidado'}
                 </p>
@@ -283,7 +283,7 @@ export const AtaMoradorPage: React.FC = () => {
 
               {/* Bloco de Assinaturas da Mesa Diretora */}
               <footer className="mt-10 font-sans">
-                <div className="grid grid-cols-2 gap-8 text-center pt-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 text-center pt-4">
                   <BlocoAssinaturaCompacto
                     nome={presNome}
                     cpf={presCpf}
@@ -291,7 +291,7 @@ export const AtaMoradorPage: React.FC = () => {
                     formato={ata.presidente_formato || 'desenho'}
                     assinaturaVisual={ata.presidente_assinatura_visual}
                     assinaturaTexto={ata.presidente_assinatura_texto}
-                    larguraLinha="w-60"
+                    larguraLinha="w-40 sm:w-60"
                   />
 
                   <BlocoAssinaturaCompacto
@@ -301,7 +301,7 @@ export const AtaMoradorPage: React.FC = () => {
                     formato={ata.secretario_formato || 'desenho'}
                     assinaturaVisual={ata.secretario_assinatura_visual}
                     assinaturaTexto={ata.secretario_assinatura_texto}
-                    larguraLinha="w-60"
+                    larguraLinha="w-40 sm:w-60"
                   />
                 </div>
               </footer>

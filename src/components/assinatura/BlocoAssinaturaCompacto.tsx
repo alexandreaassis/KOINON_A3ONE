@@ -42,13 +42,13 @@ export const BlocoAssinaturaCompacto: React.FC<BlocoAssinaturaCompactoProps> = (
           <img
             src={assinaturaVisual}
             alt={`Assinatura de ${nome}`}
-            className="max-h-[85px] max-w-[346px] object-contain object-bottom drop-shadow-xs block transition-transform -mb-[1px]"
+            className="max-h-[85px] max-w-full sm:max-w-[346px] object-contain object-bottom drop-shadow-xs block transition-transform -mb-[1px]"
             loading="eager"
           />
         ) : temTexto ? (
           <span
             style={{ fontFamily: '"Dancing Script", "Great Vibes", cursive' }}
-            className="text-[38px] sm:text-[42px] text-[#002B5E] font-bold leading-none truncate max-w-[346px] px-2 block pb-0.5 -mb-[1px]"
+            className="text-[38px] sm:text-[42px] text-[#002B5E] font-bold leading-none truncate max-w-full sm:max-w-[346px] px-2 block pb-0.5 -mb-[1px]"
             title={assinaturaTexto}
           >
             {assinaturaTexto}
