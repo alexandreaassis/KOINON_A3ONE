@@ -771,7 +771,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
   }
 
   return (
-    <div className="min-h-dvh flex bg-[#F3F7FC] text-[#002B5E] overflow-x-hidden">
+    <div className="min-h-dvh flex bg-[#F3F7FC] text-[#002B5E] overflow-x-clip">
       {/* Alerta de Conexão Koinon / Reconexão com o Servidor */}
       {!isOnline && (
         <div
