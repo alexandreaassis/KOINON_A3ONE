@@ -43,6 +43,7 @@ import { FileSignature } from 'lucide-react'
 import { CardInstrucoesAcesso } from '@/pages/mesa/documentos/CardInstrucoesAcesso'
 import { ProvasEnvio } from '@/pages/mesa/documentos/ProvasEnvio'
 import { ClausulaAceite } from '@/pages/mesa/documentos/ClausulaAceite'
+import { AbaEditalComplementar } from '@/pages/mesa/documentos/AbaEditalComplementar'
 import {
   Card,
   CardHeader,
@@ -1140,6 +1141,25 @@ export const DocumentosEditalPage: React.FC = () => {
     }
   }
 
+  // Callback da aba Edital Complementar: repassa o resultado ZapSign ao modal compartilhado
+  const handleZapsignComplementarEnviado = useCallback(
+    (resultado: {
+      zapsign_status?: string
+      status?: string
+      documento_token?: string
+      zapsign_urls?: ZapSignSignatarioUrl[]
+      motivo?: string
+      message?: string
+    }) => {
+      setZapsignStatus(resultado.zapsign_status || resultado.status || '')
+      setZapsignDocToken(resultado.documento_token || null)
+      setZapsignSignatarios(resultado.zapsign_urls || null)
+      setZapsignMotivo(resultado.motivo || resultado.message || null)
+      setModalZapsignAberto(true)
+    },
+    [],
+  )
+
   // Ação: Reenviar notificação individual
   const handleReenviarNotificacao = async (notifId: string) => {
     try {
@@ -1424,9 +1444,12 @@ export const DocumentosEditalPage: React.FC = () => {
 
       {/* Tabs Principais */}
       <Tabs defaultValue="edital" className="w-full">
-        <TabsList className="bg-slate-200/80 p-1 border border-slate-200 grid grid-cols-4 max-w-3xl">
+        <TabsList className="bg-slate-200/80 p-1 border border-slate-200 grid grid-cols-5 max-w-4xl">
           <TabsTrigger value="edital" className="text-xs font-semibold">
             Edital de Convocação
+          </TabsTrigger>
+          <TabsTrigger value="edital-complementar" className="text-xs font-semibold">
+            Edital Complementar
           </TabsTrigger>
           <TabsTrigger value="documentos" className="text-xs font-semibold">
             Documentos da Pauta ({documentos.length})
@@ -2478,6 +2501,31 @@ export const DocumentosEditalPage: React.FC = () => {
             versaoSalva={clausulaAceiteVersao}
             statusSalvo={clausulaAceiteStatus}
             onSalvar={handleRegistrarClausulaAceite}
+          />
+        </TabsContent>
+
+        {/* ABA 5: EDITAL COMPLEMENTAR — novo documento (nunca sobrescreve o edital principal) */}
+        <TabsContent value="edital-complementar" className="pt-3">
+          <AbaEditalComplementar
+            deliberacaoAtivaId={deliberacaoAtiva?.id ?? null}
+            complementares={complementares}
+            carregando={carregandoComplementares}
+            editandoId={editandoComplementarId}
+            form={formComplementar}
+            salvando={salvandoComplementar}
+            enviandoZapsignId={enviandoZapsignComplementarId}
+            baixandoPdfId={baixandoPdfComplementarId}
+            exibindoEdicao={exibindoEdicaoComplementar}
+            hashDoComplementar={hashDoComplementar}
+            zapsignStatusDe={zapsignStatusDeComplementar}
+            onNovoComplementar={handleNovoComplementar}
+            onEditar={handleEditarComplementar}
+            onCancelarEdicao={handleCancelarEdicaoComplementar}
+            onFormChange={setFormComplementar}
+            onSalvar={handleSalvarComplementar}
+            onExcluir={handleExcluirComplementar}
+            onBaixarPdf={handleBaixarPdfComplementar}
+            onEnviarZapsign={handleEnviarZapsignComplementar}
           />
         </TabsContent>
       </Tabs>

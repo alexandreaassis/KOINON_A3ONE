@@ -415,10 +415,10 @@ export function AbaEditalComplementar(props: Props) {
                   {(rec.texto_abertura || rec.ordem_dia_custom) && (
                     <div className="text-slate-600 line-clamp-2 space-y-1">
                       {rec.texto_abertura && (
-                        <SafeHtml html={rec.texto_abertura} className="prose-sm" />
+                        <SafeHtml content={rec.texto_abertura} className="prose-sm" />
                       )}
                       {rec.ordem_dia_custom && (
-                        <SafeHtml html={rec.ordem_dia_custom} className="prose-sm" />
+                        <SafeHtml content={rec.ordem_dia_custom} className="prose-sm" />
                       )}
                     </div>
                   )}
