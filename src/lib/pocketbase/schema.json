@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-11T00:27:18.987Z",
+  "generatedAt": "2026-12-12T19:07:49.299Z",
   "collections": [
     {
       "name": "users",
@@ -2086,10 +2086,24 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "complementar",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "edital_principal",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "editais_deliberacao"
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_editais_deliberacao ON editais_deliberacao (deliberacao)"
+        "CREATE UNIQUE INDEX idx_editais_deliberacao ON editais_deliberacao (deliberacao)",
+        "CREATE INDEX idx_editais_complementar ON editais_deliberacao (edital_principal, complementar)"
       ]
     },
     {
