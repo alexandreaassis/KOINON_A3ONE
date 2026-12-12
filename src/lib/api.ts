@@ -575,6 +575,10 @@ export type FormatoAssinatura = 'desenho' | 'texto' | 'em_branco'
 
 export interface EditalDeliberacaoRecord extends RecordModel {
   deliberacao: string
+  /** Edital complementar (migration 0074): segundo edital da mesma assembleia, em registro próprio */
+  complementar?: boolean
+  /** Referência ao edital principal da assembleia (relation → própria collection) */
+  edital_principal?: string
   titulo?: string
   subtitulo?: string
   texto_abertura?: string
@@ -2273,10 +2277,46 @@ export const api = {
   // 12. Edital Editável e Persistente
   async getEditalPorDeliberacao(deliberacaoId: string) {
     const list = await pb.collection('editais_deliberacao').getList<EditalDeliberacaoRecord>(1, 1, {
-      filter: pb.filter('deliberacao = {:delib}', { delib: deliberacaoId }),
+      // complementar != true — o edital PRINCIPAL é único: complementares (migration
+      // 0074) nunca podem ser retornados como principal da assembleia
+      filter: pb.filter('deliberacao = {:delib} && complementar != true', { delib: deliberacaoId }),
       sort: '-created',
     })
     return list.items[0] || null
+  },
+
+  /** Lista os editais complementares (migration 0074) de uma assembleia */
+  async listarEditaisComplementares(deliberacaoId: string) {
+    const list = await pb
+      .collection('editais_deliberacao')
+      .getList<EditalDeliberacaoRecord>(1, 50, {
+        filter: pb.filter('deliberacao = {:delib} && complementar = true', {
+          delib: deliberacaoId,
+        }),
+        sort: '-created',
+      })
+    return list.items
+  },
+
+  /** Salva um edital COMPLEMENTAR (migration 0074). Sem idExistente SEMPRE cria um
+   * novo registro — nunca reutiliza/atualiza o edital principal da assembleia. */
+  async salvarEditalComplementar(
+    deliberacaoId: string,
+    dados: Partial<EditalDeliberacaoRecord>,
+    idExistente?: string,
+  ) {
+    const payload = {
+      ...dados,
+      deliberacao: deliberacaoId,
+    }
+    if (idExistente) {
+      return await pb
+        .collection('editais_deliberacao')
+        .update<EditalDeliberacaoRecord>(idExistente, payload, { requestKey: null })
+    }
+    return await pb
+      .collection('editais_deliberacao')
+      .create<EditalDeliberacaoRecord>(payload, { requestKey: null })
   },
 
   async salvarEditalDeliberacao(

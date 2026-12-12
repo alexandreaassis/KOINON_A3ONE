@@ -68,7 +68,11 @@ export async function gerarPdfEditalComHash(
     const bytes = pdf.output('arraybuffer')
     const hash = await sha256DeBytes(bytes)
     const base64 = bytesParaBase64(new Uint8Array(bytes))
-    const nome = nomeArquivo || `edital-convocacao-${new Date().toISOString().slice(0, 10)}.pdf`
+    const nome =
+      nomeArquivo ||
+      (dados.complementar
+        ? `edital-complementar-${new Date().toISOString().slice(0, 10)}.pdf`
+        : `edital-convocacao-${new Date().toISOString().slice(0, 10)}.pdf`)
 
     return { pdfBase64: base64, nomeArquivo: nome, hashSha256: hash, totalPaginas }
   } finally {

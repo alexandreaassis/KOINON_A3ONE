@@ -61,6 +61,13 @@ export interface DadosEditalPdf {
    * mantendo linha em branco para assinatura com caneta. false/ausente = via padrão intacta.
    */
   impressaoLimpa?: boolean
+  /**
+   * Edital complementar (migration 0074): segundo edital da mesma assembleia
+   * (ex.: "Sessão de Encerramento de Votação"). true = badge "COMPLEMENTAR" no
+   * cabeçalho e chip "Edital Complementar" no headline do PDF. Ausente/false =
+   * via do edital principal, renderização inalterada.
+   */
+  complementar?: boolean
 }
 
 function converterTextoParaHtmlSeguro(conteudo?: string | null): string {
@@ -84,6 +91,19 @@ function converterTextoParaHtmlSeguro(conteudo?: string | null): string {
 }
 
 export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
+  // Rótulo COMPLEMENTAR (migration 0074): edital complementar carrega selo no
+  // cabeçalho (badge lateral) e chip inline no headline — nunca afeta o edital
+  // principal (complementar ausente/false = renderização idêntica à anterior).
+  const rotuloComplementarHeader = dados.complementar
+    ? `<div style="text-align: right; margin-top: 3px;">
+         <span style="display: inline-block; padding: 2px 8px; border-radius: 4px; background: #0066FF; color: #ffffff; font-size: 7pt; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">COMPLEMENTAR</span>
+       </div>`
+    : ''
+  const rotuloComplementarHeadline = dados.complementar
+    ? `<div style="margin: 6px 0 0 0;">
+         <span style="display: inline-block; padding: 2px 10px; border-radius: 999px; background: rgba(0, 102, 255, 0.12); border: 1px solid #0066FF; color: #0066FF; font-size: 8pt; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">Edital Complementar</span>
+       </div>`
+    : ''
   const dataHoje =
     dados.dataEmissao ||
     new Date().toLocaleDateString('pt-BR', {
@@ -559,6 +579,7 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
           <div><strong>Emissão desta via:</strong> ${dataHoje}</div>
           <div>${horaHoje}</div>
           <div style="margin-top: 3px; color: #0066FF; font-weight: bold;">${dados.segundaVia ? '2ª VIA / CÓPIA' : 'VIA OFICIAL'}</div>
+          ${rotuloComplementarHeader}
         </div>
       </div>
     </header>
@@ -566,6 +587,7 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     <div class="doc-headline">
       <h2>${dados.titulo}</h2>
       ${dados.subtitulo ? `<p>${dados.subtitulo}</p>` : ''}
+      ${rotuloComplementarHeadline}
     </div>
 
     <div class="text-body rendered-document-html">
