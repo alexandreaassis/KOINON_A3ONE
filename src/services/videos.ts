@@ -125,13 +125,92 @@ export const videosApi: VideosAdminApi = {
     if (file.type && file.type !== 'video/mp4') {
       throw new Error('Envie um vídeo no formato MP4.')
     }
-    const form = new FormData()
-    form.append('titulo', titulo.trim())
-    form.append('orientacao', orientacao)
-    form.append('arquivo', file)
-    // "ativo" é opcional; default PocketBase = false. Enviar true para já publicar.
-    form.append('ativo', 'true')
-    return pb.collection(COLLECTION).create<VideoExplicativoRecord>(form)
+
+    // O proxy da plataforma rejeita o corpo de ~50 MB do POST multipart direto
+    // (HTTP N/A / "Failed to fetch", sem log no backend). O upload então vai em
+    // PARTES de ~1 MB (base64, JSON) para /backend/v1/videos-upload (hook
+    // videos_upload.js), que monta o arquivo no servidor e cria o registro.
+    const TAMANHO_PARTE = 1024 * 1024 // 1 MB de vídeo por parte
+    const totalPartes = Math.ceil(file.size / TAMANHO_PARTE)
+    const totalBytes = file.size
+    const nomeArquivo = file.name || 'video.mp4'
+
+    const respostaInicio = await pb.send<{ success: boolean; uploadId: string }>(
+      '/backend/v1/videos-upload/iniciar',
+      {
+        method: 'POST',
+        body: { titulo: titulo.trim(), orientacao, nomeArquivo, totalBytes, totalPartes },
+      },
+    )
+    if (!respostaInicio?.success || !respostaInicio.uploadId) {
+      throw new Error('Servidor não aceitou o início do envio.')
+    }
+    const uploadId = respostaInicio.uploadId
+
+    const enviarParte = async (indice: number) => {
+      const comeco = indice * TAMANHO_PARTE
+      const blob = file.slice(comeco, Math.min(comeco + TAMANHO_PARTE, totalBytes))
+      const buffer = new Uint8Array(await blob.arrayBuffer())
+      // base64 em blocos para não estourar a pilha de String.fromCharCode.
+      let binario = ''
+      const BLOCO = 0x8000
+      for (let i = 0; i < buffer.length; i += BLOCO) {
+        binario += String.fromCharCode.apply(
+          null,
+          buffer.subarray(i, Math.min(i + BLOCO, buffer.length)) as unknown as number[],
+        )
+      }
+      const dados = btoa(binario)
+      await pb.send(`/backend/v1/videos-upload/${encodeURIComponent(uploadId)}/parte/${indice}`, {
+        method: 'POST',
+        body: { dados },
+      })
+    }
+
+    try {
+      // Sequencial: evita sobrecarregar a rede do usuário e simplifica retry.
+      for (let i = 0; i < totalPartes; i++) {
+        try {
+          await enviarParte(i)
+        } catch {
+          // Uma retentativa única por parte resolve falhas transitórias de rede.
+          await enviarParte(i)
+        }
+      }
+    } catch (err) {
+      // Libera as partes já gravadas no servidor.
+      try {
+        await pb.send(`/backend/v1/videos-upload/${encodeURIComponent(uploadId)}`, {
+          method: 'DELETE',
+        })
+      } catch {
+        /* o hook também expira partes antigas; nada a fazer aqui */
+      }
+      throw new Error('Falha de rede durante o envio do vídeo. Tente novamente.')
+    }
+
+    try {
+      const respostaFim = await pb.send<{
+        success: boolean
+        data: VideoExplicativoRecord
+      }>(`/backend/v1/videos-upload/${encodeURIComponent(uploadId)}/concluir`, {
+        method: 'POST',
+        body: { titulo: titulo.trim(), orientacao, totalPartes },
+      })
+      if (!respostaFim?.success || !respostaFim.data) {
+        throw new Error('Servidor não confirmou a conclusão do envio.')
+      }
+      return respostaFim.data
+    } catch (err) {
+      try {
+        await pb.send(`/backend/v1/videos-upload/${encodeURIComponent(uploadId)}`, {
+          method: 'DELETE',
+        })
+      } catch {
+        /* idem */
+      }
+      throw err instanceof Error ? err : new Error('Falha ao concluir o envio do vídeo.')
+    }
   },
 
   async salvarOrientacao(id, orientacao) {
