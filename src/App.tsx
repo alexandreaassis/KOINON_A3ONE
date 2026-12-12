@@ -61,6 +61,14 @@ const EstacaoPresencialPage = lazy(() =>
   import('@/pages/mesa/EstacaoPresencial').then((m) => ({ default: m.EstacaoPresencialPage })),
 )
 
+// Vídeos explicativos: gestão (mesa) e player público sem layout
+const VideosMesaPage = lazy(() =>
+  import('@/pages/mesa/Videos').then((m) => ({ default: m.VideosPage })),
+)
+const VideoPublicoPage = lazy(() =>
+  import('@/pages/public/VideoPublico').then((m) => ({ default: m.VideoPublicoPage })),
+)
+
 // Painel de Apuração ao Vivo (contagem em tempo real por pauta)
 const ApuracaoAoVivoPage = lazy(() =>
   import('@/pages/mesa/ApuracaoAoVivo').then((m) => ({ default: m.ApuracaoAoVivoPage })),
@@ -175,6 +183,22 @@ const App = () => (
               {/* Apresentação HTML Animada e Roteiro de Vídeo Institucional (Fora do menu lateral) */}
               <Route path="/video/cadastro" element={<ApresentacaoVideoCadastroPage />} />
               <Route path="/video" element={<ApresentacaoVideoCadastroPage />} />
+
+              {/* Vídeos explicativos: player público limpo (sem menu, sem navegação) */}
+              <Route
+                path="/video/:codigo"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="flex min-h-dvh items-center justify-center bg-black">
+                        <div className="h-8 w-8 animate-spin rounded-full border-4 border-white/70 border-t-transparent" />
+                      </div>
+                    }
+                  >
+                    <VideoPublicoPage />
+                  </Suspense>
+                }
+              />
 
               {/* Rotas Protegidas - Módulo do Morador */}
               <Route
@@ -366,6 +390,25 @@ const App = () => (
                   <ProtectedRoute requireMesa>
                     <AppLayout>
                       <RelatoriosMesaPage />
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              {/* Vídeos explicativos: gestão restrita à mesa diretora */}
+              <Route
+                path="/mesa/videos"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <Suspense
+                        fallback={
+                          <div className="flex min-h-dvh items-center justify-center">
+                            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+                          </div>
+                        }
+                      >
+                        <VideosMesaPage />
+                      </Suspense>
                     </AppLayout>
                   </ProtectedRoute>
                 }

@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T20:11:01.581Z",
+  "generatedAt": "2026-12-12T22:21:19.553Z",
   "collections": [
     {
       "name": "users",
@@ -3475,6 +3475,65 @@
         "CREATE INDEX idx_lf_deliberacao ON lancamentos_fisicos (deliberacao)",
         "CREATE INDEX idx_lf_item ON lancamentos_fisicos (item)"
       ]
+    },
+    {
+      "name": "videos_explicativos",
+      "type": "base",
+      "apiRules": {
+        "list": "@request.auth.id != \"\" && (@request.auth.role = \"mesa\" || @request.auth.role = \"admin\")",
+        "view": "ativo = true || (@request.auth.id != \"\" && (@request.auth.role = \"mesa\" || @request.auth.role = \"admin\"))",
+        "create": "@request.auth.id != \"\" && (@request.auth.role = \"mesa\" || @request.auth.role = \"admin\") && @request.body.codigo:isset = false",
+        "update": "@request.auth.id != \"\" && (@request.auth.role = \"mesa\" || @request.auth.role = \"admin\") && @request.body.codigo:isset = false",
+        "delete": null
+      },
+      "fields": [
+        {
+          "name": "titulo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "arquivo",
+          "type": "file",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "orientacao",
+          "type": "select",
+          "required": true,
+          "system": false,
+          "selectValues": ["9:16", "16:9"]
+        },
+        {
+          "name": "codigo",
+          "type": "text",
+          "required": true,
+          "system": false
+        },
+        {
+          "name": "ativo",
+          "type": "bool",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "created",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate"]
+        },
+        {
+          "name": "updated",
+          "type": "autodate",
+          "required": false,
+          "system": false,
+          "autodateTriggers": ["onCreate", "onUpdate"]
+        }
+      ],
+      "indexes": ["CREATE UNIQUE INDEX idx_videos_codigo ON videos_explicativos (codigo)"]
     }
   ]
 }

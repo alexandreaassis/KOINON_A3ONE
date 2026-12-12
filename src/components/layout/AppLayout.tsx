@@ -46,6 +46,7 @@ import {
   BookOpen,
   BarChart3,
   Activity,
+  Film,
 } from 'lucide-react'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import {
@@ -292,6 +293,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
     { label: 'Apuração ao Vivo', path: '/mesa/apuracao', icon: Activity },
     { label: 'Auditoria e Urna', path: '/mesa/auditoria', icon: History },
     { label: 'Relatórios de Assembleia', path: '/mesa/relatorios', icon: BarChart3 },
+    { label: 'Vídeos Explicativos', path: '/mesa/videos', icon: Film },
     { label: 'Manual da Mesa', path: '/mesa/manual', icon: BookOpen },
   ]
 
@@ -324,6 +326,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({ children, title, subtitle 
     if (p === '/mesa/apuracao') return ['Mesa Diretora', 'Apuração ao Vivo']
     if (p === '/mesa/auditoria') return ['Mesa Diretora', 'Auditoria & Boletim']
     if (p === '/mesa/relatorios') return ['Mesa Diretora', 'Relatórios de Assembleia']
+    if (p === '/mesa/videos') return ['Mesa Diretora', 'Vídeos Explicativos']
     if (p === '/mesa/manual') return ['Mesa Diretora', 'Manual da Mesa']
     if (p === '/admin/configuracoes') return ['Administração', 'Configurações']
     if (p === '/admin/cadastros') return ['Mesa Diretora', 'Cadastros da Unidade']
