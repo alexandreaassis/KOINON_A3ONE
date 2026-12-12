@@ -3,8 +3,52 @@ import { api, type DeliberacaoRecord, type EditalDeliberacaoRecord } from '@/lib
 import { formatarCpf } from '@/lib/cpf'
 import { MINUTA_COMPLEMENTAR_DEFAULT, type DadosMinutaComplementar } from './AbaEditalComplementar'
 import { gerarPdfEditalComHash, type ProvaEditalPdf } from '@/lib/pdf/gerarPdfEditalBytes'
-import { imprimirHtmlDocumentoLimpo } from '@/lib/impressaoLimpa'
 import { toast } from '@/hooks/use-toast'
+
+/** Resultado esperado da rota genérica de ZapSign do edital (reusada pelo complementar). */
+interface ResultadoZapsignComplementar {
+  success: boolean
+  fallback?: boolean
+  motivo?: string
+  message?: string
+  documento_token?: string
+  status?: string
+  zapsign_status?: string
+  zapsign_urls?: EditalDeliberacaoRecord['zapsign_urls']
+}
+
+/** Dados do PDF do edital, no formato de DadosEditalPdf (pdfEdital.ts). */
+export interface DadosPdfComplementar extends Record<string, unknown> {
+  nomeCondominio: string
+  logoUrl?: string
+  titulo: string
+  subtitulo?: string
+  textoAbertura: string
+  dataAssembleia: string
+  primeiraConvocacao: string
+  segundaConvocacao: string
+  localTexto: string
+  localDataConvocacao?: string
+  itensPauta: Array<{ ordem: number; titulo: string; texto?: string }>
+  ordemDiaCustom?: string
+  disposicoesGerais: string
+  regrasParticipacao?: string
+  sindicoNome: string
+  sindicoCpf?: string
+  cargoConvocante?: string
+  status?: string
+  hashAssinatura?: string | null
+  dataAssinatura?: string | null
+  formatoAssinatura?: 'desenho' | 'texto' | 'em_branco'
+  assinaturaVisual?: string
+  assinaturaTexto?: string
+  instrucoesAcesso?: unknown
+  cabecalhoTag?: string
+  cabecalhoCondominio?: string
+  cabecalhoSubtitulo?: string
+  viaZapsign?: boolean
+  complementar?: boolean
+}
 
 /**
  * Estado e ações do edital complementar (migration 0074): listagem, criação via
@@ -20,7 +64,6 @@ export function useEditaisComplementares(
   const [editandoComplementarId, setEditandoComplementarId] = useState<string | null>(null)
   const [exibindoEdicaoComplementar, setExibindoEdicaoComplementar] = useState(false)
   const [salvandoComplementar, setSalvandoComplementar] = useState(false)
-  const [excluindoComplementarId, setExcluindoComplementarId] = useState(false)
   const [enviandoZapsignComplementarId, setEnviandoZapsignComplementarId] = useState<string | null>(
     null,
   )
@@ -77,6 +120,18 @@ export function useEditaisComplementares(
       cancelado = true
     }
   }, [deliberacaoAtiva?.id, editalPrincipalId])
+
+  // ---- Auxiliares exibidos na lista ----
+
+  // Cadeia de hash PRÓPRIA do complementar: documento_id edital_complementar_<id>
+  // (nunca o hash do edital principal). Hash gravado no próprio registro.
+  const hashDoComplementar = useCallback((rec: EditalDeliberacaoRecord): string | null => {
+    return rec.hash_assinado || null
+  }, [])
+
+  const zapsignStatusDeComplementar = useCallback((rec: EditalDeliberacaoRecord): string => {
+    return rec.zapsign_status || ''
+  }, [])
 
   // ---- Ações ----
   const handleNovoComplementar = useCallback(() => {
@@ -168,11 +223,196 @@ export function useEditaisComplementares(
         description: err instanceof Error ? err.message : undefined,
         variant: 'destructive',
       })
-      it
+      return null
     } finally {
       setSalvandoComplementar(false)
     }
   }, [editalPrincipalId, editandoComplementarId, recarregarComplementares])
+
+  const handleExcluirComplementar = useCallback(
+    async (rec: EditalDeliberacaoRecord) => {
+      const deliberacao = deliberacaoAtivaRef.current
+      if (!deliberacao) return
+      if (
+        !window.confirm(
+          `Excluir o edital complementar "${rec.titulo || 'sem título'}"? O edital principal não é afetado.`,
+        )
+      ) {
+        return
+      }
+      try {
+        await api.excluirEditalComplementar(rec.id)
+        toast({ title: 'Edital complementar excluído' })
+      } catch (err: unknown) {
+        console.warn('Erro ao excluir edital complementar:', err)
+        toast({
+          title: 'Não foi possível excluir o edital complementar',
+          description: err instanceof Error ? err.message : undefined,
+          variant: 'destructive',
+        })
+      } finally {
+        await recarregarComplementares(deliberacao.id)
+      }
+    },
+    [recarregarComplementares],
+  )
+
+  // Monta os dados do PDF do complementar no formato DadosEditalPdf, a partir do
+  // registro salvo (complementar: true → título "SESSÃO DE ENCERRAMENTO..." +
+  // rótulo "Complementar" no cabeçalho/chip).
+  const montarDadosPdfComplementar = useCallback(
+    (rec: EditalDeliberacaoRecord, viaZapsign: boolean) => {
+      const deliberacao = deliberacaoAtivaRef.current
+      return {
+        nomeCondominio: deliberacao?.condominio || rec.subtitulo || 'Condomínio',
+        titulo: rec.titulo || 'Editai Complementar',
+        subtitulo: rec.subtitulo || '',
+        textoAbertura: rec.texto_abertura || '',
+        dataAssembleia: rec.data_assembleia || '',
+        primeiraConvocacao: rec.primeira_convocacao || '',
+        segundaConvocacao: rec.segunda_convocacao || '',
+        localTexto: rec.local_texto || '',
+        localDataConvocacao: rec.local_data_convocacao || '',
+        itensPauta: [],
+        ordemDiaCustom: rec.ordem_dia_custom || '',
+        disposicoesGerais: rec.disposicoes_gerais || '',
+        regrasParticipacao: rec.regras_participacao || '',
+        sindicoNome: rec.sindico_nome || '',
+        sindicoCpf: rec.sindico_cpf || '',
+        cargoConvocante: rec.cargo_convocante || 'Síndico',
+        status: rec.hash_assinado ? 'assinado' : 'rascunho',
+        hashAssinatura: rec.hash_assinado || null,
+        dataAssinatura: rec.data_assinatura || null,
+        formatoAssinatura: rec.formato_assinatura || ('em_branco' as const),
+        assinaturaVisual: rec.assinatura_visual || undefined,
+        assinaturaTexto: rec.assinatura_texto || undefined,
+        viaZapsign,
+        complementar: true,
+      }
+    },
+    [],
+  )
+
+  const handleBaixarPdfComplementar = useCallback(
+    async (rec: EditalDeliberacaoRecord) => {
+      setBaixandoPdfComplementarId(rec.id)
+      try {
+        // Registrar auditoria (mesmo padrão do edital principal)
+        const deliberacao = deliberacaoAtivaRef.current
+        if (deliberacao) {
+          await api.registrarEventoAuditoria({
+            evento: 'documento_upload',
+            fator: `Mesa: geração e download de documento PDF do Edital Complementar (${rec.id})`,
+            dispositivo: navigator.userAgent,
+          })
+        }
+
+        await gerarPdfEditalComHash(montarDadosPdfComplementar(rec, false))
+        toast({
+          title: 'Gerando PDF do Edital Complementar',
+          description: 'Na janela de impressão, selecione "Salvar como PDF" com formato A4.',
+        })
+      } catch (err: unknown) {
+        console.warn('Erro ao gerar PDF do edital complementar:', err)
+        toast({
+          title: 'Não foi possível gerar o PDF do edital complementar',
+          description: err instanceof Error ? err.message : undefined,
+          variant: 'destructive',
+        })
+      } finally {
+        setBaixandoPdfComplementarId(null)
+      }
+    },
+    [montarDadosPdfComplementar],
+  )
+
+  const handleEnviarZapsignComplementar = useCallback(
+    async (rec: EditalDeliberacaoRecord) => {
+      const deliberacao = deliberacaoAtivaRef.current
+      if (!deliberacao) return
+      if (!rec.hash_assinado) {
+        toast({
+          title: 'Snapshot ausente',
+          description: 'O edital complementar precisa de snapshot/hash próprio antes do ZapSign.',
+          variant: 'destructive',
+        })
+        return
+      }
+      if (!rec.sindico_nome?.trim()) {
+        toast({
+          title: 'Informe o convocante',
+          description: 'Preencha o nome do convocante antes de enviar à ZapSign.',
+          variant: 'destructive',
+        })
+        return
+      }
+
+      setEnviandoZapsignComplementarId(rec.id)
+      try {
+        const prova: ProvaEditalPdf = await gerarPdfEditalComHash(
+          montarDadosPdfComplementar(rec, true),
+        )
+        const resp: ResultadoZapsignComplementar = await api.enviarEditalZapsign(rec.id, {
+          deliberacaoId: deliberacao.id,
+          nomeDocumento: rec.titulo || 'Edital Complementar',
+          pdfBase64: prova.pdfBase64,
+          signatarios: [
+            {
+              nome: rec.sindico_nome.trim(),
+              cpf: (rec.sindico_cpf || '').replace(/\D/g, ''),
+              cargo: rec.cargo_convocante || 'Síndico',
+            },
+          ],
+        })
+        if (!resp.success) {
+          toast({
+            title: resp.fallback ? 'ZapSign indisponível — fallback manual' : 'Falha no envio',
+            description: resp.motivo || resp.message,
+            variant: 'destructive',
+          })
+        } else {
+          toast({ title: 'Edital complementar enviado à ZapSign' })
+        }
+        await recarregarComplementares(deliberacao.id)
+        return resp
+      } catch (err: unknown) {
+        console.warn('Erro ao enviar edital complementar à ZapSign:', err)
+        toast({
+          title: 'Não foi possível enviar à ZapSign',
+          description: err instanceof Error ? err.message : undefined,
+          variant: 'destructive',
+        })
+        return null
+      } finally {
+        setEnviandoZapsignComplementarId(null)
+      }
+    },
+    [montarDadosPdfComplementar, recarregarComplementares],
+  )
+
+  return {
+    // estados
+    complementares,
+    carregandoComplementares,
+    editandoComplementarId,
+    formComplementar,
+    salvandoComplementar,
+    enviandoZapsignComplementarId,
+    baixandoPdfComplementarId,
+    exibindoEdicaoComplementar,
+    setFormComplementar,
+    // auxiliares
+    hashDoComplementar,
+    zapsignStatusDeComplementar,
+    // handlers
+    handleNovoComplementar,
+    handleEditarComplementar,
+    handleCancelarEdicaoComplementar,
+    handleSalvarComplementar,
+    handleExcluirComplementar,
+    handleBaixarPdfComplementar,
+    handleEnviarZapsignComplementar,
+  }
 }
 
 export default useEditaisComplementares

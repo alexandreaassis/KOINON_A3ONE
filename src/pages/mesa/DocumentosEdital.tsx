@@ -44,6 +44,7 @@ import { CardInstrucoesAcesso } from '@/pages/mesa/documentos/CardInstrucoesAces
 import { ProvasEnvio } from '@/pages/mesa/documentos/ProvasEnvio'
 import { ClausulaAceite } from '@/pages/mesa/documentos/ClausulaAceite'
 import { AbaEditalComplementar } from '@/pages/mesa/documentos/AbaEditalComplementar'
+import { useEditaisComplementares } from '@/pages/mesa/documentos/useEditaisComplementares'
 import {
   Card,
   CardHeader,
@@ -210,6 +211,30 @@ export const DocumentosEditalPage: React.FC = () => {
   snapshotAssinadoRef.current = snapshotAssinado
 
   const isCarregandoRef = useRef(true)
+
+  // Edital Complementar (migration 0074): estado e ações da aba — registro
+  // próprio, nunca toca no edital principal nem no seu hash.
+  const editalPrincipalId = deliberacaoAtiva?.id ? editalDbId : null
+  const {
+    complementares,
+    carregandoComplementares,
+    editandoComplementarId,
+    formComplementar,
+    salvandoComplementar,
+    enviandoZapsignComplementarId,
+    baixandoPdfComplementarId,
+    exibindoEdicaoComplementar,
+    setFormComplementar,
+    hashDoComplementar,
+    zapsignStatusDeComplementar,
+    handleNovoComplementar,
+    handleEditarComplementar,
+    handleCancelarEdicaoComplementar,
+    handleSalvarComplementar,
+    handleExcluirComplementar,
+    handleBaixarPdfComplementar,
+    handleEnviarZapsignComplementar,
+  } = useEditaisComplementares(deliberacaoAtiva, editalPrincipalId)
 
   const modalUploadAbertoRef = useRef(modalUploadAberto)
   modalUploadAbertoRef.current = modalUploadAberto
@@ -1158,6 +1183,24 @@ export const DocumentosEditalPage: React.FC = () => {
       setModalZapsignAberto(true)
     },
     [],
+  )
+
+  // Ação da aba Edital Complementar: envia à ZapSign e abre o modal compartilhado
+  const handleEnviarZapsignComplementarNoModal = useCallback(
+    async (rec: EditalDeliberacaoRecord) => {
+      const resultado = await handleEnviarZapsignComplementar(rec)
+      if (resultado) {
+        handleZapsignComplementarEnviado({
+          zapsign_status: resultado.zapsign_status,
+          status: resultado.status,
+          documento_token: resultado.documento_token,
+          zapsign_urls: resultado.zapsign_urls,
+          motivo: resultado.motivo,
+          message: resultado.message,
+        })
+      }
+    },
+    [handleEnviarZapsignComplementar, handleZapsignComplementarEnviado],
   )
 
   // Ação: Reenviar notificação individual
@@ -2525,13 +2568,14 @@ export const DocumentosEditalPage: React.FC = () => {
             onSalvar={handleSalvarComplementar}
             onExcluir={handleExcluirComplementar}
             onBaixarPdf={handleBaixarPdfComplementar}
-            onEnviarZapsign={handleEnviarZapsignComplementar}
+            onEnviarZapsign={handleEnviarZapsignComplementarNoModal}
           />
         </TabsContent>
       </Tabs>
 
       {/* Modal Reutilizável de Assinatura Eletrônica (Desenho, Nome Digitado ou Em Branco) */}
       <ModalAssinaturaEletronica
+>>>>>>>
         aberto={modalAssinaturaAberto}
         onOpenChange={setModalAssinaturaAberto}
         tituloDocumento={editalForm.titulo || deliberacaoAtiva?.titulo || 'Edital de Convocação'}

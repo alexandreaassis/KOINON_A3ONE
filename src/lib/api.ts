@@ -2298,6 +2298,12 @@ export const api = {
     return list.items
   },
 
+  /** Exclui um edital COMPLEMENTAR (migration 0074) — registro próprio; o
+   * edital principal da assembleia nunca é afetado. */
+  async excluirEditalComplementar(id: string) {
+    return pb.collection('editais_deliberacao').delete(id)
+  },
+
   /** Salva um edital COMPLEMENTAR (migration 0074). Sem idExistente SEMPRE cria um
    * novo registro — nunca reutiliza/atualiza o edital principal da assembleia. */
   async salvarEditalComplementar(
