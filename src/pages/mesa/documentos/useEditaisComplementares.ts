@@ -265,7 +265,7 @@ export function useEditaisComplementares(
       const deliberacao = deliberacaoAtivaRef.current
       return {
         nomeCondominio: deliberacao?.condominio || rec.subtitulo || 'Condomínio',
-        titulo: rec.titulo || 'Editai Complementar',
+        titulo: rec.titulo || 'Edital Complementar',
         subtitulo: rec.subtitulo || '',
         textoAbertura: rec.texto_abertura || '',
         dataAssembleia: rec.data_assembleia || '',

@@ -2575,7 +2575,6 @@ export const DocumentosEditalPage: React.FC = () => {
 
       {/* Modal Reutilizável de Assinatura Eletrônica (Desenho, Nome Digitado ou Em Branco) */}
       <ModalAssinaturaEletronica
->>>>>>>
         aberto={modalAssinaturaAberto}
         onOpenChange={setModalAssinaturaAberto}
         tituloDocumento={editalForm.titulo || deliberacaoAtiva?.titulo || 'Edital de Convocação'}
