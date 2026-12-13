@@ -5,10 +5,23 @@
  *
  * GET /backend/v1/videos-stream/{codigo} → redireciona (302) para a URL REAL do
  * arquivo no PocketBase. O link direto do storage nunca aparece no HTML do
- * player: a página pública /video/{codigo} usa SEMPRE este endpoint. Como a URL
- * redirecionada tem token de expiração curta, o endereço que o visitante vê na
- * rede muda a cada abertura da página (melhor esforço anti-download; gravação
- * de tela continua tecnicamente impossível de bloquear no navegador).
+ * player: a página pública /video/{codigo} usa SEMPRE este endpoint (melhor
+ * esforço anti-download; gravação de tela é tecnicamente impossível de bloquear).
+ *
+ * A URL redirecionada é RELATIVA ("/api/files/{colId}/{recId}/{arquivo}"):
+ * quem resolve é o próprio PocketBase, que atende tanto /api/files quanto este
+ * hook — o domínio público do visitante é preservado (nunca expõe host interno
+ * .internal.goskip.dev, que só resolve dentro da rede da plataforma).
+ *
+ * SEM TOKEN de arquivo: fileToken/newFileToken só existe para collections AUTH
+ * (Record.NewFileToken retorna ErrNotAuthRecord em collection base — foi a
+ * segunda quebra deste hook, após .url() que também não existe no Record da
+ * JSVM). O campo 'arquivo' NÃO é protected, então /api/files/... atende o
+ * arquivo direto; o nome gravado no storage leva sufixo aleatório do PocketBase,
+ * o que continua sendo o melhor esforço anti-download possível aqui.
+ *
+ * Range: o /api/files do PocketBase responde Range/206 e Content-Type correto —
+ * o <video> do player público faz seek normalmente após o 302.
  *
  * Regra JSVM: TODAS as auxiliares são inline no callback routerAdd — nada em
  * top-level (ReferenceError em goja fora de hooks).
@@ -46,14 +59,9 @@ routerAdd('GET', '/backend/v1/videos-stream/{codigo}', (e) => {
     return responder404()
   }
 
-  try {
-    // Token de expiração curta (15 min): mesmo que alguém capture a URL
-    // redirecionada, ela deixa de servir depois de expirar.
-    const url =
-      record.url() + '/' + encodeURIComponent(nomeArquivo) + '?token=' + record.fileToken(900)
-    return e.redirect(302, url)
-  } catch (err) {
-    console.log('videos_stream: falha ao montar URL do arquivo', err)
-    return responder404()
-  }
+  // URL RELATIVA de arquivo (sem token — o campo não é protected): quem resolve o
+  // host é o visitante, sempre pelo domínio público pelo qual chegou ao hook.
+  // baseFilesPath() = "{collectionId}/{recordId}" (API documentada do JSVM).
+  const url = '/api/files/' + record.baseFilesPath() + '/' + encodeURIComponent(nomeArquivo)
+  return e.redirect(302, url)
 })
