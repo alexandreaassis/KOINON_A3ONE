@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T01:50:36.089Z",
+  "generatedAt": "2026-12-13T02:08:46.987Z",
   "collections": [
     {
       "name": "users",
@@ -2138,8 +2138,8 @@
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_editais_deliberacao ON editais_deliberacao (deliberacao)",
-        "CREATE INDEX idx_editais_complementar ON editais_deliberacao (edital_principal, complementar)"
+        "CREATE INDEX idx_editais_complementar ON editais_deliberacao (edital_principal, complementar)",
+        "CREATE UNIQUE INDEX idx_editais_deliberacao_principal ON editais_deliberacao (deliberacao) WHERE (complementar IS NULL OR complementar = 0)"
       ]
     },
     {
