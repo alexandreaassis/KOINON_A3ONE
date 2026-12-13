@@ -36,7 +36,8 @@ import type { EditalDeliberacaoRecord } from '@/lib/api'
  */
 export const MINUTA_ENCERRAMENTO = {
   titulo: 'EDITAL DE CONVOCAÇÃO — SESSÃO DE ENCERRAMENTO DE VOTAÇÃO',
-  subtitulo: 'Condomínio Lago Azul — Rua Ernâni Lacerda de Athayde, 210 | Londrina-PR',
+  subtitulo: 'Condomínio Lago Azul',
+  endereco: 'Rua Ernâni Lacerda de Athayde, 210 | Londrina-PR',
   textoAbertura:
     '<p>Ficam os condôminos do CONDOMÍNIO RESIDENCIAL LAGO AZUL, CNPJ 02.364.823/0001-21, convocados para a CONTINUAÇÃO da Assembleia Geral Extraordinária, em regime de sessão permanente, iniciada em 16/10/2026, a realizar-se no dia 15/12/2026, às 19h00, em segunda convocação, no Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon, nos termos do art. 1.353, §§ 1º e 2º, e do art. 1.354-A do Código Civil (Lei nº 14.309/2022).</p>',
   dataAssembleia: '15/12/2026',
@@ -60,7 +61,10 @@ export const MINUTA_ENCERRAMENTO = {
 
 export interface DadosMinutaComplementar {
   titulo: string
+  /** Linha 1 do headline do PDF: nome do condomínio */
   subtitulo: string
+  /** Linha 2 do headline do PDF: endereço (gravado junto ao subtitulo, separado por " — ") */
+  endereco: string
   textoAbertura: string
   dataAssembleia: string
   localTexto: string
@@ -202,15 +206,27 @@ export function AbaEditalComplementar(props: Props) {
                 className="text-xs h-8"
               />
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="comp-subtitulo">Subtítulo (condomínio / endereço)</Label>
-              <Input
-                id="comp-subtitulo"
-                type="text"
-                value={form.subtitulo}
-                onChange={(e) => set('subtitulo', e.target.value)}
-                className="text-xs h-8"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label htmlFor="comp-subtitulo">Subtítulo (nome do condomínio)</Label>
+                <Input
+                  id="comp-subtitulo"
+                  type="text"
+                  value={form.subtitulo}
+                  onChange={(e) => set('subtitulo', e.target.value)}
+                  className="text-xs h-8"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="comp-endereco">Endereço (linha própria no PDF)</Label>
+                <Input
+                  id="comp-endereco"
+                  type="text"
+                  value={form.endereco}
+                  onChange={(e) => set('endereco', e.target.value)}
+                  className="text-xs h-8"
+                />
+              </div>
             </div>
             <div className="space-y-1">
               <Label>Texto de abertura / convocação</Label>

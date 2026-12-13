@@ -10,6 +10,9 @@ export interface DadosEditalPdf {
   logoUrl?: string
   titulo: string
   subtitulo?: string
+  /** Endereço em linha PRÓPRIA abaixo do subtítulo (opcional). Ausente = derivado
+   * do próprio subtitulo quebrando no separador "—" ou "|" (registros antigos). */
+  endereco?: string
   textoAbertura: string
   dataAssembleia: string
   /** Opcionais: só usados no edital principal (complementar usa minuta de 5 seções) */
@@ -76,6 +79,33 @@ export interface DadosEditalPdf {
    * via do edital principal, renderização inalterada.
    */
   complementar?: boolean
+}
+
+/**
+ * Separa "Nome do Condomínio — Endereço" (ou "|") em duas partes. Registros
+ * antigos gravam subtítulo e endereço numa única string de `subtitulo`; o PDF
+ * renderiza o condomínio numa linha e o endereço na linha seguinte sem exigir
+ * reedição do registro.
+ */
+export function separarSubtituloEndereco(subtitulo?: string | null): {
+  condominio: string
+  endereco: string
+} {
+  const s = (subtitulo || '').trim()
+  if (!s) return { condominio: '', endereco: '' }
+  const idxDash = s.indexOf('—')
+  const idxPipe = s.indexOf('|')
+  const idx =
+    idxDash >= 0 && idxPipe >= 0 ? Math.min(idxDash, idxPipe) : idxDash >= 0 ? idxDash : idxPipe
+  if (idx <= 0) return { condominio: s, endereco: '' }
+  return {
+    condominio: s
+      .slice(0, idx)
+      .trim()
+      .replace(/[—|]\s*$/, '')
+      .trim(),
+    endereco: s.slice(idx + 1).trim(),
+  }
 }
 
 function converterTextoParaHtmlSeguro(conteudo?: string | null): string {
@@ -327,6 +357,25 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
       </div>
     `
 
+  // Subtítulo e endereço em linhas SEPARADAS no headline (pedido do usuário):
+  // o endereço explícito (campo próprio) tem prioridade; sem ele, o subtítulo
+  // antigo combinado ("Condomínio — Endereço | Cidade-UF") é quebrado no
+  // separador "—" ou "|" — o registro já salvo renderiza sem reedição.
+  const enderecoExplicito = dados.endereco?.trim() || ''
+  const { condominio: condominioSubtitulo, endereco: enderecoDoSubtitulo } =
+    separarSubtituloEndereco(dados.subtitulo)
+  const linhaEndereco = enderecoExplicito || enderecoDoSubtitulo
+  const linhaCondominio = enderecoExplicito ? dados.subtitulo?.trim() || '' : condominioSubtitulo
+  const linhasHeadline = [
+    linhaEndereco ? linhaCondominio : dados.subtitulo?.trim() || '',
+    linhaEndereco,
+  ].filter((l) => l && l.trim())
+  const renderSubtituloHeadline = linhasHeadline
+    .map((linha) =>
+      linha === linhaEndereco ? `<p class="doc-headline-endereco">${linha}</p>` : `<p>${linha}</p>`,
+    )
+    .join('')
+
   const temDesenho =
     !dados.impressaoLimpa && dados.formatoAssinatura === 'desenho' && !!dados.assinaturaVisual
   const temTexto =
@@ -460,6 +509,15 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
       color: #5A6B82;
       font-style: italic;
       font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    /* Endereço em linha própria no headline: 9pt = mesmo tamanho da fonte do
+       título fixo "ASSEMBLEIA GERAL DE CONDÔMINOS" (.header-sub). */
+    .doc-headline .doc-headline-endereco {
+      font-size: 9pt;
+      font-style: normal;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
     }
     .text-body {
       text-align: justify;
@@ -644,7 +702,7 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
 
     <div class="doc-headline">
       <h2>${dados.titulo}</h2>
-      ${dados.subtitulo ? `<p>${dados.subtitulo}</p>` : ''}
+      ${renderSubtituloHeadline}
       ${rotuloComplementarHeadline}
     </div>
 

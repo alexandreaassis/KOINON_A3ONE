@@ -3,7 +3,7 @@ import { api, type DeliberacaoRecord, type EditalDeliberacaoRecord } from '@/lib
 import { formatarCpf } from '@/lib/cpf'
 import { MINUTA_COMPLEMENTAR_DEFAULT, type DadosMinutaComplementar } from './AbaEditalComplementar'
 import { gerarPdfEditalComHash, type ProvaEditalPdf } from '@/lib/pdf/gerarPdfEditalBytes'
-import { imprimirOuBaixarPdfEdital } from '@/lib/pdfEdital'
+import { imprimirOuBaixarPdfEdital, separarSubtituloEndereco } from '@/lib/pdfEdital'
 import { toast } from '@/hooks/use-toast'
 
 /** Resultado esperado da rota genérica de ZapSign do edital (reusada pelo complementar). */
@@ -24,6 +24,8 @@ export interface DadosPdfComplementar extends Record<string, unknown> {
   logoUrl?: string
   titulo: string
   subtitulo?: string
+  /** Endereço em linha própria abaixo do subtítulo (quebra do subtitulo combinado) */
+  endereco?: string
   textoAbertura: string
   dataAssembleia: string
   localTexto: string
@@ -144,9 +146,14 @@ export function useEditaisComplementares(
   }, [])
 
   const handleEditarComplementar = useCallback((rec: EditalDeliberacaoRecord) => {
+    // Compatibilidade: registros antigos gravam "Condomínio — Endereço" numa
+    // única string em `subtitulo` — quebra no separador "—" ou "|" para os
+    // campos separados do formulário (o PDF quebra do mesmo jeito).
+    const { condominio, endereco } = separarSubtituloEndereco(rec.subtitulo)
     setFormComplementar({
       titulo: rec.titulo || '',
-      subtitulo: rec.subtitulo || '',
+      subtitulo: condominio,
+      endereco,
       textoAbertura: rec.texto_abertura || '',
       dataAssembleia: rec.data_assembleia || '',
       localTexto: rec.local_texto || '',
@@ -184,10 +191,16 @@ export function useEditaisComplementares(
     }
     setSalvandoComplementar(true)
     try {
-      // Snapshot de conteúdo no MESMO formato do edital principal, para o PDF
+      // Snapshot de conteúdo no MESMO formato do edital principal, para o PDF.
+      // subtitulo e endereco são campos separados no formulário, mas gravam em
+      // UMA string no registro ("Condomínio — Endereço") — o gerador do PDF
+      // quebra de volta em duas linhas (separarSubtituloEndereco).
+      const subtituloCombinado = [form.subtitulo.trim(), form.endereco.trim()]
+        .filter(Boolean)
+        .join(' — ')
       const snapshot = {
         titulo: form.titulo.trim(),
-        subtitulo: form.subtitulo.trim(),
+        subtitulo: subtituloCombinado,
         texto_abertura: form.textoAbertura,
         data_assembleia: form.dataAssembleia,
         local_texto: form.localTexto,
@@ -267,10 +280,15 @@ export function useEditaisComplementares(
   const montarDadosPdfComplementar = useCallback(
     (rec: EditalDeliberacaoRecord, viaZapsign: boolean) => {
       const deliberacao = deliberacaoAtivaRef.current
+      // Registros antigos: subtitulo único ("Condomínio — Endereço | Cidade-UF")
+      // quebrado nos separadores "—"/"|" para condomínio numa linha, endereço na
+      // outra — sem exigir reedição do registro.
+      const partes = separarSubtituloEndereco(rec.subtitulo)
       return {
-        nomeCondominio: deliberacao?.condominio || rec.subtitulo || 'Condomínio',
+        nomeCondominio: deliberacao?.condominio || partes.condominio || 'Condomínio',
         titulo: rec.titulo || 'Edital Complementar',
-        subtitulo: rec.subtitulo || '',
+        subtitulo: partes.condominio,
+        endereco: partes.endereco,
         textoAbertura: rec.texto_abertura || '',
         dataAssembleia: rec.data_assembleia || '',
         localTexto: rec.local_texto || '',
