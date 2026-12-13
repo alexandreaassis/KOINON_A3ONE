@@ -601,6 +601,15 @@ export interface EditalDeliberacaoRecord extends RecordModel {
   ordem_dia_custom?: string
   disposicoes_gerais?: string
   regras_participacao?: string
+
+  /** Seções verbatim do edital complementar (migration 0077) */
+  secao_hibrido?: string
+  secao_ordem_titulo?: string
+  secao_ordem_texto?: string
+  secao_instrucoes?: string
+  secao_validade?: string
+  secao_documentos?: string
+
   sindico_nome?: string
   sindico_cpf?: string
   cargo_convocante?: string

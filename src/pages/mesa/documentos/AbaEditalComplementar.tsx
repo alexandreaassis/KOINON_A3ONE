@@ -40,7 +40,6 @@ export const MINUTA_ENCERRAMENTO = {
   textoAbertura:
     '<p>Ficam os condôminos do CONDOMÍNIO RESIDENCIAL LAGO AZUL, CNPJ 02.364.823/0001-21, convocados para a CONTINUAÇÃO da Assembleia Geral Extraordinária, em regime de sessão permanente, iniciada em 16/10/2026, a realizar-se no dia 15/12/2026, às 19h00, em segunda convocação, no Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon, nos termos do art. 1.353, §§ 1º e 2º, e do art. 1.354-A do Código Civil (Lei nº 14.309/2022).</p>',
   dataAssembleia: '15/12/2026',
-  primeiraConvocacao: '19h00',
   localTexto: 'Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon',
   secaoHibrido:
     '<p>A assembleia será realizada de forma híbrida, ou seja, presencialmente no Salão de Festas do condomínio e, simultaneamente, por meio eletrônico, com participação, discussão e votação pela plataforma Koinon (koinon.a3one.com.br), nos termos do art. 1.354-A, § 1º, do Código Civil, assegurando-se a todos os condôminos o direito de participar e de votar, inclusive daqueles que não puderem comparecer pessoalmente.</p>',
@@ -64,7 +63,6 @@ export interface DadosMinutaComplementar {
   subtitulo: string
   textoAbertura: string
   dataAssembleia: string
-  primeiraConvocacao: string
   localTexto: string
   /** Seção 1 — formato híbrido (migration 0077: secao_hibrido) */
   secaoHibrido: string
@@ -245,65 +243,59 @@ export function AbaEditalComplementar(props: Props) {
                 />
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div className="space-y-1">
-                <Label htmlFor="comp-conv1">1ª convocação / período</Label>
-                <Input
-                  id="comp-conv1"
-                  type="text"
-                  value={form.primeiraConvocacao}
-                  onChange={(e) => set('primeiraConvocacao', e.target.value)}
-                  className="text-xs h-8"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="comp-conv2">2ª convocação</Label>
-                <Input
-                  id="comp-conv2"
-                  type="text"
-                  value={form.segundaConvocacao}
-                  onChange={(e) => set('segundaConvocacao', e.target.value)}
-                  className="text-xs h-8"
-                />
-              </div>
-            </div>
             <div className="space-y-1">
-              <Label>Ordem do dia</Label>
+              <Label>Seção 1 — Da realização em formato híbrido (meio eletrônico)</Label>
               <RichTextEditor
-                value={form.ordemDiaCustom}
-                onChange={(html) => set('ordemDiaCustom', html)}
-                placeholder="Item único deliberativo..."
+                value={form.secaoHibrido}
+                onChange={(html) => set('secaoHibrido', html)}
+                placeholder="A assembleia será realizada de forma híbrida..."
                 minHeight="80px"
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="comp-situacao">Situação atual da votação (editável)</Label>
-              <RichTextEditor
-                value={form.situacaoAtual}
-                onChange={(html) => set('situacaoAtual', html)}
-                placeholder="Até a data deste edital, registram-se X votos favoráveis..."
-                minHeight="70px"
+              <Label htmlFor="comp-ordem-titulo">Título da Seção 2 (Ordem do Dia)</Label>
+              <Input
+                id="comp-ordem-titulo"
+                type="text"
+                value={form.secaoOrdemTitulo}
+                onChange={(e) => set('secaoOrdemTitulo', e.target.value)}
+                className="text-xs h-8"
               />
-              <p className="text-[10px] text-slate-400">
-                Este texto é incorporado ao final das disposições gerais no PDF.
-              </p>
+              <div className="pt-1">
+                <Label>Conteúdo da Seção 2 — Ordem do Dia</Label>
+                <RichTextEditor
+                  value={form.ordemDiaCustom}
+                  onChange={(html) => set('ordemDiaCustom', html)}
+                  placeholder="Item único deliberativo..."
+                  minHeight="80px"
+                />
+              </div>
             </div>
             <div className="space-y-1">
-              <Label>Disposições finais</Label>
+              <Label>Seção 3 — Instruções de acesso e de votação eletrônica</Label>
               <RichTextEditor
-                value={form.disposicoesGerais}
-                onChange={(html) => set('disposicoesGerais', html)}
-                placeholder="Aprovada a matéria... Não alcançado o quórum..."
+                value={form.secaoInstrucoes}
+                onChange={(html) => set('secaoInstrucoes', html)}
+                placeholder="• Link da videochamada: ..."
+                minHeight="110px"
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Seção 4 — Da validade dos votos, do quórum e do prazo legal</Label>
+              <RichTextEditor
+                value={form.secaoValidade}
+                onChange={(html) => set('secaoValidade', html)}
+                placeholder="Os votos já registrados permanecem válidos..."
                 minHeight="100px"
               />
             </div>
             <div className="space-y-1">
-              <Label>Regras de participação / quórum</Label>
+              <Label>Seção 5 — Dos documentos anexos</Label>
               <RichTextEditor
-                value={form.regrasParticipacao}
-                onChange={(html) => set('regrasParticipacao', html)}
-                placeholder="1 voto por unidade; quórum de 2/3..."
-                minHeight="100px"
+                value={form.secaoDocumentos}
+                onChange={(html) => set('secaoDocumentos', html)}
+                placeholder="Integram o presente aviso..."
+                minHeight="90px"
               />
             </div>
             <div className="space-y-1">

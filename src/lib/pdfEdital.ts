@@ -12,14 +12,22 @@ export interface DadosEditalPdf {
   subtitulo?: string
   textoAbertura: string
   dataAssembleia: string
-  primeiraConvocacao: string
-  segundaConvocacao: string
+  /** Opcionais: só usados no edital principal (complementar usa minuta de 5 seções) */
+  primeiraConvocacao?: string
+  segundaConvocacao?: string
   localTexto: string
   /** Linha de fecho "Local e Data da Convocação" (ex.: "São Paulo, 15 de janeiro de 2026.") */
   localDataConvocacao?: string
   itensPauta: Array<{ ordem: number; titulo: string; texto?: string }>
   ordemDiaCustom?: string
-  disposicoesGerais: string
+  /** Seções verbatim do edital complementar (migration 0077); só renderizam com complementar=true */
+  secaoHibrido?: string
+  secaoOrdemTitulo?: string
+  secaoInstrucoes?: string
+  secaoValidade?: string
+  secaoDocumentos?: string
+  /** Opcional: só usado no edital principal (complementar não renderiza) */
+  disposicoesGerais?: string
   regrasParticipacao?: string
   sindicoNome: string
   sindicoCpf?: string
@@ -129,6 +137,56 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
       ? `<div style="border: 1px solid #E2E8F0; border-radius: 6px; padding: 8px 12px; margin: 12px 0; font-size: 9pt; color: #334155; background: #F8FAFC;">
          ${converterTextoParaHtmlSeguro(dados.fraseAdocaoAssinatura)}
        </div>`
+      : ''
+
+  // Seções numeradas do edital complementar (migration 0077): cada uma só entra
+  // quando tem conteúdo — o edital principal (complementar ausente) nunca usa.
+  const secaoHibridoRender =
+    dados.complementar && dados.secaoHibrido?.trim()
+      ? `
+    <div class="section-title">1. Da Realização em Formato Híbrido (Meio Eletrônico)</div>
+    <div class="text-body rendered-document-html" style="font-size: 10.5pt; margin-bottom: 10px;">
+      ${converterTextoParaHtmlSeguro(dados.secaoHibrido)}
+    </div>`
+      : ''
+
+  const secaoOrdemTituloRender =
+    dados.complementar && (dados.secaoOrdemTitulo?.trim() || dados.ordemDiaCustom?.trim())
+      ? `<div class="section-title">${dados.secaoOrdemTitulo?.trim() || '2. Ordem do Dia'}</div>`
+      : dados.complementar
+        ? ''
+        : '<div class="section-title">Ordem do Dia / Pauta de Deliberações</div>'
+
+  const secaoOrdemTextoRender =
+    dados.complementar && dados.ordemDiaCustom?.trim()
+      ? `<div class="rendered-document-html" style="font-size: 10.5pt; margin-bottom: 10px; margin-left: 8px;">${converterTextoParaHtmlSeguro(dados.ordemDiaCustom)}</div>`
+      : ''
+
+  const secaoInstrucoesRender =
+    dados.complementar && dados.secaoInstrucoes?.trim()
+      ? `
+    <div class="section-title">3. Instruções de Acesso e de Votação Eletrônica</div>
+    <div class="text-body rendered-document-html" style="font-size: 10.5pt; margin-bottom: 10px;">
+      ${converterTextoParaHtmlSeguro(dados.secaoInstrucoes)}
+    </div>`
+      : ''
+
+  const secaoValidadeRender =
+    dados.complementar && dados.secaoValidade?.trim()
+      ? `
+    <div class="section-title">4. Da Validade dos Votos, do Quórum e do Prazo Legal</div>
+    <div class="text-body rendered-document-html" style="font-size: 10.5pt; margin-bottom: 10px;">
+      ${converterTextoParaHtmlSeguro(dados.secaoValidade)}
+    </div>`
+      : ''
+
+  const secaoDocumentosRender =
+    dados.complementar && dados.secaoDocumentos?.trim()
+      ? `
+    <div class="section-title">5. Dos Documentos Anexos</div>
+    <div class="text-body rendered-document-html" style="font-size: 10.5pt; margin-bottom: 10px;">
+      ${converterTextoParaHtmlSeguro(dados.secaoDocumentos)}
+    </div>`
       : ''
 
   const pautaRender =
@@ -594,6 +652,22 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
       ${converterTextoParaHtmlSeguro(dados.textoAbertura)}
     </div>
 
+    ${
+      dados.complementar
+        ? `
+    <div class="box-condicoes">
+      <div><strong>• Data da Assembleia:</strong> ${dados.dataAssembleia || 'Conforme cronograma da assembleia'}</div>
+      <div><strong>• Local e Plataforma:</strong> ${dados.localTexto || 'Salão de Festas / Plataforma Virtual Koinon'}</div>
+    </div>
+
+    ${secaoHibridoRender}
+    ${secaoOrdemTituloRender}
+    ${secaoOrdemTextoRender}
+    ${secaoInstrucoesRender}
+    ${secaoValidadeRender}
+    ${secaoDocumentosRender}
+    `
+        : `
     <div class="box-condicoes">
       <div><strong>• Data da Assembleia:</strong> ${dados.dataAssembleia || 'Conforme cronograma da assembleia'}</div>
       <div><strong>• 1ª Convocação:</strong> às ${dados.primeiraConvocacao || '19:00'} horas (com quórum regimental da Convenção).</div>
@@ -610,6 +684,8 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     <div class="text-body rendered-document-html" style="font-size: 10pt; color: #334155; margin-bottom: 8px;">
       ${converterTextoParaHtmlSeguro(dados.disposicoesGerais)}
     </div>
+    `
+    }
 
     ${
       dados.regrasParticipacao && dados.regrasParticipacao.trim().length > 0

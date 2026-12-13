@@ -25,14 +25,16 @@ export interface DadosPdfComplementar extends Record<string, unknown> {
   subtitulo?: string
   textoAbertura: string
   dataAssembleia: string
-  primeiraConvocacao: string
-  segundaConvocacao: string
   localTexto: string
   localDataConvocacao?: string
   itensPauta: Array<{ ordem: number; titulo: string; texto?: string }>
   ordemDiaCustom?: string
-  disposicoesGerais: string
-  regrasParticipacao?: string
+  /** Seções verbatim do edital complementar (migration 0077) */
+  secaoHibrido?: string
+  secaoOrdemTitulo?: string
+  secaoInstrucoes?: string
+  secaoValidade?: string
+  secaoDocumentos?: string
   sindicoNome: string
   sindicoCpf?: string
   cargoConvocante?: string
@@ -146,14 +148,14 @@ export function useEditaisComplementares(
       subtitulo: rec.subtitulo || '',
       textoAbertura: rec.texto_abertura || '',
       dataAssembleia: rec.data_assembleia || '',
-      primeiraConvocacao: rec.primeira_convocacao || '',
-      segundaConvocacao: rec.segunda_convocacao || '',
       localTexto: rec.local_texto || '',
-      ordemDiaCustom: rec.ordem_dia_custom || '',
-      disposicoesGerais: rec.disposicoes_gerais || '',
-      regrasParticipacao: rec.regras_participacao || '',
+      secaoHibrido: rec.secao_hibrido || '',
+      secaoOrdemTitulo: rec.secao_ordem_titulo || '',
+      ordemDiaCustom: rec.secao_ordem_texto || rec.ordem_dia_custom || '',
+      secaoInstrucoes: rec.secao_instrucoes || '',
+      secaoValidade: rec.secao_validade || '',
+      secaoDocumentos: rec.secao_documentos || '',
       localDataConvocacao: rec.local_data_convocacao || '',
-      situacaoAtual: '',
       sindicoNome: rec.sindico_nome || '',
       sindicoCpf: formatarCpf(rec.sindico_cpf || ''),
       cargoConvocante: rec.cargo_convocante || 'Síndico',
@@ -187,14 +189,15 @@ export function useEditaisComplementares(
         subtitulo: form.subtitulo.trim(),
         texto_abertura: form.textoAbertura,
         data_assembleia: form.dataAssembleia,
-        primeira_convocacao: form.primeiraConvocacao,
-        segunda_convocacao: form.segundaConvocacao,
         local_texto: form.localTexto,
+        secao_hibrido: form.secaoHibrido,
+        secao_ordem_titulo: form.secaoOrdemTitulo,
+        secao_ordem_texto: form.ordemDiaCustom,
         ordem_dia_custom: form.ordemDiaCustom,
-        disposicoes_gerais: form.disposicoesGerais,
-        regras_participacao: form.regrasParticipacao,
+        secao_instrucoes: form.secaoInstrucoes,
+        secao_validade: form.secaoValidade,
+        secao_documentos: form.secaoDocumentos,
         local_data_convocacao: form.localDataConvocacao,
-        situacao_atual: form.situacaoAtual,
         sindico_nome: form.sindicoNome,
         sindico_cpf: form.sindicoCpf,
         cargo_convocante: form.cargoConvocante,
@@ -269,14 +272,15 @@ export function useEditaisComplementares(
         subtitulo: rec.subtitulo || '',
         textoAbertura: rec.texto_abertura || '',
         dataAssembleia: rec.data_assembleia || '',
-        primeiraConvocacao: rec.primeira_convocacao || '',
-        segundaConvocacao: rec.segunda_convocacao || '',
         localTexto: rec.local_texto || '',
         localDataConvocacao: rec.local_data_convocacao || '',
         itensPauta: [],
-        ordemDiaCustom: rec.ordem_dia_custom || '',
-        disposicoesGerais: rec.disposicoes_gerais || '',
-        regrasParticipacao: rec.regras_participacao || '',
+        ordemDiaCustom: rec.secao_ordem_texto || rec.ordem_dia_custom || '',
+        secaoHibrido: rec.secao_hibrido || '',
+        secaoOrdemTitulo: rec.secao_ordem_titulo || '',
+        secaoInstrucoes: rec.secao_instrucoes || '',
+        secaoValidade: rec.secao_validade || '',
+        secaoDocumentos: rec.secao_documentos || '',
         sindicoNome: rec.sindico_nome || '',
         sindicoCpf: rec.sindico_cpf || '',
         cargoConvocante: rec.cargo_convocante || 'Síndico',
