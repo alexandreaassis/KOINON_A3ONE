@@ -56,6 +56,9 @@ export interface DadosPdfComplementar extends Record<string, unknown> {
   cargoConvocante?: string
   status?: string
   hashAssinatura?: string | null
+  /** Assinatura concluída por plataforma externa (gov.br etc.) = hash_assinado gravado */
+  assinadoExternamente?: boolean
+  dataAssinaturaExterna?: string | null
   dataAssinatura?: string | null
   formatoAssinatura?: 'desenho' | 'texto' | 'em_branco'
   assinaturaVisual?: string
@@ -353,6 +356,12 @@ export function useEditaisComplementares(
         status: rec.hash_assinado ? 'assinado' : 'rascunho',
         hashAssinatura: rec.hash_assinado || null,
         dataAssinatura: rec.data_assinatura || null,
+        // Assinatura externa (gov.br etc.): hash_assinado gravado no salvar = evidência
+        // de assinatura concluída → o PDF NÃO pode exibir o quadro "Documento em fase
+        // de elaboração / aguardando assinatura eletrônica oficial do convocante".
+        // viaZapsign mantém prioridade (a via ZapSign ainda não foi assinada — nota própria).
+        assinadoExternamente: !viaZapsign && !!rec.hash_assinado,
+        dataAssinaturaExterna: rec.data_assinatura || null,
         formatoAssinatura: rec.formato_assinatura || ('em_branco' as const),
         assinaturaVisual: rec.assinatura_visual || undefined,
         assinaturaTexto: rec.assinatura_texto || undefined,

@@ -60,6 +60,17 @@ export interface DadosEditalPdf {
   formatoAssinatura?: 'desenho' | 'texto' | 'em_branco'
   assinaturaVisual?: string
   assinaturaTexto?: string
+  /**
+   * Assinatura JÁ CONCLUÍDA por plataforma EXTERNA ao Koinon (gov.br, cartório,
+   * etc.): substitui o quadro "Documento em fase de elaboração / aguardando
+   * assinatura eletrônica oficial do convocante" por uma linha compatível com a
+   * assinatura externa concluída. Derivado de hash_assinado no edital
+   * complementar (useEditaisComplementares) — nunca exige preenchimento manual.
+   * Ausente/false = comportamento atual (principal e rascunhos inalterados).
+   */
+  assinadoExternamente?: boolean
+  /** Data/hora declarada da assinatura externa (exibida na linha, quando souber) */
+  dataAssinaturaExterna?: string | null
   /** true na via gerada em bytes como anexo ZapSign — nota enxuta, sem bloco criptográfico (padrão da ata)
    */
   viaZapsign?: boolean
@@ -339,8 +350,14 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
         <span style="font-family: monospace; font-size: 7.5pt; color: #002B5E;">${dados.hashAssinatura || 'Hash calculado no envio'}</span>.
       </div>
     `
-      : dados.hashAssinatura
+      : dados.assinadoExternamente
         ? `
+      <div style="margin-top: 24px; padding: 10px 14px; background: #F8FAFC; border: 1px dashed #94A3B8; border-radius: 6px; font-family: 'Poppins', sans-serif; font-size: 8pt; color: #475569;">
+        <strong>Assinatura externa:</strong> documento assinado pelo convocante fora da plataforma${dados.dataAssinaturaExterna ? ` em ${formatarDataAssinatura(dados.dataAssinaturaExterna)}` : ''}. A autenticidade desta via é atestada pelo hash SHA-256 registrado no rodapé do documento.
+      </div>
+    `
+        : dados.hashAssinatura
+          ? `
       <div style="margin-top: 24px; padding: 14px 18px; border: 1.5px solid #0066FF; background: linear-gradient(135deg, #F3F7FC 0%, #FFFFFF 100%); border-radius: 8px; font-family: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; text-align: left; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
         <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(0, 102, 255, 0.2); padding-bottom: 8px; margin-bottom: 10px;">
           <div style="display: flex; align-items: center; gap: 8px;">
@@ -400,7 +417,7 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
         </div>
       </div>
     `
-        : `
+          : `
       <div style="margin-top: 24px; padding: 12px 16px; border: 1px dashed #cbd5e1; background: #f8fafc; border-radius: 6px; font-family: 'Poppins', sans-serif; font-size: 9pt; color: #64748b; text-align: center;">
         Documento em fase de elaboração / aguardando assinatura eletrônica oficial do convocante.
       </div>
