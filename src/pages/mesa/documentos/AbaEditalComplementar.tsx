@@ -27,28 +27,36 @@ import {
 import { formatarCpf } from '@/lib/cpf'
 import type { EditalDeliberacaoRecord } from '@/lib/api'
 
+/**
+ * Minuta VERBATIM do edital de continuação (migration 0077): documento de 5
+ * seções numeradas — híbrido, ordem do dia, instruções de acesso, validade/
+ * quórum/prazo e documentos anexos. Os valores (datas, horários, links, CNPJ,
+ * nº de unidades, quórum) vêm pré-preenchidos e são editáveis na aba antes de
+ * salvar (campos curtos + blocos de texto rico, um por seção).
+ */
 export const MINUTA_ENCERRAMENTO = {
   titulo: 'EDITAL DE CONVOCAÇÃO — SESSÃO DE ENCERRAMENTO DE VOTAÇÃO',
   subtitulo: 'Condomínio Lago Azul — Rua Ernâni Lacerda de Athayde, 210 | Londrina-PR',
   textoAbertura:
-    '<p><strong>O Síndico do Condomínio Lago Azul</strong> vem, por meio deste EDITAL COMPLEMENTAR, convocar todos os condôminos para a <strong>SESSÃO DE ENCERRAMENTO DA VOTAÇÃO</strong> da Reabertura da Assembleia Geral Extraordinária realizada em 16/10/2026, com o encerramento do período de votação eletrônica e presencial em <strong>15 de dezembro de 2026, às 23h59</strong>, data em que a urna eletrônica da Plataforma Koinon será encerrada e a apuração final será realizada.</p><p>A votação permanece aberta até a data acima, na modalidade presencial ou pela Plataforma Koinon (mediante credenciamento com verificação em duas etapas), observando-se a disciplina do edital de convocação principal e da Convenção do Condomínio.</p>',
-  dataAssembleia:
-    '15 de dezembro de 2026 — encerramento do período de votação às 23h59 (horário de Brasília)',
-  primeiraConvocacao: 'Período contínuo de votação até 15/12/2026 às 23h59',
-  segundaConvocacao: 'Não há 2ª convocação — sessão única de encerramento',
-  localTexto: 'Plataforma Virtual Koinon (votação eletrônica) e votação presencial na sede',
+    '<p>Ficam os condôminos do CONDOMÍNIO RESIDENCIAL LAGO AZUL, CNPJ 02.364.823/0001-21, convocados para a CONTINUAÇÃO da Assembleia Geral Extraordinária, em regime de sessão permanente, iniciada em 16/10/2026, a realizar-se no dia 15/12/2026, às 19h00, em segunda convocação, no Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon, nos termos do art. 1.353, §§ 1º e 2º, e do art. 1.354-A do Código Civil (Lei nº 14.309/2022).</p>',
+  dataAssembleia: '15/12/2026',
+  primeiraConvocacao: '19h00',
+  localTexto: 'Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon',
+  secaoHibrido:
+    '<p>A assembleia será realizada de forma híbrida, ou seja, presencialmente no Salão de Festas do condomínio e, simultaneamente, por meio eletrônico, com participação, discussão e votação pela plataforma Koinon (koinon.a3one.com.br), nos termos do art. 1.354-A, § 1º, do Código Civil, assegurando-se a todos os condôminos o direito de participar e de votar, inclusive daqueles que não puderem comparecer pessoalmente.</p>',
+  secaoOrdemTitulo: '2. ORDEM DO DIA',
   ordemDiaCustom:
-    '<p><strong>Item único deliberativo:</strong> Aprovação da nova Convenção do Condomínio (atualização da versão de 2009).</p>',
-  disposicoesGerais:
-    '<p><strong>Aprovada a matéria,</strong> a nova Convenção do Condomínio será registrada na forma da lei (art. 1.333 e seguintes do Código Civil), lavrando-se a ata correspondente e procedendo-se ao registro competente.</p><p><strong>Não alcançado o quórum exigido,</strong> a Mesa Diretora encerrará os trabalhos, permanecendo válida a convocação original para nova deliberação, na forma da Convenção e da lei.</p>',
-  regrasParticipacao:
-    '<p>Participam da votação os proprietários (ou seus procuradores legalmente constituídos) das 52 (cinquenta e duas) unidades do Condomínio, admitindo-se <strong>1 (um) voto por unidade</strong>.</p><p>A votação pode ser exercida <strong>presencialmente</strong> ou pela <strong>Plataforma Koinon</strong> (credenciamento prévio, autenticação em duas etapas e cabine individual de votação), conforme disciplinado no edital de convocação principal.</p><p><strong>Quórum de aprovação: 2/3 (dois terços) de todas as unidades — 35 (trinta e cinco) favoráveis de 52 unidades.</strong></p>',
+    '<p>Item único: Revisão e Modernização do Texto da Convenção Condominial — apresentação e votação da nova minuta da convenção, que atualiza o texto original de 2009.</p>',
+  secaoInstrucoes:
+    '<p>• Link da videochamada: https://meet.google.com/jvr-awqv-pyi<br />• Link de acesso à plataforma Koinon: https://koinon.a3one.com.br/<br />• Link de acesso ao vídeo tutorial: https://koinon.a3one.com.br/video/v2FFpvMMRyfCvN8YSZbD<br />• Credenciais de acesso individuais: e-mail e senha;<br />• Prazo de votação eletrônica (término da coleta de votos): 15/12/2026 às 20h;<br />• Procedimento para manifestação e coleta de votos: Para os participantes online a manifestação poderá ocorrer por voz com vídeo no aplicativo Meet, para acesso basta clicar no link da videochamada ou digitar/copiar/colar o endereço no navegador. Para o registro do voto, basta acessar o vídeo tutorial no endereço acima clicando no link do vídeo tutorial ou digitar/copiar/colar o endereço no navegador do seu aparelho.</p><p>A apuração dos votos observará o disposto no art. 1.354-A, §§ 3º e seguintes, do Código Civil, com a somatória de todos os votos registrados e a divulgação do resultado aos condôminos.</p>',
+  secaoValidade:
+    '<p>Os votos já registrados nas sessões de 16/10/2026 e de 16/11/2026 permanecem válidos e computados, sendo dispensada nova manifestação dos condôminos que já votaram.</p><p>Os condôminos presentes poderão alterar o seu voto até o desfecho da votação, na forma do art. 1.353, § 2º, do Código Civil.</p><p>O quórum necessário para a aprovação da matéria é de 2/3 (dois terços) das 52 (cinquenta e duas) unidades autônomas, ou seja, de 35 (trinta e cinco) votos favoráveis, no mínimo, conforme o art. 1.351 do Código Civil (redação da Lei nº 14.405/2022).</p><p>A sessão permanente poderá ser prorrogada no limite de 14/01/2027, observado o prazo total de 90 (noventa) dias contados da abertura inicial de 16/10/2026, nos termos do art. 1.353, § 3º, do Código Civil.</p>',
+  secaoDocumentos:
+    '<p>Integram o presente aviso, para ciência de todos os condôminos, os seguintes documentos:</p><p>• Ata parcial da Assembleia Geral Extraordinária de 16/10/2026;<br />• Ata da continuação da Assembleia Geral Extraordinária (sessão permanente) de 16/11/2026;<br />• Minuta da nova Convenção Condominial, objeto da deliberação.</p>',
   localDataConvocacao: 'Londrina-PR, [data de emissão].',
   sindicoNome: 'Alexandre Aurélio Assis',
   sindicoCpf: '810.226.207-97',
   cargoConvocante: 'Síndico',
-  situacaoAtual:
-    'Até a data deste edital, registram-se <strong>16 (dezesseis) votos favoráveis</strong> à matéria em votação, entre as 52 unidades do Condomínio.',
 }
 
 export interface DadosMinutaComplementar {
@@ -57,16 +65,23 @@ export interface DadosMinutaComplementar {
   textoAbertura: string
   dataAssembleia: string
   primeiraConvocacao: string
-  segundaConvocacao: string
   localTexto: string
+  /** Seção 1 — formato híbrido (migration 0077: secao_hibrido) */
+  secaoHibrido: string
+  /** Título da Seção 2 (migration 0077: secao_ordem_titulo) */
+  secaoOrdemTitulo: string
+  /** Conteúdo da Seção 2 (ordem do dia; grava também em secao_ordem_texto) */
   ordemDiaCustom: string
-  disposicoesGerais: string
-  regrasParticipacao: string
+  /** Seção 3 — instruções de acesso e votação (links, prazo; secao_instrucoes) */
+  secaoInstrucoes: string
+  /** Seção 4 — validade dos votos, quórum e prazo legal (secao_validade) */
+  secaoValidade: string
+  /** Seção 5 — documentos anexos (secao_documentos) */
+  secaoDocumentos: string
   localDataConvocacao: string
   sindicoNome: string
   sindicoCpf: string
   cargoConvocante: string
-  situacaoAtual: string
 }
 
 export const MINUTA_COMPLEMENTAR_DEFAULT: DadosMinutaComplementar = { ...MINUTA_ENCERRAMENTO }
