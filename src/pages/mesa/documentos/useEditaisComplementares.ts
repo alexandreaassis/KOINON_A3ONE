@@ -3,6 +3,7 @@ import { api, type DeliberacaoRecord, type EditalDeliberacaoRecord } from '@/lib
 import { formatarCpf } from '@/lib/cpf'
 import { MINUTA_COMPLEMENTAR_DEFAULT, type DadosMinutaComplementar } from './AbaEditalComplementar'
 import { gerarPdfEditalComHash, type ProvaEditalPdf } from '@/lib/pdf/gerarPdfEditalBytes'
+import { imprimirOuBaixarPdfEdital } from '@/lib/pdfEdital'
 import { toast } from '@/hooks/use-toast'
 
 /** Resultado esperado da rota genérica de ZapSign do edital (reusada pelo complementar). */
@@ -301,17 +302,26 @@ export function useEditaisComplementares(
     async (rec: EditalDeliberacaoRecord) => {
       setBaixandoPdfComplementarId(rec.id)
       try {
-        // Registrar auditoria (mesmo padrão do edital principal)
+        // Registrar auditoria (mesmo padrão do edital principal) — sem await antes
+        // da abertura da janela: um await aqui perde a ativação do usuário e o
+        // bloqueador de pop-ups mata a janela de impressão.
         const deliberacao = deliberacaoAtivaRef.current
         if (deliberacao) {
-          await api.registrarEventoAuditoria({
-            evento: 'documento_upload',
-            fator: `Mesa: geração e download de documento PDF do Edital Complementar (${rec.id})`,
-            dispositivo: navigator.userAgent,
-          })
+          api
+            .registrarEventoAuditoria({
+              evento: 'documento_upload',
+              fator: `Mesa: geração e download de documento PDF do Edital Complementar (${rec.id})`,
+              dispositivo: navigator.userAgent,
+            })
+            .catch(() => {})
         }
 
-        await gerarPdfEditalComHash(montarDadosPdfComplementar(rec, false))
+        // Mesmo mecanismo do edital principal (DocumentosEdital.handleBaixarPdf):
+        // janela de impressão nativa com o HTML A4 — gerarPdfEditalComHash gera
+        // apenas BYTES (via ZapSign) e NÃO abre janela, por isso o botão PDF
+        // do complementar não imprimia nada. A janela é aberta DENTRO do gesto
+        // do clique e preenchida em seguida.
+        imprimirOuBaixarPdfEdital(montarDadosPdfComplementar(rec, false))
         toast({
           title: 'Gerando PDF do Edital Complementar',
           description: 'Na janela de impressão, selecione "Salvar como PDF" com formato A4.',
