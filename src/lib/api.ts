@@ -583,6 +583,7 @@ export interface EditalDeliberacaoRecord extends RecordModel {
   subtitulo?: string
   texto_abertura?: string
   data_assembleia?: string
+  horario_assembleia?: string
   primeira_convocacao?: string
   segunda_convocacao?: string
   local_texto?: string
@@ -604,6 +605,12 @@ export interface EditalDeliberacaoRecord extends RecordModel {
 
   /** Seções verbatim do edital complementar (migration 0077) */
   secao_hibrido?: string
+  /**
+   * Encerramento da coleta de votos eletrônica (migration 0079), ex.
+   * "15/12/2026 às 20h" — linha própria e rotulada no quadro de informações do
+   * PDF do complementar. data_assembleia segue sendo o horário de INÍCIO.
+   */
+  prazo_fim_votacao_eletronica?: string
   secao_ordem_titulo?: string
   secao_ordem_texto?: string
   secao_instrucoes?: string

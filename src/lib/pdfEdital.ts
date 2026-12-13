@@ -14,6 +14,11 @@ export interface DadosEditalPdf {
    * do próprio subtitulo quebrando no separador "—" ou "|" (registros antigos). */
   endereco?: string
   textoAbertura: string
+  /** Horário de INÍCIO da assembleia, ex. "19h00" (migration 0079 — quadro do complementar) */
+  horarioAssembleia?: string
+  /** Encerramento da coleta de votos eletrônica, ex. "15/12/2026 às 20h" (migration 0079) —
+   * linha própria e rotulada no quadro de informações do edital complementar. */
+  prazoFimVotacaoEletronica?: string
   dataAssembleia: string
   /** Opcionais: só usados no edital principal (complementar usa minuta de 5 seções) */
   primeiraConvocacao?: string
@@ -171,6 +176,50 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
 
   // Seções numeradas do edital complementar (migration 0077): cada uma só entra
   // quando tem conteúdo — o edital principal (complementar ausente) nunca usa.
+  // Quadro de informações do COMPLEMENTAR (migration 0079): "Data da Assembleia"
+  // mostra a data com o horário de INÍCIO (horarioAssembleia) — nunca o de
+  // encerramento da coleta, que ganha linha própria rotulada ("Encerramento da
+  // votação eletrônica"). Registro LEGADO (minuta antiga) gravava o
+  // encerramento no próprio data_assembleia ("15/12/2026 - 20h00") — corrigido
+  // AQUI, na geração, sem exigir reedição do registro: o horário do campo vira
+  // a linha de encerramento e o horário de início é resgatado do texto oficial
+  // de convocação ("... a realizar-se no dia 15/12/2026, às 19h00, ...").
+  const dataLimpa = (dados.dataAssembleia || '').split(/[-–—|]/)[0].trim()
+  const horarioInicio = dados.horarioAssembleia?.trim()
+  let quadroDataAssembleia: string
+  let quadroEncerramento: string
+  if (horarioInicio) {
+    quadroDataAssembleia = `${dataLimpa || 'Conforme cronograma da assembleia'}${
+      dataLimpa ? ' - ' : ''
+    }${horarioInicio}`
+    quadroEncerramento = dados.prazoFimVotacaoEletronica?.trim()
+      ? `<div><strong>• Encerramento da votação eletrônica:</strong> ${dados.prazoFimVotacaoEletronica.trim()}</div>`
+      : ''
+  } else {
+    const legadoHorario = (dados.dataAssembleia || '').match(/[-–—|]\s*(\d{1,2}[h:]\d{0,2})\s*$/i)
+    const inicioDoTexto = (dados.textoAbertura || '').match(/às\s+(\d{1,2}[h:]\d{2})/i)?.[1]
+    if (legadoHorario && dados.prazoFimVotacaoEletronica?.trim()) {
+      // Encerramento já rotulado em campo próprio: o horário legado do campo é
+      // tratado como início (caso raro) — mantém comportamento de data+horário.
+      quadroDataAssembleia = `${dataLimpa} - ${legadoHorario[1]}`
+      quadroEncerramento = `<div><strong>• Encerramento da votação eletrônica:</strong> ${dados.prazoFimVotacaoEletronica.trim()}</div>`
+    } else if (legadoHorario && inicioDoTexto && inicioDoTexto !== legadoHorario[1]) {
+      // Caso do edital legado salvo: campo trazia o ENCERRAMENTO (ex. 20h00) e o
+      // texto de convocação traz o INÍCIO (ex. 19h00) — separa os dois.
+      quadroDataAssembleia = `${dataLimpa} - ${inicioDoTexto}`
+      quadroEncerramento = `<div><strong>• Encerramento da votação eletrônica:</strong> ${dataLimpa} às ${legadoHorario[1]}</div>`
+    } else if (legadoHorario) {
+      // Horário legado sem início resgatável do texto: assume ser o início.
+      quadroDataAssembleia = `${dataLimpa} - ${legadoHorario[1]}`
+      quadroEncerramento = ''
+    } else {
+      quadroDataAssembleia = dados.dataAssembleia || 'Conforme cronograma da assembleia'
+      quadroEncerramento = dados.prazoFimVotacaoEletronica?.trim()
+        ? `<div><strong>• Encerramento da votação eletrônica:</strong> ${dados.prazoFimVotacaoEletronica.trim()}</div>`
+        : ''
+    }
+  }
+
   const secaoHibridoRender =
     dados.complementar && dados.secaoHibrido?.trim()
       ? `
@@ -714,7 +763,8 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
       dados.complementar
         ? `
     <div class="box-condicoes">
-      <div><strong>• Data da Assembleia:</strong> ${dados.dataAssembleia || 'Conforme cronograma da assembleia'}</div>
+      <div><strong>• Data da Assembleia:</strong> ${quadroDataAssembleia}</div>
+      ${quadroEncerramento}
       <div><strong>• Local e Plataforma:</strong> ${dados.localTexto || 'Salão de Festas / Plataforma Virtual Koinon'}</div>
     </div>
 

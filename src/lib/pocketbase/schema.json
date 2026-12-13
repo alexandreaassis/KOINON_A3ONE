@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T02:48:55.198Z",
+  "generatedAt": "2026-12-13T03:04:28.276Z",
   "collections": [
     {
       "name": "users",
@@ -2132,6 +2132,12 @@
         },
         {
           "name": "secao_documentos",
+          "type": "text",
+          "required": false,
+          "system": false
+        },
+        {
+          "name": "prazo_fim_votacao_eletronica",
           "type": "text",
           "required": false,
           "system": false

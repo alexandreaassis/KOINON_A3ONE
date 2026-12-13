@@ -41,6 +41,10 @@ export const MINUTA_ENCERRAMENTO = {
   textoAbertura:
     '<p>Ficam os condôminos do CONDOMÍNIO RESIDENCIAL LAGO AZUL, CNPJ 02.364.823/0001-21, convocados para a CONTINUAÇÃO da Assembleia Geral Extraordinária, em regime de sessão permanente, iniciada em 16/10/2026, a realizar-se no dia 15/12/2026, às 19h00, em segunda convocação, no Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon, nos termos do art. 1.353, §§ 1º e 2º, e do art. 1.354-A do Código Civil (Lei nº 14.309/2022).</p>',
   dataAssembleia: '15/12/2026',
+  /** Horário de INÍCIO da assembleia (quadro de informações do PDF) — 2ª convocação */
+  horarioAssembleia: '19h00',
+  /** Encerramento da coleta de votos eletrônica (linha própria no quadro) */
+  prazoFimVotacaoEletronica: '15/12/2026 às 20h',
   localTexto: 'Salão de Festas do condomínio e pela plataforma eletrônica de votação Koinon',
   secaoHibrido:
     '<p>A assembleia será realizada de forma híbrida, ou seja, presencialmente no Salão de Festas do condomínio e, simultaneamente, por meio eletrônico, com participação, discussão e votação pela plataforma Koinon (koinon.a3one.com.br), nos termos do art. 1.354-A, § 1º, do Código Civil, assegurando-se a todos os condôminos o direito de participar e de votar, inclusive daqueles que não puderem comparecer pessoalmente.</p>',
@@ -66,7 +70,12 @@ export interface DadosMinutaComplementar {
   /** Linha 2 do headline do PDF: endereço (gravado junto ao subtitulo, separado por " — ") */
   endereco: string
   textoAbertura: string
+  /** Data da assembleia (sem horário) — o horário de início vai em horarioAssembleia */
   dataAssembleia: string
+  /** Horário de INÍCIO da assembleia, ex. "19h00" (migration 0079) */
+  horarioAssembleia: string
+  /** Encerramento da coleta de votos eletrônica, ex. "15/12/2026 às 20h" (migration 0079) */
+  prazoFimVotacaoEletronica: string
   localTexto: string
   /** Seção 1 — formato híbrido (migration 0077: secao_hibrido) */
   secaoHibrido: string
@@ -237,9 +246,9 @@ export function AbaEditalComplementar(props: Props) {
                 minHeight="110px"
               />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <div className="space-y-1">
-                <Label htmlFor="comp-data">Data / horário de encerramento</Label>
+                <Label htmlFor="comp-data">Data da assembleia</Label>
                 <Input
                   id="comp-data"
                   type="text"
@@ -249,6 +258,28 @@ export function AbaEditalComplementar(props: Props) {
                 />
               </div>
               <div className="space-y-1">
+                <Label htmlFor="comp-horario-inicio">Horário de início (2ª convocação)</Label>
+                <Input
+                  id="comp-horario-inicio"
+                  type="text"
+                  value={form.horarioAssembleia}
+                  onChange={(e) => set('horarioAssembleia', e.target.value)}
+                  className="text-xs h-8"
+                  placeholder="19h00"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="comp-horario-fim">Encerramento da votação eletrônica</Label>
+                <Input
+                  id="comp-horario-fim"
+                  type="text"
+                  value={form.prazoFimVotacaoEletronica}
+                  onChange={(e) => set('prazoFimVotacaoEletronica', e.target.value)}
+                  className="text-xs h-8"
+                  placeholder="15/12/2026 às 20h"
+                />
+              </div>
+              <div className="space-y-1 sm:col-span-3">
                 <Label htmlFor="comp-local">Local / plataforma</Label>
                 <Input
                   id="comp-local"
@@ -448,6 +479,21 @@ export function AbaEditalComplementar(props: Props) {
                   {hash && (
                     <div className="text-[10px] text-slate-500 font-mono break-all">
                       Hash: {hash}
+                    </div>
+                  )}
+                  {(rec.horario_assembleia || rec.prazo_fim_votacao_eletronica) && (
+                    <div className="p-2 rounded-md bg-slate-50 border border-slate-200 text-[11px] text-slate-700 space-y-0.5">
+                      <div>
+                        <strong>Data da Assembleia:</strong>{' '}
+                        {rec.data_assembleia || 'Conforme cronograma'}
+                        {rec.horario_assembleia ? ` - ${rec.horario_assembleia}` : ''}
+                      </div>
+                      {rec.prazo_fim_votacao_eletronica && (
+                        <div>
+                          <strong>Encerramento da votação eletrônica:</strong>{' '}
+                          {rec.prazo_fim_votacao_eletronica}
+                        </div>
+                      )}
                     </div>
                   )}
                   <p className="text-[10px] text-slate-400">

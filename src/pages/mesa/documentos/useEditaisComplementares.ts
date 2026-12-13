@@ -36,6 +36,10 @@ export interface DadosPdfComplementar extends Record<string, unknown> {
   /** Endereço em linha própria abaixo do subtítulo (quebra do subtitulo combinado) */
   endereco?: string
   textoAbertura: string
+  /** Horário de INÍCIO da assembleia, ex. "19h00" (migration 0079) */
+  horarioAssembleia?: string
+  /** Encerramento da coleta de votos, ex. "15/12/2026 às 20h" (migration 0079) */
+  prazoFimVotacaoEletronica?: string
   dataAssembleia: string
   localTexto: string
   localDataConvocacao?: string
@@ -159,12 +163,26 @@ export function useEditaisComplementares(
     // única string em `subtitulo` — quebra no separador "—" ou "|" para os
     // campos separados do formulário (o PDF quebra do mesmo jeito).
     const { condominio, endereco } = separarSubtituloEndereco(rec.subtitulo)
+    // Trecho legado de data_assembleia ("15/12/2026 - 20h00")
+    const dataLegada = (rec.data_assembleia || '').split(/[-–—|]/)[0].trim()
+    const horarioLegado = (rec.data_assembleia || '').match(
+      /[-–—|]\s*(\d{1,2}[h:]\d{0,2})\s*$/i,
+    )?.[1]
     setFormComplementar({
       titulo: rec.titulo || '',
       subtitulo: condominio,
       endereco,
       textoAbertura: rec.texto_abertura || '',
-      dataAssembleia: rec.data_assembleia || '',
+      // Registro legado (minuta antiga): data_assembleia podia trazer "15/12/2026 - 20h00"
+      // (encerramento gravado no lugar do início) — a UI mostra só a data; o
+      // quadro do PDF separa início/fim na geração (pdfEdital.ts, migration 0079).
+      dataAssembleia: (rec.data_assembleia || '').split(/[-–—|]/)[0].trim(),
+      horarioAssembleia: rec.horario_assembleia || '',
+      // Registro legado: horário gravado no data_assembleia era o ENCERRAMENTO —
+      // pré-preenche a linha própria com ele (salvar de novo grava separado).
+      prazoFimVotacaoEletronica:
+        rec.prazo_fim_votacao_eletronica ||
+        (dataLegada && horarioLegado ? `${dataLegada} às ${horarioLegado}` : ''),
       localTexto: rec.local_texto || '',
       secaoHibrido: rec.secao_hibrido || '',
       secaoOrdemTitulo: rec.secao_ordem_titulo || '',
@@ -212,6 +230,8 @@ export function useEditaisComplementares(
         subtitulo: subtituloCombinado,
         texto_abertura: form.textoAbertura,
         data_assembleia: form.dataAssembleia,
+        horario_assembleia: form.horarioAssembleia,
+        prazo_fim_votacao_eletronica: form.prazoFimVotacaoEletronica,
         local_texto: form.localTexto,
         secao_hibrido: form.secaoHibrido,
         secao_ordem_titulo: form.secaoOrdemTitulo,
@@ -316,6 +336,8 @@ export function useEditaisComplementares(
         endereco: partes.endereco,
         textoAbertura: rec.texto_abertura || '',
         dataAssembleia: rec.data_assembleia || '',
+        horarioAssembleia: rec.horario_assembleia || '',
+        prazoFimVotacaoEletronica: rec.prazo_fim_votacao_eletronica || '',
         localTexto: rec.local_texto || '',
         localDataConvocacao: rec.local_data_convocacao || '',
         itensPauta: [],
