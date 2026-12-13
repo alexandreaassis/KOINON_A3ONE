@@ -6,6 +6,15 @@ import { gerarPdfEditalComHash, type ProvaEditalPdf } from '@/lib/pdf/gerarPdfEd
 import { imprimirOuBaixarPdfEdital, separarSubtituloEndereco } from '@/lib/pdfEdital'
 import { toast } from '@/hooks/use-toast'
 
+/** Hash SHA-256 no browser — MESMA lógica do edital principal (DocumentosEdital.tsx). */
+async function calcularSha256Browser(texto: string): Promise<string> {
+  const encoder = new TextEncoder()
+  const data = encoder.encode(texto)
+  const hashBuffer = await crypto.subtle.digest('SHA-256', data)
+  const hashArray = Array.from(new Uint8Array(hashBuffer))
+  return hashArray.map((b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /** Resultado esperado da rota genérica de ZapSign do edital (reusada pelo complementar). */
 interface ResultadoZapsignComplementar {
   success: boolean
@@ -217,6 +226,19 @@ export function useEditaisComplementares(
         cargo_convocante: form.cargoConvocante,
         complementar: true,
       }
+      // Mesmo padrão do edital principal (handleConfirmarAssinaturaComModo em
+      // DocumentosEdital.tsx): snapshot estrito carimbado + hash SHA-256 do
+      // conteúdo, gravados NO SALVAR — é o que habilita o botão ZapSign do
+      // complementar (o principal nasce do hash no modal de assinatura; o
+      // complementar não tem esse fluxo, por isso a opção 1 do usuário).
+      const dataAssinaturaIso = new Date().toISOString()
+      const conteudoParaHash = JSON.stringify({
+        ...snapshot,
+        complementar: true,
+        momentoAssinatura: dataAssinaturaIso,
+      })
+      const hash = await calcularSha256Browser(conteudoParaHash)
+      const snapshotSerializado = conteudoParaHash
       // Complementar: SEM idExistente SEMPRE cria novo registro (api.ts);
       // com idExistente atualiza somente aquele registro complementar.
       const salvo = await api.salvarEditalComplementar(
@@ -224,7 +246,10 @@ export function useEditaisComplementares(
         {
           ...snapshot,
           edital_principal: editalPrincipalId || undefined,
-          status: 'rascunho',
+          status: 'assinado',
+          hash_assinado: hash,
+          data_assinatura: dataAssinaturaIso,
+          conteudo_assinado_snapshot: snapshotSerializado,
         },
         editandoComplementarId || undefined,
       )

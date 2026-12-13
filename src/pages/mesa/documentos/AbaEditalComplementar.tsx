@@ -424,7 +424,7 @@ export function AbaEditalComplementar(props: Props) {
                         </Badge>
                       ) : hash ? (
                         <Badge className="text-[10px] bg-emerald-600 hover:bg-emerald-700">
-                          Assinado
+                          Snapshot (hash)
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-[10px] border-slate-300">
