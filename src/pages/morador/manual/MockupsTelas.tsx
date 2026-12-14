@@ -140,7 +140,7 @@ export const MockupVotacao: React.FC = () => (
       <div className="mt-3 rounded-xl bg-[#002B5E] px-4 py-3 text-center">
         <span className="text-xs font-bold text-white">Confirmar meu voto 🔒</span>
         <p className="mt-0.5 text-[10px] text-white/60">
-          após confirmado, o voto não pode ser alterado
+          erro? é possível alterar o voto até o encerramento
         </p>
       </div>
     </CardFundo>

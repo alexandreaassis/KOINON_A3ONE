@@ -45,7 +45,7 @@ const NARRACOES: Record<string, string> = {
   credenciamento:
     'O credenciamento é a confirmação de que você, e somente você, vai participar da assembleia. Você confere seus dados, informa o C P F do titular, que será usado na votação, anexa o documento que comprova o vínculo e envia. A mesa diretora analisa e aprova — aí você entra na lista de presença, presencial ou remoto. A verificação de identidade de verdade acontece na hora de votar: a cabine pede o C P F e envia um código de seis números, o O T P, para o celular cadastrado da unidade. Recebeu procuração de outro condômino? Na mesma página você pode solicitar o credenciamento como procurador: escolhe a assembleia, busca a unidade representada, anexa a procuração e o documento com foto e informa o seu C P F. A mesa homologa, e a unidade representada entra na presença da assembleia.',
   votacao:
-    'A cabine de votação é o local mais protegido do sistema. Antes de entrar, você confirma o C P F do titular credenciado e digita um código de seis números, o O T P, que chega ao celular cadastrado da unidade — vale cinco minutos, são três tentativas. Dentro da cabine, cada item da pauta aparece com as opções favorável, contrário e abstenção, e em algumas votações também nulo e branco. Cada unidade tem um voto. Seu voto é secreto: ninguém consegue ver o que você escolheu, nem a mesa. Depois de confirmar, o voto não pode ser alterado, e você recebe um recibo.',
+    'A cabine de votação é o local mais protegido do sistema. Antes de entrar, você confirma o C P F do titular credenciado e digita um código de seis números, o O T P, que chega ao celular cadastrado da unidade — vale cinco minutos, são três tentativas. Dentro da cabine, cada item da pauta aparece com as opções favorável, contrário e abstenção, e em algumas votações também nulo e branco. Cada unidade tem um voto. Seu voto é secreto: ninguém consegue ver o que você escolheu, nem a mesa. Confirmado o voto, você recebe um recibo — e, se mudar de ideia, pode alterar o seu voto até o encerramento da votação: o voto anterior é anulado e um novo recibo é emitido, sempre com trilha de auditoria.',
   recibo:
     'O recibo é o comprovante do seu voto. Ele mostra o código de conferência, um código exclusivo da sua cédula, e a impressão digital, chamada hash, que funciona como a digital do dedo, garantindo que o voto não foi alterado. Guarde esse código: ele permite conferir o seu voto na apuração sem revelar em quem você votou.',
   documentos:
@@ -53,7 +53,7 @@ const NARRACOES: Record<string, string> = {
   ata: 'A ata é o documento oficial que registra tudo o que foi decidido na assembleia. Depois de publicada pela mesa, você pode ler a ata completa ou baixar o P D F. A mesa pode assiná-la eletronicamente, com selo de segurança, ou imprimi-la e assiná-la em papel, como na ata tradicional. Nas duas formas, ela vale como prova das deliberações.',
   informacoes:
     'E o que acontece com as suas informações? Seu credenciamento vira a lista de presença oficial da mesa. Seu voto vira a cédula com hash encadeado, que a apuração confere uma a uma. O resultado vai para o boletim da urna, a ata e o dossiê assinados, e tudo fica registrado na auditoria verificável do sistema. Nada se perde, tudo é conferível.',
-  faq: 'Ficou com alguma dúvida comum? Recebeu uma senha temporária por e-mail: faça login com ela, que o sistema obriga a criar uma senha nova no primeiro acesso. Esqueci a senha: use a opção Esqueci minha senha na tela de login. Não recebi o código: confira a caixa de spam e peça um novo código. Já votei: o voto confirmado não pode ser mudado. E a regra sobre inadimplência varia conforme a deliberação da assembleia. Qualquer dúvida, use a IA do Koinon ou fale com a mesa.',
+  faq: 'Ficou com alguma dúvida comum? Recebeu uma senha temporária por e-mail: faça login com ela, que o sistema obriga a criar uma senha nova no primeiro acesso. Esqueci a senha: use a opção Esqueci minha senha na tela de login. Não recebi o código: confira a caixa de spam e peça um novo código. Já votei: pode alterar o voto até o encerramento da votação — a cédula anterior é anulada e um novo recibo é emitido. E a regra sobre inadimplência varia conforme a deliberação da assembleia. Qualquer dúvida, use a IA do Koinon ou fale com a mesa.',
 }
 
 const SECOES: SecaoManual[] = [
@@ -482,7 +482,8 @@ const MockupSecao: React.FC<{ id: string; onIrPara: (rota: string) => void }> = 
             {
               n: 4,
               titulo: 'Confirmar voto',
-              texto: 'Confira bem antes de tocar: confirmado o voto, não dá para mudar nem apagar.',
+              texto:
+                'Confira bem antes de tocar: confirmado, o voto é registrado com hash e você recebe o recibo. Mudou de ideia? Enquanto a votação estiver aberta, use o botão Alterar meu voto (na página Minha Situação): a cédula anterior é anulada, você volta à cabine e um novo recibo é emitido — confira o recibo novo ao final. Depois do encerramento, o voto fica definitivo.',
             },
             {
               n: 5,
@@ -495,7 +496,8 @@ const MockupSecao: React.FC<{ id: string; onIrPara: (rota: string) => void }> = 
         <CaixaImportante>
           Cada unidade tem um voto. Se a sua casa tem mais de um morador cadastrado, combinem entre
           vocês quem vai votar — o sistema aceita somente o primeiro voto confirmado da unidade em
-          cada item.
+          cada item. Já confirmou e quer mudar? Enquanto a votação estiver aberta, é possível
+          alterar o voto: a cédula anterior é anulada e o novo voto recebe um recibo novo.
         </CaixaImportante>
       </div>
     )
@@ -831,7 +833,7 @@ const FaqCurto: React.FC = () => {
     },
     {
       p: 'Já votei, mas me arrependi. Posso mudar o voto?',
-      r: 'Não. Assim que o voto é confirmado, ele é registrado com a impressão digital (hash) e não pode mais ser alterado nem apagado — é isso que garante a segurança da votação. Por isso a tela pede para você conferir antes de confirmar.',
+      r: 'Sim. Enquanto a assembleia estiver EM_VOTACAO — antes do encerramento da votação — o condômino presente pode alterar o seu voto, na forma do art. 1.353, § 2º. Em Minha Situação, use o botão “Alterar meu voto”: a cédula anterior da unidade é ANULADA (com carimbo no recibo antigo e trilha de auditoria), você volta à cabine, registra o novo voto e recebe um novo recibo — confira o código e o hash do recibo novo. Depois do encerramento, o voto fica definitivo.',
     },
     {
       p: 'Estou com pendências financeiras. Posso votar?',
