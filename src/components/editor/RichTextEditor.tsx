@@ -114,26 +114,73 @@ const HIGHLIGHT_COLORS = [
 ]
 
 /** Formatos de numeração da lista ordenada (padrão HTML/CSS):
- *  decimal = 1,2,3… · lower-alpha = a,b,c… · lower-roman = i,ii,iii….
- *  O valor vai no atributo `type` do <ol> e no `list-style-type` via CSS —
- *  suportado nativamente pelo navegador E pelo html2canvas (via ZapSign). */
+ *  decimal = 1,2,3… · lower/upper-alpha = a,b,c / A,B,C · lower/upper-roman = i,ii,iii / I,II,III.
+ *  O formato vai em `data-list-format` (seletor CSS do app) e em `type`
+ *  (valor nativo curto do <ol>: 1/a/A/i/I — suportado pelo navegador e pelo
+ *  html2canvas via ZapSign). Todo formato fica listado e nomeado no menu —
+ *  nada escondido. */
 const FORMATOS_LISTA = [
-  { valor: 'decimal', rotulo: '1, 2, 3, 4…' },
-  { valor: 'lower-alpha', rotulo: 'a, b, c, d…' },
-  { valor: 'lower-roman', rotulo: 'i, ii, iii, iv…' },
+  { valor: 'decimal', tipoNativo: null, rotulo: 'Numeração padrão', exemplo: '1. 2. 3. 4.' },
+  {
+    valor: 'lower-alpha',
+    tipoNativo: 'a',
+    rotulo: 'Lista alfabética minúscula',
+    exemplo: 'a) b) c) d)',
+  },
+  {
+    valor: 'upper-alpha',
+    tipoNativo: 'A',
+    rotulo: 'Lista alfabética MAIÚSCULA',
+    exemplo: 'A) B) C) D)',
+  },
+  {
+    valor: 'lower-roman',
+    tipoNativo: 'i',
+    rotulo: 'Lista romana minúscula',
+    exemplo: 'i. ii. iii. iv.',
+  },
+  {
+    valor: 'upper-roman',
+    tipoNativo: 'I',
+    rotulo: 'Lista romana MAIÚSCULA',
+    exemplo: 'I. II. III. IV.',
+  },
 ] as const
 
 type FormatoLista = (typeof FORMATOS_LISTA)[number]['valor']
 
-/** Lista ordenada SEMANNA: toggle do formato (a, b, c / i, ii, iii / 1, 2, 3).
+const FORMATOS_LISTA_VALOR: readonly string[] = FORMATOS_LISTA.map((f) => f.valor)
+
+/** Aceita o formato longo (data-list-format) e o valor nativo curto (type)
+ *  gravado por versões antigas — mapeando 'a'/'A'/'i'/'I' de volta. */
+function normalizarFormatoLista(valor?: string | null): FormatoLista | undefined {
+  if (!valor) return undefined
+  if (FORMATOS_LISTA_VALOR.includes(valor)) return valor as FormatoLista
+  const legado: Record<string, FormatoLista> = {
+    '1': 'decimal',
+    a: 'lower-alpha',
+    A: 'upper-alpha',
+    i: 'lower-roman',
+    I: 'upper-roman',
+  }
+  return legado[valor]
+}
+
+/** Lista ordenada: toggle do formato (1,2,3 / a,b,c / A,B,C / i,ii,iii / I,II,III).
  *  Converte a seleção em lista ordenada quando ainda não é, e grava o formato
  *  nos atributos `type` (nativo) + `data-list-format` (seletor CSS do app). */
 function alternarListaFormatada(editor: any, formato: FormatoLista): boolean {
+  const config = FORMATOS_LISTA.find((f) => f.valor === formato)
   const cadeia = editor.chain().focus()
   if (!editor.isActive('orderedList')) {
     cadeia.toggleOrderedList()
   }
-  cadeia.updateAttributes('orderedList', { type: formato, 'data-list-format': formato }).run()
+  cadeia
+    .updateAttributes('orderedList', {
+      type: config?.tipoNativo ?? null,
+      'data-list-format': formato,
+    })
+    .run()
   return true
 }
 
@@ -216,8 +263,9 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     if (!editor) return
     const atualizarFormato = () => {
       const attrs = editor.getAttributes('orderedList')
-      const formato = (attrs['data-list-format'] || attrs.type) as FormatoLista | undefined
-      if (formato === 'lower-alpha' || formato === 'lower-roman') {
+      const bruto = (attrs['data-list-format'] || attrs.type) as string | undefined
+      const formato = normalizarFormatoLista(bruto)
+      if (formato && editor.isActive('orderedList')) {
         setFormatoLista(formato)
       } else if (editor.isActive('orderedList')) {
         setFormatoLista('decimal')
@@ -528,7 +576,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             </Button>
           </div>
 
-          {/* Grupo 6: Listas (Marcadores, Numeração e Listas Multiníveis) */}
+          {/* Grupo 6: Listas (Marcadores, Numeração e Formatos Nomeados) */}
           <div className="flex items-center gap-0.5 px-1 border-r border-slate-200">
             <Button
               type="button"
@@ -548,7 +596,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
               type="button"
               variant="ghost"
               size="sm"
-              title="Lista Numerada"
+              title="Lista Numerada (1, 2, 3)"
               onClick={() => {
                 setFormatoLista('decimal')
                 ;(editor.chain().focus() as any)
@@ -568,16 +616,18 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
               <ListOrdered className="h-3.5 w-3.5" />
             </Button>
 
-            {/* Listas multiníveis: seletor de formato — alfabético (a,b,c),
-                romano (i,ii,iii) e numeração padrão (1,2,3); subníveis pelo
-                Tab / botões de recuo (aninhamento nativo do <ol> aninhado). */}
+            {/* Formatos de lista — TODOS visíveis e nomeados no menu:
+                numeração (1,2,3), alfabética minúscula (a,b,c), alfabética
+                MAIÚSCULA (A,B,C), romana minúscula (i,ii,iii), romana MAIÚSCULA
+                (I,II,III) + subníveis (multinível) por Tab / recuo. */}
             <Popover>
               <PopoverTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  title="Listas multiníveis (alfabético, romano, subníveis)"
+                  title="Formatos de lista (1,2,3 · a,b,c · A,B,C · i,ii,iii · multinível)"
+                  aria-label="Formatos de lista"
                   className={`h-7 w-7 p-0 gap-0 ${
                     editor.isActive('orderedList') && formatoLista !== 'decimal'
                       ? 'bg-cyan-100 text-cyan-900 border border-cyan-300'
@@ -588,33 +638,33 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
                   <ChevronDown className="h-2.5 w-2.5 -ml-0.5" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-64 p-2" align="start">
+              <PopoverContent className="w-72 p-2" align="start">
                 <p className="text-[11px] font-semibold text-slate-700 px-1 pb-1">
-                  Formato da numeração
+                  Formato da lista ordenada
                 </p>
                 {FORMATOS_LISTA.map((f) => (
                   <button
                     key={f.valor}
                     type="button"
-                    className={`w-full text-left text-xs px-2 py-1.5 rounded hover:bg-slate-100 ${
+                    aria-pressed={editor.isActive('orderedList') && formatoLista === f.valor}
+                    className={`w-full text-left text-xs px-2 py-1.5 rounded flex items-center justify-between gap-2 ${
                       editor.isActive('orderedList') && formatoLista === f.valor
                         ? 'bg-cyan-50 text-cyan-900 font-semibold'
-                        : 'text-slate-700'
+                        : 'text-slate-700 hover:bg-slate-100'
                     }`}
                     onClick={() => {
                       setFormatoLista(f.valor)
                       alternarListaFormatada(editor, f.valor)
                     }}
                   >
-                    {f.valor === 'decimal'
-                      ? 'Numeração padrão (1, 2, 3…)'
-                      : f.valor === 'lower-alpha'
-                        ? 'Alfabética (a, b, c…)'
-                        : 'Romana (i, ii, iii…)'}
+                    <span>{f.rotulo}</span>
+                    <span className="text-[11px] text-slate-500 whitespace-nowrap">
+                      {f.exemplo}
+                    </span>
                   </button>
                 ))}
                 <div className="border-t border-slate-200 mt-1 pt-1.5 px-1 text-[10px] text-slate-500 leading-snug">
-                  <p className="font-medium text-slate-600">Subníveis (multinível):</p>
+                  <p className="font-medium text-slate-600">Lista multinível (subníveis):</p>
                   <p>
                     Dentro da lista, pressione <kbd className="px-1 bg-slate-100 rounded">Tab</kbd>{' '}
                     para aninhar e <kbd className="px-1 bg-slate-100 rounded">Shift+Tab</kbd> para

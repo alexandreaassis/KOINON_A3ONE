@@ -614,16 +614,20 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
        pelo editor (alfabética a,b,c / romana i,ii,iii / numeração 1,2,3),
        com subníveis aninhados em recuo — idêntico ao editor (main.css). */
     .rendered-document-html ol[type='a'],
-    .rendered-document-html ol[type='A'],
-    .rendered-document-html ol[data-list-format='lower-alpha'],
-    .rendered-document-html ol[data-list-format='upper-alpha'] {
+    .rendered-document-html ol[data-list-format='lower-alpha'] {
       list-style-type: lower-alpha !important;
     }
+    .rendered-document-html ol[type='A'],
+    .rendered-document-html ol[data-list-format='upper-alpha'] {
+      list-style-type: upper-alpha !important;
+    }
     .rendered-document-html ol[type='i'],
-    .rendered-document-html ol[type='I'],
-    .rendered-document-html ol[data-list-format='lower-roman'],
-    .rendered-document-html ol[data-list-format='upper-roman'] {
+    .rendered-document-html ol[data-list-format='lower-roman'] {
       list-style-type: lower-roman !important;
+    }
+    .rendered-document-html ol[type='I'],
+    .rendered-document-html ol[data-list-format='upper-roman'] {
+      list-style-type: upper-roman !important;
     }
     .rendered-document-html ol ol,
     .rendered-document-html ol ul,
