@@ -610,6 +610,38 @@ export function gerarHtmlDocumentoEdital(dados: DadosEditalPdf): string {
     .rendered-document-html li {
       margin-bottom: 4px;
     }
+    /* Listas multiníveis: formato gravado em <ol type=.../data-list-format=...>
+       pelo editor (alfabética a,b,c / romana i,ii,iii / numeração 1,2,3),
+       com subníveis aninhados em recuo — idêntico ao editor (main.css). */
+    .rendered-document-html ol[type='a'],
+    .rendered-document-html ol[type='A'],
+    .rendered-document-html ol[data-list-format='lower-alpha'],
+    .rendered-document-html ol[data-list-format='upper-alpha'] {
+      list-style-type: lower-alpha !important;
+    }
+    .rendered-document-html ol[type='i'],
+    .rendered-document-html ol[type='I'],
+    .rendered-document-html ol[data-list-format='lower-roman'],
+    .rendered-document-html ol[data-list-format='upper-roman'] {
+      list-style-type: lower-roman !important;
+    }
+    .rendered-document-html ol ol,
+    .rendered-document-html ol ul,
+    .rendered-document-html ul ol,
+    .rendered-document-html ul ul {
+      margin-top: 2px;
+      margin-bottom: 2px;
+    }
+    .rendered-document-html ol ol {
+      list-style-type: lower-alpha !important;
+    }
+    .rendered-document-html ol ol ol {
+      list-style-type: lower-roman !important;
+    }
+    .rendered-document-html li > ol,
+    .rendered-document-html li > ul {
+      margin-left: 14px;
+    }
     .rendered-document-html mark {
       background-color: #fef08a;
       padding: 1px 3px;

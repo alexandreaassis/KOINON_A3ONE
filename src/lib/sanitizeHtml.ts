@@ -38,6 +38,10 @@ const PURIFY_CONFIG = {
     'data-line-height',
     'data-paragraph-spacing',
     'data-color',
+    // Listas ordenadas multiníveis: formato do marcador (1,2,3 / a,b,c / i,ii,iii)
+    'type',
+    'start',
+    'data-list-format',
   ],
   FORBID_TAGS: ['script', 'iframe', 'object', 'embed', 'form', 'input', 'button'],
   FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'href', 'src'],

@@ -28,6 +28,7 @@ import {
   AlignJustify,
   List,
   ListOrdered,
+  ListTree,
   Indent as IndentIcon,
   Outdent as OutdentIcon,
   Undo2,
@@ -112,29 +113,47 @@ const HIGHLIGHT_COLORS = [
   { label: 'Cinza Neutro', value: '#e2e8f0' },
 ]
 
+/** Formatos de numeração da lista ordenada (padrão HTML/CSS):
+ *  decimal = 1,2,3… · lower-alpha = a,b,c… · lower-roman = i,ii,iii….
+ *  O valor vai no atributo `type` do <ol> e no `list-style-type` via CSS —
+ *  suportado nativamente pelo navegador E pelo html2canvas (via ZapSign). */
+const FORMATOS_LISTA = [
+  { valor: 'decimal', rotulo: '1, 2, 3, 4…' },
+  { valor: 'lower-alpha', rotulo: 'a, b, c, d…' },
+  { valor: 'lower-roman', rotulo: 'i, ii, iii, iv…' },
+] as const
+
+type FormatoLista = (typeof FORMATOS_LISTA)[number]['valor']
+
+/** Lista ordenada SEMANNA: toggle do formato (a, b, c / i, ii, iii / 1, 2, 3).
+ *  Converte a seleção em lista ordenada quando ainda não é, e grava o formato
+ *  nos atributos `type` (nativo) + `data-list-format` (seletor CSS do app). */
+function alternarListaFormatada(editor: any, formato: FormatoLista): boolean {
+  const cadeia = editor.chain().focus()
+  if (!editor.isActive('orderedList')) {
+    cadeia.toggleOrderedList()
+  }
+  cadeia.updateAttributes('orderedList', { type: formato, 'data-list-format': formato }).run()
+  return true
+}
+
 export const RichTextEditor: React.FC<RichTextEditorProps> = ({
   value,
   onChange,
-  placeholder = 'Digite o texto...',
-  minHeight = '140px',
-  className = '',
-  readOnly = false,
+  placeholder,
+  minHeight,
+  className,
+  readOnly,
 }) => {
+  const [formatoLista, setFormatoLista] = useState<FormatoLista>('decimal')
   const isUpdatingFromPropRef = useRef(false)
-  const [corTextoAberta, setCorTextoAberta] = useState(false)
-  const [realceAberto, setRealceAberto] = useState(false)
 
   const editor = useEditor({
-    immediatelyRender: false,
-    editable: !readOnly,
     extensions: [
       StarterKit.configure({
-        bulletList: {
-          keepMarks: true,
-          keepAttributes: false,
-        },
+        heading: { levels: [1, 2, 3, 4, 5, 6] },
         orderedList: {
-          keepMarks: true,
+          keepMarks: false,
           keepAttributes: false,
         },
       }) as any,
@@ -191,6 +210,27 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
       editor.setEditable(!readOnly)
     }
   }, [readOnly, editor])
+
+  // Indicador de formato ativo da lista ordenada sob o cursor (para o seletor)
+  useEffect(() => {
+    if (!editor) return
+    const atualizarFormato = () => {
+      const attrs = editor.getAttributes('orderedList')
+      const formato = (attrs['data-list-format'] || attrs.type) as FormatoLista | undefined
+      if (formato === 'lower-alpha' || formato === 'lower-roman') {
+        setFormatoLista(formato)
+      } else if (editor.isActive('orderedList')) {
+        setFormatoLista('decimal')
+      }
+    }
+    atualizarFormato()
+    editor.on('selectionUpdate', atualizarFormato)
+    editor.on('transaction', atualizarFormato)
+    return () => {
+      editor.off('selectionUpdate', atualizarFormato)
+      editor.off('transaction', atualizarFormato)
+    }
+  }, [editor])
 
   if (!editor) {
     return (
@@ -331,7 +371,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
               type="button"
               variant="ghost"
               size="sm"
-              title="Subscrito (H₂O)"
+              title="Subscrito"
               onClick={() => (editor.chain().focus() as any).toggleSubscript().run()}
               className={`h-7 w-7 p-0 ${
                 editor.isActive('subscript')
@@ -345,7 +385,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
               type="button"
               variant="ghost"
               size="sm"
-              title="Sobrescrito (X²)"
+              title="Sobrescrito"
               onClick={() => (editor.chain().focus() as any).toggleSuperscript().run()}
               className={`h-7 w-7 p-0 ${
                 editor.isActive('superscript')
@@ -359,109 +399,71 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
 
           {/* Grupo 4: Cores (Cor da Fonte e Realce) */}
           <div className="flex items-center gap-0.5 px-1 border-r border-slate-200">
-            {/* Popover Cor do Texto */}
-            <Popover open={corTextoAberta} onOpenChange={setCorTextoAberta}>
+            {/* Cor da Fonte */}
+            <Popover>
               <PopoverTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  title="Cor da Fonte"
-                  className="h-7 px-1.5 flex items-center gap-1 text-slate-700 hover:bg-slate-200"
+                  title="Cor do Texto"
+                  className="h-7 w-7 p-0 text-slate-700 hover:bg-slate-200"
                 >
                   <Baseline className="h-3.5 w-3.5" />
-                  <span
-                    className="w-3 h-1 rounded-sm border border-slate-400"
-                    style={{
-                      backgroundColor: editor.getAttributes('textStyle').color || '#0f172a',
-                    }}
-                  />
-                  <ChevronDown className="h-2.5 w-2.5 opacity-60" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-48 p-2 text-xs space-y-1.5" align="start">
-                <div className="font-semibold text-slate-700 pb-1 border-b border-slate-100">
-                  Cor da Fonte
-                </div>
-                <div className="grid grid-cols-4 gap-1.5 pt-1">
-                  {TEXT_COLORS.map((cor) => (
+              <PopoverContent className="w-auto p-2" align="start">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {TEXT_COLORS.map((c) => (
                     <button
-                      key={cor.value}
+                      key={c.value}
                       type="button"
-                      title={cor.label}
-                      onClick={() => {
-                        ;(editor.chain().focus() as any).setColor(cor.value).run()
-                        setCorTextoAberta(false)
-                      }}
-                      className="h-6 w-6 rounded border border-slate-300 hover:scale-110 transition-transform shadow-xs flex items-center justify-center"
-                      style={{ backgroundColor: cor.value }}
+                      title={c.label}
+                      aria-label={c.label}
+                      className="w-6 h-6 rounded border border-slate-300 hover:ring-2 hover:ring-cyan-500"
+                      style={{ backgroundColor: c.value }}
+                      onClick={() => (editor.chain().focus() as any).setColor(c.value).run()}
                     />
                   ))}
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    ;(editor.chain().focus() as any).unsetColor().run()
-                    setCorTextoAberta(false)
-                  }}
-                  className="w-full text-[11px] h-6 mt-1 text-slate-600 hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-3 w-3 mr-1" /> Restaurar Padrão
-                </Button>
               </PopoverContent>
             </Popover>
 
-            {/* Popover Realce / Highlight */}
-            <Popover open={realceAberto} onOpenChange={setRealceAberto}>
+            {/* Realce */}
+            <Popover>
               <PopoverTrigger asChild>
                 <Button
                   type="button"
                   variant="ghost"
                   size="sm"
-                  title="Cor de Realce (Highlight)"
-                  className={`h-7 px-1.5 flex items-center gap-1 ${
-                    editor.isActive('highlight')
-                      ? 'bg-amber-100 text-amber-900 border border-amber-300'
-                      : 'text-slate-700 hover:bg-slate-200'
-                  }`}
+                  title="Realce (Marca-texto)"
+                  className="h-7 w-7 p-0 text-slate-700 hover:bg-slate-200"
                 >
                   <Highlighter className="h-3.5 w-3.5" />
-                  <ChevronDown className="h-2.5 w-2.5 opacity-60" />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent className="w-48 p-2 text-xs space-y-1.5" align="start">
-                <div className="font-semibold text-slate-700 pb-1 border-b border-slate-100">
-                  Realce do Texto
-                </div>
-                <div className="grid grid-cols-3 gap-1.5 pt-1">
-                  {HIGHLIGHT_COLORS.filter((h) => h.value).map((h) => (
+              <PopoverContent className="w-auto p-2" align="start">
+                <div className="grid grid-cols-4 gap-1.5">
+                  {HIGHLIGHT_COLORS.map((c) => (
                     <button
-                      key={h.value}
+                      key={c.value}
                       type="button"
-                      title={h.label}
+                      title={c.label}
+                      aria-label={c.label}
+                      className={`w-6 h-6 rounded border border-slate-300 hover:ring-2 hover:ring-cyan-500 ${
+                        c.value === '' ? 'bg-white' : ''
+                      }`}
+                      style={c.value ? { backgroundColor: c.value } : undefined}
                       onClick={() => {
-                        ;(editor.chain().focus() as any).setHighlight({ color: h.value }).run()
-                        setRealceAberto(false)
+                        if (c.value === '') {
+                          ;(editor.chain().focus() as any).unsetHighlight().run()
+                        } else {
+                          ;(editor.chain().focus() as any).setHighlight({ color: c.value }).run()
+                        }
                       }}
-                      className="h-6 rounded border border-slate-300 hover:scale-105 transition-transform text-[10px] font-medium"
-                      style={{ backgroundColor: h.value }}
                     />
                   ))}
                 </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    ;(editor.chain().focus() as any).unsetHighlight().run()
-                    setRealceAberto(false)
-                  }}
-                  className="w-full text-[11px] h-6 mt-1 text-slate-600 hover:bg-slate-100"
-                >
-                  <RotateCcw className="h-3 w-3 mr-1" /> Sem Realce
-                </Button>
               </PopoverContent>
             </Popover>
           </div>
@@ -526,7 +528,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             </Button>
           </div>
 
-          {/* Grupo 6: Listas (Marcadores e Numeração) */}
+          {/* Grupo 6: Listas (Marcadores, Numeração e Listas Multiníveis) */}
           <div className="flex items-center gap-0.5 px-1 border-r border-slate-200">
             <Button
               type="button"
@@ -547,7 +549,16 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
               variant="ghost"
               size="sm"
               title="Lista Numerada"
-              onClick={() => (editor.chain().focus() as any).toggleOrderedList().run()}
+              onClick={() => {
+                setFormatoLista('decimal')
+                ;(editor.chain().focus() as any)
+                  .toggleOrderedList()
+                  .updateAttributes('orderedList', {
+                    type: null,
+                    'data-list-format': null,
+                  })
+                  .run()
+              }}
               className={`h-7 w-7 p-0 ${
                 editor.isActive('orderedList')
                   ? 'bg-cyan-100 text-cyan-900 border border-cyan-300'
@@ -556,6 +567,62 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             >
               <ListOrdered className="h-3.5 w-3.5" />
             </Button>
+
+            {/* Listas multiníveis: seletor de formato — alfabético (a,b,c),
+                romano (i,ii,iii) e numeração padrão (1,2,3); subníveis pelo
+                Tab / botões de recuo (aninhamento nativo do <ol> aninhado). */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  title="Listas multiníveis (alfabético, romano, subníveis)"
+                  className={`h-7 w-7 p-0 gap-0 ${
+                    editor.isActive('orderedList') && formatoLista !== 'decimal'
+                      ? 'bg-cyan-100 text-cyan-900 border border-cyan-300'
+                      : 'text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <ListTree className="h-3.5 w-3.5" />
+                  <ChevronDown className="h-2.5 w-2.5 -ml-0.5" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-64 p-2" align="start">
+                <p className="text-[11px] font-semibold text-slate-700 px-1 pb-1">
+                  Formato da numeração
+                </p>
+                {FORMATOS_LISTA.map((f) => (
+                  <button
+                    key={f.valor}
+                    type="button"
+                    className={`w-full text-left text-xs px-2 py-1.5 rounded hover:bg-slate-100 ${
+                      editor.isActive('orderedList') && formatoLista === f.valor
+                        ? 'bg-cyan-50 text-cyan-900 font-semibold'
+                        : 'text-slate-700'
+                    }`}
+                    onClick={() => {
+                      setFormatoLista(f.valor)
+                      alternarListaFormatada(editor, f.valor)
+                    }}
+                  >
+                    {f.valor === 'decimal'
+                      ? 'Numeração padrão (1, 2, 3…)'
+                      : f.valor === 'lower-alpha'
+                        ? 'Alfabética (a, b, c…)'
+                        : 'Romana (i, ii, iii…)'}
+                  </button>
+                ))}
+                <div className="border-t border-slate-200 mt-1 pt-1.5 px-1 text-[10px] text-slate-500 leading-snug">
+                  <p className="font-medium text-slate-600">Subníveis (multinível):</p>
+                  <p>
+                    Dentro da lista, pressione <kbd className="px-1 bg-slate-100 rounded">Tab</kbd>{' '}
+                    para aninhar e <kbd className="px-1 bg-slate-100 rounded">Shift+Tab</kbd> para
+                    retornar. O nível interno herda o formato escolhido.
+                  </p>
+                </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
           {/* Grupo 7: Recuo (Diminuir / Aumentar Recuo) */}
@@ -651,4 +718,5 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
     </div>
   )
 }
+
 export default RichTextEditor

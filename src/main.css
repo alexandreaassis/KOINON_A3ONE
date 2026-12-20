@@ -677,6 +677,69 @@ table tbody tr:hover {
   margin-bottom: 4px;
 }
 
+/* ---- Listas multiníveis (multinível / alfabética / romana) ----------------
+   O formato escolhido no editor é gravado em <ol type="..." data-list-format="...">
+   (nativo + seletor do app). O nível de aninhamento (subnível) vem do <ol>
+   aninhado dentro do <li> — HTML nativo do TipTap. Dentro de uma lista
+   alfabética/romana, o subnível avança para o formato seguinte (a → i → a…),
+   espelhando o que os editores de documento fazem. */
+.rendered-document-html ol[type='a'],
+.rendered-document-html ol[type='A'],
+.rendered-document-html ol[data-list-format='lower-alpha'],
+.rendered-document-html ol[data-list-format='upper-alpha'] {
+  list-style-type: lower-alpha !important;
+}
+.rendered-document-html ol[type='i'],
+.rendered-document-html ol[type='I'],
+.rendered-document-html ol[data-list-format='lower-roman'],
+.rendered-document-html ol[data-list-format='upper-roman'] {
+  list-style-type: lower-roman !important;
+}
+.rendered-document-html ol ol,
+.rendered-document-html ol ul,
+.rendered-document-html ul ol,
+.rendered-document-html ul ul {
+  margin-top: 2px;
+  margin-bottom: 2px;
+}
+.rendered-document-html ol ol {
+  list-style-type: lower-alpha !important;
+}
+.rendered-document-html ol ol ol {
+  list-style-type: lower-roman !important;
+}
+.rich-editor-content .ProseMirror ol[type='a'],
+.rich-editor-content .ProseMirror ol[type='A'],
+.rich-editor-content .ProseMirror ol[data-list-format='lower-alpha'],
+.rich-editor-content .ProseMirror ol[data-list-format='upper-alpha'] {
+  list-style-type: lower-alpha !important;
+}
+.rich-editor-content .ProseMirror ol[type='i'],
+.rich-editor-content .ProseMirror ol[type='I'],
+.rich-editor-content .ProseMirror ol[data-list-format='lower-roman'],
+.rich-editor-content .ProseMirror ol[data-list-format='upper-roman'] {
+  list-style-type: lower-roman !important;
+}
+.rich-editor-content .ProseMirror ol ol {
+  list-style-type: lower-alpha !important;
+}
+.rich-editor-content .ProseMirror ol ol ol {
+  list-style-type: lower-roman !important;
+}
+/* Recuo visível dos subníveis também dentro da área do editor */
+.rich-editor-content .ProseMirror ol,
+.rendered-document-html ol,
+.rich-editor-content .ProseMirror ul,
+.rendered-document-html ul {
+  padding-left: 8px;
+}
+.rich-editor-content .ProseMirror li > ol,
+.rich-editor-content .ProseMirror li > ul,
+.rendered-document-html li > ol,
+.rendered-document-html li > ul {
+  margin-left: 14px;
+}
+
 .rich-editor-content .ProseMirror mark,
 .rendered-document-html mark {
   background-color: #fef08a;
