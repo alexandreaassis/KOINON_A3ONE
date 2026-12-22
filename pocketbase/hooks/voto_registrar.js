@@ -10,6 +10,21 @@
  * Cria comprovante com código de conferência de 8 caracteres.
  * Registra evento cedula_registrada na auditoria.
  * Bloqueia se houver presença física registrada (reconciliação).
+ *
+ * v0.0.376 — SESSÕES PERMANENTES (art. 1.353 §§ 1º-3º CC), rodada 2:
+ * cada cédula é classificada pela janela da assembleia_sessoes da deliberação
+ * (abertura_em–encerramento_em):
+ *  - dentro da janela de uma sessão (status 'aberta' ou 'encerrada')
+ *      → origem='sessao', cedula.sessao=<id>, e CRIA presença remota vinculada
+ *        à sessão (tipo 'remoto', sessao e entrada_em preenchidos) — se a
+ *        unidade ainda não tiver presença;
+ *  - fora de TODA janela
+ *      → origem='intervalo', cedula.intervalo_entre='entre a sessão de X e a
+ *        sessão de Y' (sessões anterior/seguinte àquele instante) e NENHUMA
+ *        presença é criada.
+ * Data/hora, hash, recibo e opção NUNCA são alterados; nenhum voto é apagado.
+ * Sem sessões semeadas para a deliberação, mantém o comportamento anterior
+ * (presença remota incondicional, cédula sem origem).
  */
 
 routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
@@ -358,6 +373,97 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
     ? 'UNIDADE_' + unidadeId
     : $security.sha256('SIGILO:' + deliberacaoId + ':' + unidadeId)
 
+  // ── v0.0.376 (rodada 2): classificação pela janela de SESSÃO (art. 1.353) ──
+  // Helper inline (JSVM/goja): janelas das sessões da deliberação, ordenadas.
+  // Só sessões 'aberta'/'encerrada' participam; 'agendada' não define janela de voto.
+  const sessoesDaDelib = []
+  try {
+    const raw = e.app.findRecordsByFilter(
+      'assembleias_sessoes',
+      'deliberacao = {:d} && (status = "aberta" || status = "encerrada")',
+      'abertura_em',
+      50,
+      0,
+      { d: deliberacaoId },
+    )
+    for (let s of raw) {
+      sessoesDaDelib.push({
+        id: s.id,
+        numero: s.getInt('numero') || 0,
+        abertura: (s.getString('abertura_em') || '').replace('T', ' ').substring(0, 19),
+        encerramento: (s.getString('encerramento_em') || '').replace('T', ' ').substring(0, 19),
+      })
+    }
+  } catch (err) {
+    console.log('Aviso ao carregar sessões da deliberação:', err)
+  }
+  // Ordena por abertura (a classificação do intervalo depende da ordem).
+  sessoesDaDelib.sort(function (a, b) {
+    return a.abertura < b.abertura ? -1 : a.abertura > b.abertura ? 1 : 0
+  })
+
+  // Classifica o instante "agora" contra as janelas (datas em UTC; Brasília −3h,
+  // convenção 0072/0073). Devolve { dentro: bool, sessaoId, intervalo_entre }.
+  function classificarJanelaAgora(agoraStr) {
+    if (sessoesDaDelib.length === 0) {
+      return { dentro: true, sessaoId: '', intervalo_entre: '' }
+    }
+    for (let s of sessoesDaDelib) {
+      if (s.abertura && s.encerramento && agoraStr >= s.abertura && agoraStr <= s.encerramento) {
+        return { dentro: true, sessaoId: s.id, intervalo_entre: '' }
+      }
+    }
+    // Fora de toda janela: intervalo entre a sessão ANTERIOR e a SEGUINTE àquele instante.
+    let anterior = null
+    let seguinte = null
+    for (let s of sessoesDaDelib) {
+      if (s.encerramento && s.encerramento < agoraStr) {
+        if (!anterior || s.abertura > anterior.abertura) anterior = s
+      } else {
+        if (!seguinte || s.abertura < seguinte.abertura) seguinte = s
+      }
+    }
+    let rotulo = ''
+    function dataLocal(stamp) {
+      // stamp 'YYYY-MM-DD HH:MM:SS' em UTC → data de Brasília (−3h)
+      const partes = stamp.split(/[- :]/)
+      if (partes.length < 3) return stamp.substring(0, 10)
+      const y = parseInt(partes[0], 10)
+      const mo = parseInt(partes[1], 10)
+      const d = parseInt(partes[2], 10)
+      const h = parseInt(partes[3] || '0', 10)
+      if (h < 3) {
+        d -= 1
+        if (d < 1) {
+          mo -= 1
+          if (mo < 1) {
+            mo = 12
+            y -= 1
+          }
+          d = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+        }
+      }
+      const mm = mo < 10 ? '0' + mo : String(mo)
+      const dd = d < 10 ? '0' + d : String(d)
+      return dd + '/' + mm + '/' + y
+    }
+    if (anterior && seguinte) {
+      rotulo =
+        'entre a sessão de ' +
+        dataLocal(anterior.abertura) +
+        ' e a sessão de ' +
+        dataLocal(seguinte.abertura)
+    } else if (!anterior && seguinte) {
+      rotulo = 'antes da sessão de ' + dataLocal(seguinte.abertura)
+    } else if (anterior && !seguinte) {
+      rotulo = 'após a sessão de ' + dataLocal(anterior.abertura)
+    }
+    return { dentro: false, sessaoId: '', intervalo_entre: rotulo }
+  }
+
+  const agoraStr = new Date().toISOString().replace('T', ' ').substring(0, 19) // 'YYYY-MM-DD HH:MM:SS' (UTC)
+  const classificacao = classificarJanelaAgora(agoraStr)
+
   // Executar transação atômica
   let reciboCodigo = ''
   let comprovanteId = ''
@@ -383,17 +489,41 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
     compRec.set('dispositivo_id', dispositivoId)
     txApp.save(compRec)
 
-    // Registrar presença remota se ainda não tiver
-    try {
-      const presCol = txApp.findCollectionByNameOrId('presencas')
-      const presRec = new Record(presCol)
-      presRec.set('deliberacao', deliberacaoId)
-      presRec.set('unidade', unidadeId)
-      presRec.set('tipo', 'remoto')
-      presRec.set('data_hora', dataHoraAgora)
-      txApp.save(presRec)
-    } catch (_) {
-      // já existe presença
+    // v0.0.376 (rodada 2): presença remota SÓ quando o voto cai DENTRO da
+    // janela de uma sessão — vinculada à sessão e com entrada_em registrada.
+    // Fora de toda janela (origem 'intervalo') NENHUMA presença é criada
+    // (art. 1.353: o intervalo não compõe o quórum da sessão).
+    if (classificacao.dentro && classificacao.sessaoId) {
+      let jaTemPresenca = false
+      try {
+        const presExistentes = txApp.findRecordsByFilter(
+          'presencas',
+          'deliberacao = {:delib} && unidade = {:unidade} && tipo = "remoto" && sessao = {:sessao}',
+          '',
+          1,
+          0,
+          { delib: deliberacaoId, unidade: unidadeId, sessao: classificacao.sessaoId },
+        )
+        jaTemPresenca = !!(presExistentes && presExistentes.length > 0)
+      } catch (_) {
+        jaTemPresenca = false
+      }
+      if (!jaTemPresenca) {
+        try {
+          const presCol = txApp.findCollectionByNameOrId('presencas')
+          const presRec = new Record(presCol)
+          presRec.set('deliberacao', deliberacaoId)
+          presRec.set('unidade', unidadeId)
+          presRec.set('tipo', 'remoto')
+          presRec.set('data_hora', dataHoraAgora)
+          presRec.set('sessao', classificacao.sessaoId)
+          presRec.set('entrada_em', new DateTime(dataHoraAgora))
+          txApp.save(presRec)
+        } catch (errPresenca) {
+          // não bloquear o voto por falha na presença (ex.: já criada em corrida)
+          console.log('Aviso: presença remota não criada:', errPresenca)
+        }
+      }
     }
 
     // D) Gravar cada cédula encadeada
@@ -518,6 +648,14 @@ routerAdd('POST', '/backend/v1/votos/registrar', (e) => {
       cedRec.set('recibo_codigo', reciboCodigo)
       cedRec.set('vinculo_votante', vinculoVotante)
       cedRec.set('regra_aplicada', regraAplicadaItem)
+      // v0.0.376 (rodada 2): origem pela janela de sessão (art. 1.353)
+      if (classificacao.dentro) {
+        cedRec.set('origem', 'sessao')
+        if (classificacao.sessaoId) cedRec.set('sessao', classificacao.sessaoId)
+      } else {
+        cedRec.set('origem', 'intervalo')
+        cedRec.set('intervalo_entre', classificacao.intervalo_entre)
+      }
       const declarouRepresentante =
         v.declaracaoRepresentanteLegal !== undefined
           ? !!v.declaracaoRepresentanteLegal

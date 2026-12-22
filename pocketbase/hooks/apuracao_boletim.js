@@ -38,6 +38,21 @@
  * contando no totalCedulas/esperadoCedulas (ela existe na urna; a conferência
  * matemática fecha: válidas + brancos + anuladas = depositadas). Cédula
  * deliberativa com opcao="" NÃO anulada aparece como "Votos em branco".
+ *
+ * v0.0.376 — SESSÕES PERMANENTES (art. 1.353 §§ 1º-3º CC), rodada 2:
+ * - DEDUPE obrigatório: por item, conta apenas o ÚLTIMO voto VÁLIDO (cédula não
+ *   anulada) de cada unidade — nunca a mesma unidade em duplicidade (re-votação
+ *   v0.0.318 gera cédulas repetidas; a última vige). Em item de eleição por
+ *   cargo (0063) o dedupe é por (unidade, item, cargo) — um voto por cargo.
+ * - TOTAIS POR ORIGEM: votos por SESSÃO × votos de INTERVALO (rodada 1), por
+ *   unidade distinta, conforme `origem` da última cédula (fallback: janela pela
+ *   data, mesmo critério da migration 0084).
+ * - QUÓRUM EM INTEIROS: mínimo de 2/3 = teto(2 × total ÷ 3) com aritmética
+ *   inteira — sem ponto flutuante (52 unidades → 35).
+ * - Regras preservadas: totalCedulas exclui itens informativos (v0.0.286);
+ *   item.votos JÁ inclui os lançamentos físicos totais (não somar de novo);
+ *   json vazio → [] sem abortar (v0.0.332); legado modo='' com valores soma
+ *   como totais (v0.0.332).
  */
 
 routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
@@ -98,6 +113,92 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     { delib: deliberacaoId },
   )
 
+  // ── v0.0.376 (rodada 2): janelas das sessões da deliberação (art. 1.353) ──
+  // Só sessões 'aberta'/'encerrada' definem janela de voto (mesmo critério do
+  // voto_registrar v0.0.376 e da migration 0084).
+  const sessoesDaDelib = []
+  try {
+    const rawSessoes = e.app.findRecordsByFilter(
+      'assembleias_sessoes',
+      'deliberacao = {:d} && (status = "aberta" || status = "encerrada")',
+      'abertura_em',
+      50,
+      0,
+      { d: deliberacaoId },
+    )
+    for (let s of rawSessoes) {
+      sessoesDaDelib.push({
+        id: s.id,
+        numero: s.getInt('numero') || 0,
+        abertura: (s.getString('abertura_em') || '').replace('T', ' ').substring(0, 19),
+        encerramento: (s.getString('encerramento_em') || '').replace('T', ' ').substring(0, 19),
+      })
+    }
+  } catch (errSessoes) {
+    console.log('[apuracao_boletim v0.0.376] Aviso ao carregar sessões: ' + errSessoes)
+  }
+  sessoesDaDelib.sort(function (a, b) {
+    return a.abertura < b.abertura ? -1 : a.abertura > b.abertura ? 1 : 0
+  })
+
+  // Helper inline (JSVM/goja): stamp 'YYYY-MM-DD HH:MM:SS' (UTC) → data de
+  // Brasília (−3h) 'DD/MM/YYYY' — rótulo "entre a sessão de X e a sessão de Y".
+  function dataLocalBrasilia(stamp) {
+    const partes = stamp.split(/[- :]/)
+    if (partes.length < 3) return stamp.substring(0, 10)
+    let y = parseInt(partes[0], 10)
+    let mo = parseInt(partes[1], 10)
+    let d = parseInt(partes[2], 10)
+    const h = parseInt(partes[3] || '0', 10)
+    if (h < 3) {
+      d -= 1
+      if (d < 1) {
+        mo -= 1
+        if (mo < 1) {
+          mo = 12
+          y -= 1
+        }
+        d = new Date(Date.UTC(y, mo, 0)).getUTCDate()
+      }
+    }
+    const mm = mo < 10 ? '0' + mo : String(mo)
+    const dd = d < 10 ? '0' + d : String(d)
+    return dd + '/' + mm + '/' + y
+  }
+
+  // Helper inline: classificar instante contra as janelas (fallback do rótulo de
+  // intervalo quando a cédula legada não veio com origem/intervalo_entre da
+  // rodada 1). Mesma lógica do voto_registrar v0.0.376.
+  function classificarJanela(ts) {
+    for (let s of sessoesDaDelib) {
+      if (s.abertura && s.encerramento && ts >= s.abertura && ts <= s.encerramento) {
+        return { dentro: true, sessaoId: s.id, sessaoNumero: s.numero, intervalo_entre: '' }
+      }
+    }
+    let anterior = null
+    let seguinte = null
+    for (let s of sessoesDaDelib) {
+      if (s.encerramento && s.encerramento < ts) {
+        if (!anterior || s.abertura > anterior.abertura) anterior = s
+      } else {
+        if (!seguinte || s.abertura < seguinte.abertura) seguinte = s
+      }
+    }
+    let rotulo = ''
+    if (anterior && seguinte) {
+      rotulo =
+        'entre a sessão de ' +
+        dataLocalBrasilia(anterior.abertura) +
+        ' e a sessão de ' +
+        dataLocalBrasilia(seguinte.abertura)
+    } else if (!anterior && seguinte) {
+      rotulo = 'antes da sessão de ' + dataLocalBrasilia(seguinte.abertura)
+    } else if (anterior && !seguinte) {
+      rotulo = 'após a sessão de ' + dataLocalBrasilia(anterior.abertura)
+    }
+    return { dentro: false, sessaoId: '', sessaoNumero: 0, intervalo_entre: rotulo }
+  }
+
   // Helper inline: candidatos do item (JSON [{nome, cargo}], migration 0054)
   function lerCandidatosItem(item) {
     if (item.getString('tipo_eleicao') !== 'eleicao') return []
@@ -144,17 +245,60 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   let cadeiaValida = true
   let ultimoHash = '0000000000000000000000000000000000000000000000000000000000000000'
 
+  // ── v0.0.376 (rodada 2): DEDUPE por unidade (art. 1.353) ──
+  // A re-votação (v0.0.318) gera cédulas repetidas da mesma unidade: a última
+  // vige, as anteriores são RECONSIDERADAS (não anuladas — nada é apagado).
+  // Cédulas legadas sem unidade_hash utilizável não participam do dedupe
+  // (entrariam como unidades "desconhecidas" separadas, como já faziam).
+  const cedulasPorUnidade = {} // unidade_hash → [cédulas em ordem de created]
+  for (let c of cedulas) {
+    const uHash = (c.getString('unidade_hash') || '').trim()
+    if (!uHash) continue
+    if (!cedulasPorUnidade[uHash]) cedulasPorUnidade[uHash] = []
+    cedulasPorUnidade[uHash].push(c)
+  }
+  // Última cédula NÃO ANULADA de cada unidade: é a que vige no escrutínio.
+  const ultimaCedulaValidaPorUnidade = {}
+  for (const uHash in cedulasPorUnidade) {
+    const fila = cedulasPorUnidade[uHash]
+    for (let i = fila.length - 1; i >= 0; i--) {
+      if (!fila[i].getBool('anulada')) {
+        ultimaCedulaValidaPorUnidade[uHash] = fila[i]
+        break
+      }
+    }
+  }
+  // Set de ids das cédulas que VIGEM (última válida de cada unidade) +
+  // das anuladas que são a última da unidade (contam no total depositado).
+  const cedulasQueVigem = {}
+  for (const uHash in ultimaCedulaValidaPorUnidade) {
+    cedulasQueVigem[ultimaCedulaValidaPorUnidade[uHash].id] = true
+  }
+  for (const uHash in cedulasPorUnidade) {
+    const fila = cedulasPorUnidade[uHash]
+    const ultima = fila[fila.length - 1]
+    if (ultima.getBool('anulada')) cedulasQueVigem[ultima.id] = true
+  }
+  let totalDedupeDescartadas = 0
+  for (const uHash in cedulasPorUnidade) {
+    for (let c of cedulasPorUnidade[uHash]) {
+      if (!cedulasQueVigem[c.id]) totalDedupeDescartadas++
+    }
+  }
+
   // v0.0.332: marcador de versão da lógica de apuração — prova observável de
   // qual lógica está em execução no backend (sintoma "boletim zerado" com dados
   // íntegros precisava de prova real da resposta, não de teoria de cache).
   try {
     console.log(
-      '[apuracao_boletim v0.0.332] deliberacaoId=' +
+      '[apuracao_boletim v0.0.376] deliberacaoId=' +
         deliberacaoId +
         ' itens=' +
         itens.length +
         ' cedulas=' +
         cedulas.length +
+        ' cedulasDescartadasPorDedupe=' +
+        totalDedupeDescartadas +
         ' comparecimentos=' +
         comparecimentos.length,
     )
@@ -175,7 +319,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       // v0.0.330: prova observável da consulta de lançamentos físicos —
       // xdsbv7ge3f97wc8 deve mostrar 2 lançamentos (ld307i579tt3zop,
       // 78lfb1o06x1xxwm) para os itens 1 e 2.
-      console.log('[apuracao_boletim v0.0.332] lancamentos encontrados=' + lancs.length)
+      console.log('[apuracao_boletim v0.0.376] lancamentos encontrados=' + lancs.length)
     } catch (err) {
       // v0.0.330: NÃO engolir a falha — sem este log, uma consulta quebrada
       // (assinatura, campo, binding no JSVM) pareceria boletim zerado.
@@ -272,7 +416,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
       const temValores = porCand.length > 0 || fav > 0 || con > 0 || abs > 0
       if (modoLanc !== 'totais' && !temValores) {
         console.log(
-          '[apuracao_boletim v0.0.332] lanc=' +
+          '[apuracao_boletim v0.0.376] lanc=' +
             l.id +
             ' legado (modo="' +
             modoLanc +
@@ -289,13 +433,59 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
     }
   }
 
+  // ── v0.0.376 (rodada 2): ESCRUTÍNIO COM DEDUPE + TOTAIS POR ORIGEM ──
+  // Cada unidade entra UMA vez por item, com a sua ÚLTIMA cédula válida
+  // (dedupe acima). Cédula ANULADA que é a última da unidade segue contando
+  // no total depositado (ela existe na urna). Nada é apagado nem reclassificado
+  // aqui — o dedupe é só no escrutínio.
+  // Origem (sessão × intervalo): contagem de votos vigentes por `origem` da
+  // cédula (rodada 1 / voto_registrar v0.0.376), com fallback pela janela para
+  // cédulas sem origem. Unidades distintas por origem, também contadas.
+  const porOrigem = {
+    sessao: { votos: 0, unidades: {} },
+    intervalo: { votos: 0, unidades: {} },
+  }
+
   for (let c of cedulas) {
     const itemId = c.getString('item')
     const opcao = (c.getString('opcao') || '').toLowerCase()
+    const anulada = c.getBool('anulada')
+
+    // Conferência básica de encadeamento — percorre TODA a urna (o dedupe não
+    // interfere na cadeia de hashes).
+    const cHash = c.getString('hash_cedula') || ''
+    const hashAnterior = c.getString('hash_anterior') || ''
+    if (
+      hashAnterior &&
+      hashAnterior !== ultimoHash &&
+      ultimoHash !== '0000000000000000000000000000000000000000000000000000000000000000'
+    ) {
+      // Nota: o primeiro hash_anterior é o último hash registrado
+    }
+    if (cHash) {
+      ultimoHash = cHash
+    }
+
+    // DEDUPE: cédula superada por outra mais recente da mesma unidade não
+    // entra em opção, nem em total, nem na contagem por origem.
+    if (!cedulasQueVigem[c.id]) continue
+
+    // Origem da cédula: campo gravado na rodada 1 (migration 0084) ou no
+    // voto_registrar v0.0.376; legado sem origem → janela pela data.
+    let origem = (c.getString('origem') || '').trim()
+    if (origem !== 'sessao' && origem !== 'intervalo') {
+      const tsCed = (c.getString('timestamp') || '').replace('T', ' ').substring(0, 19)
+      origem = classificarJanela(tsCed).dentro ? 'sessao' : 'intervalo'
+    }
+    if (mapaItens[itemId] && porOrigem[origem]) {
+      const uHashOrigem = (c.getString('unidade_hash') || '').trim()
+      const chaveUnidadeOrigem = uHashOrigem || 'sem_unidade#' + c.id
+      porOrigem[origem].votos += 1
+      porOrigem[origem].unidades[chaveUnidadeOrigem] = true
+    }
 
     // Anulação (0064): a cédula anulada existe na urna mas NÃO conta em
     // nenhuma opção, nem no total de válidas — sai do escrutínio por item.
-    const anulada = c.getBool('anulada')
     if (anulada && mapaItens[itemId]) {
       mapaItens[itemId].anuladas += 1
     } else if (mapaItens[itemId] && mapaItens[itemId].votos[opcao] !== undefined) {
@@ -329,20 +519,6 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
         mapaItens[itemId].votos.total += 1
       }
     }
-
-    // Conferência básica de encadeamento
-    const cHash = c.getString('hash_cedula') || ''
-    const hashAnterior = c.getString('hash_anterior') || ''
-    if (
-      hashAnterior &&
-      hashAnterior !== ultimoHash &&
-      ultimoHash !== '0000000000000000000000000000000000000000000000000000000000000000'
-    ) {
-      // Nota: o primeiro hash_anterior é o último hash registrado
-    }
-    if (cHash) {
-      ultimoHash = cHash
-    }
   }
 
   let presencialCount = 0
@@ -372,7 +548,7 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   try {
     for (let it of itensResultado) {
       console.log(
-        '[apuracao_boletim v0.0.332] item=' +
+        '[apuracao_boletim v0.0.376] item=' +
           it.id +
           ' ordem=' +
           it.ordem +
@@ -409,6 +585,26 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
   const integridadeCedulasComparecimento =
     totalComparecimentos === 0 ? true : totalCedulas === esperadoCedulas
 
+  // ── v0.0.376 (rodada 2): quórum em INTEIROS (teto de 2×total ÷ 3) ──
+  // Sobre os votos vigentes de itens deliberativos (item.votos.total JÁ inclui
+  // os lançamentos físicos — v0.0.286). teto(2t/3) = (2t + 2) / 3 inteiro:
+  // 52 → (104+2)/3 = 35 (floor(104/3)+1 já que 104 % 3 ≠ 0).
+  let totalVotosVigentes = 0
+  for (let it of itensResultado) {
+    totalVotosVigentes += it.votos.total
+  }
+  const doVezTres = totalVotosVigentes * 2
+  const quorumMinimo =
+    doVezTres === 0 ? 0 : Math.floor(doVezTres / 3) + (doVezTres % 3 === 0 ? 0 : 1)
+
+  // Totais por origem (sessão × intervalo) — votos vigentes e unidades distintas
+  const votosPorSessao = porOrigem.sessao.votos
+  const votosPorIntervalo = porOrigem.intervalo.votos
+  let unidadesSessao = 0
+  for (const u in porOrigem.sessao.unidades) unidadesSessao++
+  let unidadesIntervalo = 0
+  for (const u in porOrigem.intervalo.unidades) unidadesIntervalo++
+
   return e.json(200, {
     success: true,
     deliberacao: {
@@ -441,6 +637,22 @@ routerAdd('GET', '/backend/v1/deliberacoes/apuracao', (e) => {
         remoto: remotoCount,
         total: presencialCount + remotoCount,
       },
+      // v0.0.376 (rodada 2): totais por origem (sessão × intervalo)
+      votos_por_origem: {
+        sessao: {
+          votos: votosPorSessao,
+          unidades: unidadesSessao,
+        },
+        intervalo: {
+          votos: votosPorIntervalo,
+          unidades: unidadesIntervalo,
+        },
+        total_vigentes: votosPorSessao + votosPorIntervalo,
+        cedulas_descartadas_dedupe: totalDedupeDescartadas,
+      },
+      // Quórum de 2/3 em INTEIROS: teto(2 × total ÷ 3)
+      quorum_dois_tercos_minimo: quorumMinimo,
+      quorum_base_votos: totalVotosVigentes,
       itens: itensResultado,
       hashRaizUrna: delib.getString('hash_raiz') || ultimoHash,
     },
