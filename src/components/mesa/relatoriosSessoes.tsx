@@ -5,6 +5,15 @@ import type { CedulaRecord, ComprovanteRecord } from '@/lib/api'
  * (art. 1.353 CC) — rodada 3. Somente leitura: nunca altera cédulas.
  */
 
+// Tipos dos relatórios definidos em api.ts (contrato do backend /backend/v1/relatorios/*)
+export type {
+  VotoIntervaloLinha,
+  VotosIntervaloResponse,
+  LinhaMapaConsolidado,
+  TotaisMapaConsolidado,
+  MapaConsolidadoResponse,
+} from '@/lib/api'
+
 /** Rótulo pt-BR da opção de voto (padrão da apuração) */
 export const rotuloOpcaoRelatorio = (opcao?: string | null): string => {
   switch (opcao) {
@@ -42,28 +51,25 @@ export const dataHoraPtBr = (iso?: string | null): string => {
 }
 
 /**
- * Mapa recibo_codigo → comprovante. O vínculo da unidade real dos votos é
- * `comprovantes.recibo_codigo` ↔ `cedulas.recibo_codigo` (confirmado em dados
- * reais da assembleia orvq60ibgkilkbq); `codigo_conferencia` é aceito como
- * fallback para comprovantes legados.
+ * Mapa recibo/voto → comprovante. O vínculo real da unidade é
+ * `cedulas.recibo_codigo` ↔ `comprovantes.codigo_conferencia` (comprovantes
+ * NÃO tem recibo_codigo — confirmado em dados reais da orvq60ibgkilkbq).
  */
 export const mapaVotanteComprovante = (
   comprovantes: ComprovanteRecord[],
 ): Map<string, ComprovanteRecord> => {
   const mapa = new Map<string, ComprovanteRecord>()
-  comprovantes.forEach((c: ComprovanteRecord & { codigo_recibo?: string }) => {
+  comprovantes.forEach((c) => {
     if (c.codigo_conferencia) mapa.set(c.codigo_conferencia.toUpperCase(), c)
-    const recibo = (c as { codigo_recibo?: string }).codigo_recibo
-    if (recibo) mapa.set(recibo.toUpperCase(), c)
   })
   return mapa
 }
 
-/** Canal do voto: presencial (sem comprovante remoto) ou urna eletrônica remota */
+/** Canal do voto: remoto (tem comprovante de urna eletrônica) ou lançamento manual */
 export const canalDoVoto = (temComprovanteRemoto: boolean): string =>
   temComprovanteRemoto ? 'Remoto (urna eletrônica)' : 'Lançamento manual'
 
-/** Rótulo de origem do voto (usado nas linhas da tabela e no mapa) */
+/** Rótulo de origem do voto (linhas da tabela e mapa consolidado) */
 export const rotuloOrigemVoto = (
   origem?: 'sessao' | 'intervalo' | null,
   detalhe?: string | null,
@@ -72,3 +78,10 @@ export const rotuloOrigemVoto = (
   if (origem === 'intervalo') return `Intervalo — ${detalhe || 'n/d'}`
   return '—'
 }
+
+/** Chave de dedupe de cédulas por unidade (último voto válido vence) */
+export const cedulaValidaRelatorio = (c: CedulaRecord): boolean => !c.anulada && !!c.opcao
+
+/** Ordena cédulas por timestamp (antigo → novo) para pegar o voto final */
+export const ordenarPorTimestamp = (a: CedulaRecord, b: CedulaRecord): number =>
+  (a.timestamp || a.created || '').localeCompare(b.timestamp || b.created || '')

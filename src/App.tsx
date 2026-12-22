@@ -74,6 +74,18 @@ const ApuracaoAoVivoPage = lazy(() =>
   import('@/pages/mesa/ApuracaoAoVivo').then((m) => ({ default: m.ApuracaoAoVivoPage })),
 )
 
+// Relatórios das sessões permanentes (art. 1.353 CC) — rodada 3
+const RelatorioVotosIntervaloPage = lazy(() =>
+  import('@/pages/mesa/RelatorioVotosIntervalo').then((m) => ({
+    default: m.RelatorioVotosIntervaloPage,
+  })),
+)
+const RelatorioMapaConsolidadoPage = lazy(() =>
+  import('@/pages/mesa/RelatorioMapaConsolidado').then((m) => ({
+    default: m.RelatorioMapaConsolidadoPage,
+  })),
+)
+
 import NotFound from '@/pages/NotFound'
 
 // Rota raiz inteligente: redireciona para a home de acordo com o perfil
@@ -427,6 +439,43 @@ const App = () => (
                         }
                       >
                         <ApuracaoAoVivoPage />
+                      </Suspense>
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              {/* Relatórios das sessões permanentes (art. 1.353 CC) — rodada 3 */}
+              <Route
+                path="/mesa/relatorios/votos-intervalo"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <Suspense
+                        fallback={
+                          <div className="flex min-h-dvh items-center justify-center">
+                            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+                          </div>
+                        }
+                      >
+                        <RelatorioVotosIntervaloPage />
+                      </Suspense>
+                    </AppLayout>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/mesa/relatorios/mapa-consolidado"
+                element={
+                  <ProtectedRoute requireMesa>
+                    <AppLayout>
+                      <Suspense
+                        fallback={
+                          <div className="flex min-h-dvh items-center justify-center">
+                            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+                          </div>
+                        }
+                      >
+                        <RelatorioMapaConsolidadoPage />
                       </Suspense>
                     </AppLayout>
                   </ProtectedRoute>
