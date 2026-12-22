@@ -57,32 +57,13 @@ migrate(
     }
 
     // ---------- 1) coleção assembleias_sessoes ----------
+    // Padrão JSVM/PocketBase v0.36: criar a coleção vazia com new Collection({name, type, ...rules}),
+    // salvar, e em seguida adicionar os campos via col.fields.add(...) + app.save(col).
+    // Passar instâncias de Field no construtor new Collection({fields: [...]}) não registra os campos no JSVM.
     if (!colecaoExiste('assembleias_sessoes')) {
       const col = new Collection({
         name: 'assembleias_sessoes',
         type: 'base',
-        fields: [
-          new RelationField({
-            name: 'deliberacao',
-            required: true,
-            collectionId: app.findCollectionByNameOrId('deliberacoes').id,
-            maxSelect: 1,
-            cascadeDelete: false,
-          }),
-          new NumberField({ name: 'numero', required: true, onlyInt: true, min: 1 }),
-          new TextField({ name: 'titulo', maxSize: 200 }),
-          new DateField({ name: 'abertura_em' }),
-          new DateField({ name: 'encerramento_em' }),
-          new SelectField({
-            name: 'status',
-            required: true,
-            maxSelect: 1,
-            values: ['agendada', 'aberta', 'encerrada'],
-          }),
-          new TextField({ name: 'observacao', maxSize: 1000 }),
-          new AutodateField({ name: 'created', onCreate: true }),
-          new AutodateField({ name: 'updated', onCreate: true, onUpdate: true }),
-        ],
         listRule: '@request.auth.id != ""',
         viewRule: '@request.auth.id != ""',
         createRule:
@@ -93,26 +74,64 @@ migrate(
           '@request.auth.id != "" && (@request.auth.role = "mesa" || @request.auth.role = "admin")',
       })
       app.save(col)
-      console.log('[0082] coleção assembleias_sessoes criada')
+      console.log('[0082] coleção assembleias_sessoes base criada')
     } else {
       console.log('[0082] coleção assembleias_sessoes já existe — mantida')
     }
 
-    // Índices em save SEPARADO: a tabela precisa existir (com as colunas) antes
-    // do CREATE INDEX — no mesmo save da criação o PocketBase valida o índice
-    // contra a tabela ainda vazia e falha com "no such column".
+    const colS = app.findCollectionByNameOrId('assembleias_sessoes')
+    if (!colS.fields.getByName('deliberacao')) {
+      colS.fields.add(
+        new RelationField({
+          name: 'deliberacao',
+          required: true,
+          collectionId: app.findCollectionByNameOrId('deliberacoes').id,
+          maxSelect: 1,
+          cascadeDelete: false,
+        }),
+      )
+    }
+    if (!colS.fields.getByName('numero')) {
+      colS.fields.add(new NumberField({ name: 'numero', required: true, onlyInt: true, min: 1 }))
+    }
+    if (!colS.fields.getByName('titulo')) {
+      colS.fields.add(new TextField({ name: 'titulo', maxSize: 200 }))
+    }
+    if (!colS.fields.getByName('abertura_em')) {
+      colS.fields.add(new DateField({ name: 'abertura_em' }))
+    }
+    if (!colS.fields.getByName('encerramento_em')) {
+      colS.fields.add(new DateField({ name: 'encerramento_em' }))
+    }
+    if (!colS.fields.getByName('status')) {
+      colS.fields.add(
+        new SelectField({
+          name: 'status',
+          required: true,
+          maxSelect: 1,
+          values: ['agendada', 'aberta', 'encerrada'],
+        }),
+      )
+    }
+    if (!colS.fields.getByName('observacao')) {
+      colS.fields.add(new TextField({ name: 'observacao', maxSize: 1000 }))
+    }
+    if (!colS.fields.getByName('created')) {
+      colS.fields.add(new AutodateField({ name: 'created', onCreate: true }))
+    }
+    if (!colS.fields.getByName('updated')) {
+      colS.fields.add(new AutodateField({ name: 'updated', onCreate: true, onUpdate: true }))
+    }
+    app.save(colS)
+    console.log('[0082] campos de assembleias_sessoes salvos com sucesso')
+
+    // Índices em save SEPARADO: a tabela precisa existir com as colunas antes
+    // do CREATE INDEX. Usamos colS.addIndex para idempotência segura.
     try {
-      const colS = app.findCollectionByNameOrId('assembleias_sessoes')
-      const idxAtuais = colS.indexes || []
-      const idxUnico =
-        'CREATE UNIQUE INDEX IF NOT EXISTS idx_assembleias_sessoes_delib_numero ON assembleias_sessoes (deliberacao, numero)'
-      const idxDelib =
-        'CREATE INDEX IF NOT EXISTS idx_assembleias_sessoes_delib ON assembleias_sessoes (deliberacao)'
-      if (idxAtuais.indexOf('idx_assembleias_sessoes_delib_numero') === -1) {
-        colS.indexes = idxAtuais.concat([idxUnico, idxDelib])
-        app.save(colS)
-        console.log('[0082] índices de assembleias_sessoes criados')
-      }
+      colS.addIndex('idx_assembleias_sessoes_delib_numero', true, 'deliberacao, numero', '')
+      colS.addIndex('idx_assembleias_sessoes_delib', false, 'deliberacao', '')
+      app.save(colS)
+      console.log('[0082] índices de assembleias_sessoes criados via col.addIndex')
     } catch (err) {
       console.log('[0082] índices de assembleias_sessoes: ' + err)
     }
@@ -122,14 +141,6 @@ migrate(
       const col = new Collection({
         name: 'backups_migracao',
         type: 'base',
-        fields: [
-          new DateField({ name: 'criado_em' }),
-          new TextField({ name: 'motivo', maxSize: 500 }),
-          new TextField({ name: 'escopo', maxSize: 500 }),
-          new JSONField({ name: 'payload', maxSize: 0 }),
-          new AutodateField({ name: 'created', onCreate: true }),
-          new AutodateField({ name: 'updated', onCreate: true, onUpdate: true }),
-        ],
         // Coleção de sistema/auditoria: leitura p/ autenticados, escrita só admin/mesa.
         listRule: '@request.auth.id != ""',
         viewRule: '@request.auth.id != ""',
@@ -141,10 +152,32 @@ migrate(
           '@request.auth.id != "" && (@request.auth.role = "mesa" || @request.auth.role = "admin")',
       })
       app.save(col)
-      console.log('[0082] coleção backups_migracao criada')
+      console.log('[0082] coleção backups_migracao base criada')
     } else {
       console.log('[0082] coleção backups_migracao já existe — mantida')
     }
+
+    const colBk = app.findCollectionByNameOrId('backups_migracao')
+    if (!colBk.fields.getByName('criado_em')) {
+      colBk.fields.add(new DateField({ name: 'criado_em' }))
+    }
+    if (!colBk.fields.getByName('motivo')) {
+      colBk.fields.add(new TextField({ name: 'motivo', maxSize: 500 }))
+    }
+    if (!colBk.fields.getByName('escopo')) {
+      colBk.fields.add(new TextField({ name: 'escopo', maxSize: 500 }))
+    }
+    if (!colBk.fields.getByName('payload')) {
+      colBk.fields.add(new JSONField({ name: 'payload', maxSize: 0 }))
+    }
+    if (!colBk.fields.getByName('created')) {
+      colBk.fields.add(new AutodateField({ name: 'created', onCreate: true }))
+    }
+    if (!colBk.fields.getByName('updated')) {
+      colBk.fields.add(new AutodateField({ name: 'updated', onCreate: true, onUpdate: true }))
+    }
+    app.save(colBk)
+    console.log('[0082] campos de backups_migracao salvos com sucesso')
 
     // ---------- 3) novos campos: cedulas ----------
     const ced = app.findCollectionByNameOrId('cedulas')
@@ -183,12 +216,43 @@ migrate(
     app.save(ced)
     console.log('[0082] campos novos de cedulas garantidos')
 
+    // ---------- 2b) novos valores de evento em auditoria_events ----------
+    try {
+      const audCol = app.findCollectionByNameOrId('auditoria_events')
+      const evField = audCol.fields.getByName('evento')
+      if (evField && evField.values) {
+        const novosEventos = [
+          'cedula_reclassificada',
+          'presenca_remota_intervalo_removida',
+          'presenca_vinculada_sessao',
+          'presenca_presencial_revinculada',
+        ]
+        let evAlterado = false
+        for (const ne of novosEventos) {
+          if (evField.values.indexOf(ne) === -1) {
+            evField.values.push(ne)
+            evAlterado = true
+          }
+        }
+        if (evAlterado) {
+          app.save(audCol)
+          console.log('[0082] novos valores em auditoria_events.evento adicionados')
+        }
+      }
+    } catch (errAud) {
+      console.log('[0082] aviso auditoria_events:', errAud)
+    }
+
     // ---------- 3) novos campos: presencas ----------
     const pre = app.findCollectionByNameOrId('presencas')
     const tipoPre = pre.fields.getByName('tipo')
     if (tipoPre && tipoPre.values && tipoPre.values.indexOf('procuracao') === -1) {
       tipoPre.values.push('procuracao') // select exige migration p/ cada novo valor
       console.log('[0082] presencas.tipo: valor "procuracao" adicionado')
+    }
+    if (tipoPre && tipoPre.values && tipoPre.values.indexOf('remota_intervalo_removida') === -1) {
+      tipoPre.values.push('remota_intervalo_removida')
+      console.log('[0082] presencas.tipo: valor "remota_intervalo_removida" adicionado')
     }
     if (!pre.fields.getByName('sessao')) {
       pre.fields.add(

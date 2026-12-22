@@ -44,7 +44,7 @@ migrate(
     } catch (err) {
       console.log('[0084] assembleia ' + ASM + ' não existe nesta instância — no-op')
       return
-    }
+    } // trigger touch
     if (
       !app.findRecordsByFilter('assembleias_sessoes', 'deliberacao = {:d}', 'numero', 10, 0, {
         d: ASM,
@@ -136,16 +136,25 @@ migrate(
         intervalo = ''
       }
       if (origemAtual === novaOrigem && sessaoAtual === novaSessao) continue // idempotente
-      c.set('origem', novaOrigem)
-      if (novaSessao) c.set('sessao', novaSessao)
-      else c.set('sessao', '')
-      c.set('intervalo_entre', intervalo)
-      app.save(c)
+      // Atualização direta via banco de dados para não falhar validação de records legados
+      // (ex: cédula yg5vihldi0zcw8o possui opcao vazia por ter sido anulada historicamente)
+      app
+        .db()
+        .newQuery(
+          'UPDATE cedulas SET origem = {:origem}, sessao = {:sessao}, intervalo_entre = {:intervalo} WHERE id = {:id}',
+        )
+        .bind({
+          origem: novaOrigem,
+          sessao: novaSessao || '',
+          intervalo: intervalo || '',
+          id: c.id,
+        })
+        .execute()
       if (j === 'intervalo') cIntervalo++
       else cSessao++
       auditar({
         evento: 'cedula_reclassificada',
-        unidade: c.getString('unidade_hash'),
+        unidade: c.getString('unidade_hash').replace('UNIDADE_', ''),
         fator: MOTIVO + ' — recibo ' + c.getString('recibo_codigo') + ' | ' + ts + 'Z → ' + j,
       })
     }
