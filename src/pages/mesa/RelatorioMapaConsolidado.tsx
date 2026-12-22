@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, BarChart3, CalendarClock, CheckCircle2, Layers, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -23,12 +23,11 @@ import {
 import { api, type DeliberacaoRecord } from '@/lib/api'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
-import { rotularItemPauta } from '@/lib/tituloItemPauta'
 import {
   corOpcaoRelatorio as corOpcao,
   dataHoraPtBr,
-  mapaVotanteComprovante,
-  rotuloOpcaoRelatorio as rotuloOpcao,
+  type LinhaMapaConsolidado,
+  type TotaisMapaConsolidado,
 } from '@/components/mesa/relatoriosSessoes'
 
 /** Relatório (c) — Mapa consolidado por unidade (sessões art. 1.353 CC) */
@@ -39,12 +38,8 @@ export const RelatorioMapaConsolidadoPage: React.FC = () => {
   const [carregando, setCarregando] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
 
-  const [linhas, setLinhas] = useState<
-    import('@/components/mesa/relatoriosSessoes').LinhaMapaConsolidado[]
-  >([])
-  const [totais, setTotais] = useState<
-    import('@/components/mesa/relatoriosSessoes').TotaisMapaConsolidado | null
-  >(null)
+  const [linhas, setLinhas] = useState<LinhaMapaConsolidado[]>([])
+  const [totais, setTotais] = useState<TotaisMapaConsolidado | null>(null)
 
   const carregar = useCallback(async () => {
     setCarregando(true)
@@ -64,16 +59,19 @@ export const RelatorioMapaConsolidadoPage: React.FC = () => {
         return
       }
 
-      const [unidades, cedulas, comprovantes] = await Promise.all([
+      const [unidades, resposta] = await Promise.all([
         api.getUnidades(),
-        api.getCedulas(idAlvo).catch(() => []),
-        api.getComprovantesPorDeliberacao(idAlvo).catch(() => []),
+        api.getMapaConsolidado(idAlvo),
       ])
 
-      const mapaVotante = mapaVotanteComprovante(comprovantes)
-      const resultado = await montarMapaConsolidado(idAlvo, unidades, cedulas, mapaVotante)
-      setLinhas(resultado.linhas)
-      setTotais(resultado.totais)
+      setLinhas(
+        resposta.linhas.map((l) => ({
+          ...l,
+          rotuloUnidade: rotuloDe(unidades, l.unidadeId),
+          rotuloItem: l.rotuloItem || '',
+        })),
+      )
+      setTotais(resposta.totais)
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Falha ao carregar o mapa consolidado.'
       setErro(msg)
@@ -283,8 +281,8 @@ export const RelatorioMapaConsolidadoPage: React.FC = () => {
                                 })
                               : '—'}
                           </TableCell>
-                          <TableCell className={cn('font-medium', corOpcao(l.opcao))}>
-                            {rotuloOpcao(l.opcao)}
+                          <TableCell className={cn('font-medium', corOpcao(l.votoFinal))}>
+                            {l.votoFinal || '—'}
                           </TableCell>
                           <TableCell className="text-slate-700">{l.canal}</TableCell>
                           <TableCell className="text-slate-600 whitespace-nowrap">
@@ -322,27 +320,9 @@ export const RelatorioMapaConsolidadoPage: React.FC = () => {
   )
 }
 
-/** Monta o mapa consolidado chamando o endpoint dedicado do backend */
-async function montarMapaConsolidado(
-  deliberacaoId: string,
-  unidades: Awaited<ReturnType<typeof api.getUnidades>>,
-  _cedulas: Awaited<ReturnType<typeof api.getCedulas>>,
-  _mapaVotante: Map<string, { nome: string; dataHora: string }>,
-): Promise<{
-  linhas: import('@/components/mesa/relatoriosSessoes').LinhaMapaConsolidado[]
-  totais: import('@/components/mesa/relatoriosSessoes').TotaisMapaConsolidado | null
-}> {
-  const resposta = await api.getMapaConsolidado(deliberacaoId)
-  const rotuloDe = (id: string): string => {
-    const u = unidades.find((x) => x.id === id)
-    if (!u) return id
-    return [u.identificador, u.bloco ? `Bl. ${u.bloco}` : ''].filter(Boolean).join(' · ')
-  }
-  const rotuloItem = await rotularItemPauta
-  const linhas = resposta.linhas.map((l) => ({
-    ...l,
-    rotuloUnidade: rotuloDe(l.unidadeId),
-    rotuloItem: typeof l.item === 'string' ? rotuloItem(l.item) : '',
-  }))
-  return { linhas, totais: resposta.totais }
+/** Rótulo curto da unidade: "101 · Bl. A" quando houver bloco */
+function rotuloDe(unidades: Awaited<ReturnType<typeof api.getUnidades>>, id: string): string {
+  const u = unidades.find((x) => x.id === id)
+  if (!u) return id
+  return [u.identificador, u.bloco ? `Bl. ${u.bloco}` : ''].filter(Boolean).join(' · ')
 }
