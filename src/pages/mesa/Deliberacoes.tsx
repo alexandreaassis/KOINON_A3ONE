@@ -10,8 +10,10 @@ import {
   type RegraLocatario,
   type TipoPauta,
   type UnidadeRecord,
+  type SessaoAssembleiaRecord,
 } from '@/lib/api'
 import pb from '@/lib/pocketbase/client'
+import { GestorSessoes } from '@/components/mesa/GestorSessoes'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import { formatarCpf, validarCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
 import {
@@ -108,6 +110,17 @@ export const DeliberacoesPage: React.FC = () => {
   const [unidadesAusentes, setUnidadesAusentes] = useState<string[]>([])
   const [salvandoAusencias, setSalvandoAusencias] = useState(false)
 
+  // Sessões da assembleia permanente (art. 1.353 CC) — rodada 3
+  const [sessoes, setSessoes] = useState<SessaoAssembleiaRecord[]>([])
+  const carregarSessoes = async (deliberacaoId: string) => {
+    try {
+      setSessoes(await api.getSessoes(deliberacaoId))
+    } catch (err) {
+      console.warn('Erro ao carregar sessões da deliberação:', err)
+      setSessoes([])
+    }
+  }
+
   // Disparo de acesso ao locatário
   const [unidadeSelecionadaDisparo, setUnidadeSelecionadaDisparo] = useState<string>('')
   const [confirmarDisparoAberto, setConfirmarDisparoAberto] = useState(false)
@@ -136,6 +149,7 @@ export const DeliberacoesPage: React.FC = () => {
         setDeliberacaoSelecionada(delibAlvo)
         const itens = await api.getItensPauta(delibAlvo.id)
         setItensPauta(itens)
+        carregarSessoes(delibAlvo.id)
         const ausentes = Array.isArray(delibAlvo.proprietario_nao_participa_unidades)
           ? delibAlvo.proprietario_nao_participa_unidades
           : []
@@ -156,6 +170,7 @@ export const DeliberacoesPage: React.FC = () => {
     setDeliberacaoSelecionada(d)
     const itens = await api.getItensPauta(d.id)
     setItensPauta(itens)
+    carregarSessoes(d.id)
     const ausentes = Array.isArray(d.proprietario_nao_participa_unidades)
       ? d.proprietario_nao_participa_unidades
       : []
@@ -666,6 +681,14 @@ export const DeliberacoesPage: React.FC = () => {
         <div className="lg:col-span-2 space-y-4">
           {deliberacaoSelecionada ? (
             <>
+              {/* Sessões da assembleia permanente (art. 1.353 CC) — rodada 3 */}
+              <GestorSessoes
+                deliberacaoId={deliberacaoSelecionada.id}
+                deliberacaoStatus={deliberacaoSelecionada.status}
+                sessoes={sessoes}
+                recarregar={() => carregarSessoes(deliberacaoSelecionada.id)}
+              />
+
               {/* Card de Parâmetros da Deliberação */}
               <Card className="border-slate-200 shadow-xs">
                 <CardHeader className="pb-3 flex flex-row items-start justify-between">

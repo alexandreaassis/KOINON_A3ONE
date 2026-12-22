@@ -361,6 +361,14 @@ export interface CedulaRecord extends RecordModel {
   anulada_por_id?: string
   anulada_em?: string
   created?: string
+  /** Sessões permanentes (rodada 1): origem do voto na assembleia permanente */
+  origem?: 'sessao' | 'intervalo' | (string & {})
+  /** Relation → assembleias_sessoes, quando origem = 'sessao' */
+  sessao?: string
+  /** Rótulo "entre a sessão de X e a sessão de Y", quando origem = 'intervalo' */
+  intervalo_entre?: string
+  votante_usuario?: string
+  procurador?: string
   expand?: {
     unidade?: UnidadeRecord
     user?: UserRecord
@@ -423,8 +431,15 @@ export interface CredenciamentoRecord extends RecordModel {
 export interface PresencaRecord extends RecordModel {
   deliberacao: string
   unidade: string
-  tipo: 'remoto' | 'presencial'
+  /** 'procuracao' e 'remota_intervalo_removida' entraram na rodada 1 (sessões art. 1.353) */
+  tipo: 'remoto' | 'presencial' | 'procuracao' | 'remota_intervalo_removida'
   data_hora?: string
+  /** Sessão permanente a que a presença pertence (relation → assembleias_sessoes) */
+  sessao?: string
+  procurador_nome?: string
+  procurador_documento?: string
+  entrada_em?: string
+  saida_em?: string
   expand?: {
     unidade?: UnidadeRecord
     deliberacao?: DeliberacaoRecord
@@ -453,6 +468,17 @@ export interface ComparecimentoRecord extends RecordModel {
   expand?: {
     unidade?: UnidadeRecord
   }
+}
+
+/** Sessão da assembleia permanente (art. 1.353 §§ 1º-3º CC) — rodada 1, migrations 0082/0083 */
+export interface SessaoAssembleiaRecord extends RecordModel {
+  deliberacao: string
+  numero: number
+  titulo?: string
+  abertura_em?: string
+  encerramento_em?: string
+  status: 'agendada' | 'aberta' | 'encerrada'
+  observacao?: string
 }
 
 export interface ComprovanteRecord extends RecordModel {
@@ -980,6 +1006,16 @@ export interface ApuracaoResponse {
       remoto: number
       total: number
     }
+    /** v0.0.376 (rodada 2): totais por origem (sessão × intervalo), após dedupe */
+    votos_por_origem?: {
+      sessao: { votos: number; unidades: number }
+      intervalo: { votos: number; unidades: number }
+      total_vigentes: number
+      cedulas_descartadas_dedupe: number
+    }
+    /** Quórum de 2/3 em INTEIROS: teto(2 × total ÷ 3) — 52 unidades → 35 */
+    quorum_dois_tercos_minimo?: number
+    quorum_base_votos?: number
     itens: ApuracaoItemResult[]
     hashRaizUrna: string
   }
@@ -1506,6 +1542,42 @@ export const api = {
       filter: pb.filter('deliberacao = {:delib}', { delib: deliberacaoId }),
       expand: 'unidade',
       sort: '-created',
+    })
+  },
+
+  // ── Sessões da assembleia permanente (art. 1.353) — collection assembleias_sessoes ──
+  async getSessoes(deliberacaoId: string): Promise<SessaoAssembleiaRecord[]> {
+    return pb.collection('assembleias_sessoes').getFullList<SessaoAssembleiaRecord>({
+      filter: pb.filter('deliberacao = {:d}', { d: deliberacaoId }),
+      sort: 'numero',
+    })
+  },
+
+  async criarSessao(dados: Partial<SessaoAssembleiaRecord>) {
+    return pb.collection('assembleias_sessoes').create<SessaoAssembleiaRecord>({
+      deliberacao: dados.deliberacao || '',
+      numero: dados.numero ?? 1,
+      titulo: dados.titulo || '',
+      abertura_em: dados.abertura_em || '',
+      encerramento_em: dados.encerramento_em || '',
+      status: dados.status || 'agendada',
+      observacao: dados.observacao || '',
+    })
+  },
+
+  async atualizarSessao(id: string, dados: Partial<SessaoAssembleiaRecord>) {
+    return pb.collection('assembleias_sessoes').update<SessaoAssembleiaRecord>(id, dados)
+  },
+
+  /** Presenças com janela (sessão/entrada/saída) — Lista de Presença por sessão */
+  async getPresencasPorSessao(deliberacaoId: string, sessaoId?: string) {
+    const filtro = sessaoId
+      ? pb.filter('deliberacao = {:d} && sessao = {:s}', { d: deliberacaoId, s: sessaoId })
+      : pb.filter('deliberacao = {:d}', { d: deliberacaoId })
+    return pb.collection('presencas').getFullList<PresencaRecord>({
+      filter: filtro,
+      expand: 'unidade,sessao',
+      sort: 'created',
     })
   },
 
