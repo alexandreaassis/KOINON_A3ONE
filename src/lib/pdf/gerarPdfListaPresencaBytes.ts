@@ -38,6 +38,10 @@ export interface DadosListaPresencaPdf {
   dataAssembleia?: string | null
   localAssembleia?: string | null
   linhas: LinhaPresencaPdf[]
+  /** Filtro por sessão (art. 1.353 CC): "Sessão 2 — Título" quando uma sessão está selecionada */
+  sessaoTitulo?: string
+  /** Janela curta da sessão: "16/10/2026 19:30 – 21:30" */
+  sessaoJanela?: string
   presidente?: SignatarioListaPresenca | null
   secretario?: SignatarioListaPresenca | null
   viaZapsign: true
@@ -122,6 +126,19 @@ export const gerarPdfListaPresencaBytes = async (
     y,
   )
   y += 8
+
+  // Filtro por sessão (art. 1.353 CC): linha "Sessão N — Título — janela" logo
+  // abaixo do título; campos ausentes = nada impresso (retrocompatível).
+  if (dados.sessaoTitulo) {
+    const linhaSessao = dados.sessaoJanela
+      ? `${dados.sessaoTitulo} — ${dados.sessaoJanela}`
+      : dados.sessaoTitulo
+    doc.setFont('helvetica', 'bold')
+    doc.setFontSize(10)
+    doc.setTextColor(...corTexto)
+    doc.text(ajustarTextoLinha(doc, linhaSessao, LARGURA_UTIL, 'bold', 10, 7), MARGEM_LATERAL, y)
+    y += 6
+  }
 
   // Dados da assembleia
   doc.setTextColor(...corTexto)
