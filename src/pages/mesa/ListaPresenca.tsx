@@ -9,6 +9,7 @@ import {
   type ComprovanteRecord,
   type CredenciamentoRecord,
   type AssinaturaDocumentoRecord,
+  type SessaoAssembleiaRecord,
 } from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
@@ -81,6 +82,14 @@ import { gerarPdfListaPresencaComHash } from '@/lib/pdfListaPresenca'
 import { rotuloVotoRemoto } from '@/lib/listaPresencaRemoto'
 import { resolverNomesTitularesEmLote } from '@/lib/titularUnidade'
 import type { ZapSignSignatarioUrl } from '@/lib/api'
+import { rotuloSessao } from '@/lib/api'
+import {
+  SESSAO_FILTRO_TODAS,
+  janelaSessaoTextoCurto,
+  presencaNaSessao,
+  tituloCurtoSessao,
+  type PresencaQualquer,
+} from '@/lib/listaPresencaSessoes'
 
 export const ListaPresencaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -103,6 +112,10 @@ export const ListaPresencaPage: React.FC = () => {
 
   // Filtro
   const [busca, setBusca] = useState('')
+  // v0.0.385: filtro por sessão permanente (art. 1.353 CC) — rodada 3.
+  // Sem sessões cadastradas, o seletor não aparece e tudo funciona como hoje.
+  const [sessoes, setSessoes] = useState<SessaoAssembleiaRecord[]>([])
+  const [sessaoFiltro, setSessaoFiltro] = useState<string>(SESSAO_FILTRO_TODAS)
 
   // Modal Assinatura / Registro de Presença
   const [modalPresencaAberto, setModalPresencaAberto] = useState(false)
@@ -169,8 +182,16 @@ export const ListaPresencaPage: React.FC = () => {
         : delibs.find((d) => d.status !== 'PUBLICADA' && d.status !== 'ENCERRADA') || delibs[0]
 
       setDeliberacaoAtiva(delib || null)
+      setSessaoFiltro(SESSAO_FILTRO_TODAS)
 
       if (delib) {
+        // Sessões da assembleia (art. 1.353) — falha tolerável: sem sessões,
+        // o seletor mostra só "Todas as sessões" e nada mais muda.
+        api
+          .getSessoes(delib.id)
+          .then(setSessoes)
+          .catch(() => setSessoes([]))
+
         const [assList, presList, assinaturasDoc, comps] = await Promise.all([
           api.getPresencasAssinatura(delib.id),
           api.getPresencas(delib.id),
@@ -698,6 +719,48 @@ export const ListaPresencaPage: React.FC = () => {
     return iso ? new Date(iso).toLocaleString('pt-BR') : '—'
   }
 
+  // v0.0.385: sessão selecionada no filtro (null = "Todas as sessões")
+  const sessaoSelecionada =
+    sessaoFiltro !== SESSAO_FILTRO_TODAS ? sessoes.find((s) => s.id === sessaoFiltro) || null : null
+
+  // Presença por unidade respeitando o filtro de sessão (helper
+  // listaPresencaSessoes): 'remota_intervalo_removida' NUNCA aparece como
+  // presente — nem em "Todas as sessões"; com uma sessão selecionada, só entra
+  // a presença vinculada (presencas.sessao) ou dentro da janela daquela sessão.
+  // Dedupe por unidade mantido: o registro com assinatura (presencas_assinatura)
+  // prevalece sobre o legado quando passa no filtro (percorre do fim ao início).
+  const presencaFiltrada = new Map<string, PresencaQualquer>()
+  {
+    const candidatos = new Map<string, PresencaQualquer[]>()
+    presencasAntigas.forEach((p) => {
+      if (!p.unidade) return
+      const arr = candidatos.get(p.unidade)
+      if (arr) arr.push(p)
+      else candidatos.set(p.unidade, [p])
+    })
+    presencasAssinadas.forEach((p) => {
+      if (!p.unidade) return
+      const arr = candidatos.get(p.unidade)
+      if (arr) arr.push(p)
+      else candidatos.set(p.unidade, [p])
+    })
+    candidatos.forEach((registros, uId) => {
+      const momento = momentoVotoPorUnidade.get(uId)
+      for (let i = registros.length - 1; i >= 0; i--) {
+        if (presencaNaSessao(registros[i], sessaoSelecionada, momento)) {
+          presencaFiltrada.set(uId, registros[i])
+          break
+        }
+      }
+    })
+  }
+  // Rótulo da sessão para o quadro "Assembleia:" da impressão limpa / tela
+  const sessaoRotuloImpressao = sessaoSelecionada
+    ? [tituloCurtoSessao(sessaoSelecionada), janelaSessaoTextoCurto(sessaoSelecionada)]
+        .filter(Boolean)
+        .join(' — ')
+    : ''
+
   // Calibração por MEDIDA DE TEXTO real (canvas) — v0.0.193:
   //   Nome          = maior nome de TITULAR em UMA linha, sem folga excessiva;
   //   Procurador(a) = maior nome de PROCURADOR em UMA linha (ex.: "Edilaine
@@ -864,6 +927,8 @@ export const ListaPresencaPage: React.FC = () => {
 
   // Unidades filtradas pela busca
   const unidadesFiltradas = unidades.filter((u) => {
+    // v0.0.385: com uma sessão selecionada, só entram unidades presentes naquela sessão
+    if (sessaoSelecionada && !presencaFiltrada.has(u.id)) return false
     if (!busca.trim()) return true
     const termo = busca.toLowerCase()
     const ident = (u.identificador || '').toLowerCase()
@@ -888,16 +953,10 @@ export const ListaPresencaPage: React.FC = () => {
   // comparecimento que a mesa considera. Dedup por UNIDADE: uma unidade com mais
   // de um registro (ex.: troca de credenciamento) conta uma vez só; o registro
   // com assinatura prevalece sobre o legado.
-  const presencasUnificadas = (() => {
-    const porUnidade = new Map<string, PresencaAssinaturaRecord | PresencaRecord>()
-    presencasAntigas.forEach((p) => {
-      if (p.unidade) porUnidade.set(p.unidade, p)
-    })
-    presencasAssinadas.forEach((p) => {
-      if (p.unidade) porUnidade.set(p.unidade, p)
-    })
-    return Array.from(porUnidade.values())
-  })()
+  // v0.0.385: presenças unificadas = presencaFiltrada (filtro de sessão
+  // aplicado; remota_intervalo_removida fora — nem em "Todas as sessões").
+  // Dedupe por unidade mantido (assinatura prevalece sobre o legado).
+  const presencasUnificadas = Array.from(presencaFiltrada.values())
   const formaDaPresenca = (p: PresencaAssinaturaRecord | PresencaRecord): string =>
     'forma' in p ? p.forma : p.tipo
   const totalPresentes = presencasUnificadas.length
@@ -934,7 +993,12 @@ export const ListaPresencaPage: React.FC = () => {
 
     const linhas = unidadesFiltradas
       .map((u) => {
-        const pres = mapaPresencas.get(u.id)
+        const presFiltrada = presencaFiltrada.get(u.id)
+        const pres = sessaoSelecionada
+          ? presFiltrada && 'forma' in presFiltrada
+            ? presFiltrada
+            : undefined
+          : mapaPresencas.get(u.id)
         const forma =
           pres?.forma === 'procuracao'
             ? 'Procuração'
@@ -942,7 +1006,13 @@ export const ListaPresencaPage: React.FC = () => {
               ? 'Remoto'
               : pres
                 ? 'Presencial'
-                : presencasAntigas.find((p) => p.unidade === u.id)?.tipo || 'Ausente'
+                : (sessaoSelecionada
+                    ? presFiltrada && !('forma' in presFiltrada)
+                      ? presFiltrada.tipo
+                      : undefined
+                    : presencasAntigas.find(
+                        (p) => p.unidade === u.id && p.tipo !== 'remota_intervalo_removida',
+                      )?.tipo) || 'Ausente'
         // Placeholder "Condômino Apto NNNN" não entra como nome na impressão limpa.
         const nome = pres?.nome || nomesTitulares[u.id] || ''
         const proc = pres?.nome_procurador || ''
@@ -1012,6 +1082,7 @@ export const ListaPresencaPage: React.FC = () => {
       <span style="overflow:hidden;text-overflow:ellipsis;min-width:0;">Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
       <span style="flex-shrink:0;white-space:nowrap;">Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
     </div>
+    ${sessaoRotuloImpressao ? `<div style="background:#F1F4F8;border:1px solid #D5DCE5;border-top:none;padding:6px 10px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Sessão: ${esc(sessaoRotuloImpressao)}</div>` : ''}
   </header>
 
   <table>
@@ -1091,7 +1162,10 @@ export const ListaPresencaPage: React.FC = () => {
       // com CPF na segunda linha; ausentes com "Cadastrado"); remotos levam o
       // MOMENTO DO VOTO (comprovante) na coluna Registro.
       const mapaUnificadas = new Map(presencasUnificadas.map((p) => [p.unidade, p]))
-      const linhas = unidades.map((u) => {
+      // v0.0.385: com sessão selecionada, o PDF espelha a TELA — só as unidades
+      // presentes naquela sessão entram; "Todas as sessões" mantém as unidades todas.
+      const unidadesParaPdf = sessaoSelecionada ? unidadesFiltradas : unidades
+      const linhas = unidadesParaPdf.map((u) => {
         const p = mapaUnificadas.get(u.id)
         const assinada = p && 'forma' in p ? p : undefined
         const legada = p && !('forma' in p) ? p : undefined
@@ -1133,6 +1207,9 @@ export const ListaPresencaPage: React.FC = () => {
           : null,
         localAssembleia: deliberacaoAtiva.local_assembleia || null,
         linhas,
+        // v0.0.385: cabeçalho ZapSign com título/janela da sessão selecionada
+        sessaoTitulo: sessaoSelecionada ? tituloCurtoSessao(sessaoSelecionada) : undefined,
+        sessaoJanela: sessaoSelecionada ? janelaSessaoTextoCurto(sessaoSelecionada) : undefined,
         presidente: assinaturaPresidente
           ? { nome: assinaturaPresidente.assinante_nome, cpf: assinaturaPresidente.assinante_cpf }
           : null,
@@ -1148,7 +1225,9 @@ export const ListaPresencaPage: React.FC = () => {
       const resp = await api.enviarListaPresencaZapsign(listaId, {
         deliberacaoId: deliberacaoAtiva.id,
         pdfBase64: base64,
-        nomeDocumento: `Lista de Presença — ${deliberacaoAtiva.titulo || 'Assembleia'}`,
+        nomeDocumento: `Lista de Presença — ${deliberacaoAtiva.titulo || 'Assembleia'}${
+          sessaoSelecionada ? ` (${tituloCurtoSessao(sessaoSelecionada)})` : ''
+        }`,
         signatarios: [
           {
             nome: assinaturaPresidente?.assinante_nome || user?.name || 'Presidente da Assembleia',
@@ -1344,6 +1423,28 @@ export const ListaPresencaPage: React.FC = () => {
 
       {/* Barra de Busca e Ações de Tabela (Oculto em impressão) */}
       <div className="print:hidden flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+        {/* v0.0.385: seletor de sessão (art. 1.353) — só aparece com sessões cadastradas */}
+        {sessoes.length > 0 && (
+          <Select value={sessaoFiltro} onValueChange={setSessaoFiltro}>
+            <SelectTrigger
+              className="w-full sm:w-72 text-xs h-9 bg-white border-[#D5DCE5] text-[#12314F]"
+              aria-label="Filtrar lista por sessão"
+            >
+              <SelectValue placeholder="Filtrar por sessão" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={SESSAO_FILTRO_TODAS} className="text-xs">
+                Todas as sessões
+              </SelectItem>
+              {sessoes.map((s) => (
+                <SelectItem key={s.id} value={s.id} className="text-xs">
+                  {rotuloSessao(s)}
+                  {janelaSessaoTextoCurto(s) ? ` — ${janelaSessaoTextoCurto(s)}` : ''}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[#5C6B7A]" />
           <Input
@@ -1416,6 +1517,11 @@ export const ListaPresencaPage: React.FC = () => {
               )}
             </span>
           </div>
+          {sessaoRotuloImpressao && (
+            <div className="bg-[#F1F4F8] border border-t-0 border-[#D5DCE5] p-2 rounded-b text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] font-mono whitespace-nowrap overflow-x-auto">
+              Sessão: {sessaoRotuloImpressao}
+            </div>
+          )}
         </header>
 
         {/* Tabela de Assinaturas e Presenças com Colunas Redimensionáveis */}
@@ -1555,8 +1661,23 @@ export const ListaPresencaPage: React.FC = () => {
                   </tr>
                 ) : (
                   unidadesFiltradas.map((u) => {
-                    const pres = mapaPresencas.get(u.id)
-                    const presLegada = presencasAntigas.find((p) => p.unidade === u.id)
+                    const presFiltrada = presencaFiltrada.get(u.id)
+                    // v0.0.385: com sessão selecionada, a presença vem do filtro;
+                    // em "Todas", comportamento atual (menos remota_intervalo_removida)
+                    const pres = sessaoSelecionada
+                      ? presFiltrada && 'forma' in presFiltrada
+                        ? presFiltrada
+                        : undefined
+                      : mapaPresencas.get(u.id)
+                    const presLegada = pres
+                      ? undefined
+                      : sessaoSelecionada
+                        ? presFiltrada && !('forma' in presFiltrada)
+                          ? presFiltrada
+                          : undefined
+                        : presencasAntigas.find(
+                            (p) => p.unidade === u.id && p.tipo !== 'remota_intervalo_removida',
+                          )
                     const estaPresente = !!pres || !!presLegada
                     const numeroUnidade = formatarApenasNumeroUnidade(u.identificador)
                     const descricaoUnidade = obterDescricaoCompletaUnidade(u)
