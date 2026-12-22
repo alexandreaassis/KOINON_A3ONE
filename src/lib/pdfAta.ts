@@ -13,6 +13,11 @@ export interface DadosAtaPdf {
   subtitulo?: string
   conteudoHtml: string
 
+  // Narrativa por sessão (art. 1.353): HTML pronto com votos por sessão,
+  // votos do intervalo e presença de cada sessão. Ausente = nada impresso
+  // (retrocompatível com atas antigas).
+  narrativaSessoesHtml?: string
+
   // Cabeçalho editável (migration 0044): os três primeiros elementos do
   // cabeçalho. Ausente/vazio = retrocompatível com o padrão cravado em código.
   // cabecalhoCondominio e cabecalhoSubtitulo aceitam '' = linha omitida.
@@ -535,6 +540,12 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
     <div class="text-body rendered-document-html">
       ${dados.conteudoHtml || '<p>Ata em elaboração pela mesa diretora.</p>'}
     </div>
+
+    ${
+      dados.narrativaSessoesHtml
+        ? `<div class="text-body rendered-document-html narrativa-sessoes">${dados.narrativaSessoesHtml}</div>`
+        : ''
+    }
 
     <!-- Bloco Criptográfico de Auditoria da Urna e da Ata (Omitido ou adaptado quando for via para assinatura manual; OMITIDO no modo impressão limpa) -->
     ${

@@ -87,6 +87,13 @@ import { normalizarNumeroWhatsapp, copiarTexto, montarLinkWhatsapp } from '@/lib
 import { montarTextoInicial } from '@/lib/modelosMensagem'
 import type { CadastroUnidadeRecord } from '@/lib/api'
 import { formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
+import type {
+  CedulaRecord,
+  LancamentoFisicoRecord,
+  PresencaRecord,
+  SessaoAssembleiaRecord,
+} from '@/lib/api'
+import { montarNarrativaSessoes } from '@/lib/narrativaAtaSessoes'
 
 export const AtaAssembleiaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -98,6 +105,12 @@ export const AtaAssembleiaPage: React.FC = () => {
   const [deliberacaoAtiva, setDeliberacaoAtiva] = useState<DeliberacaoRecord | null>(null)
   const [itensPauta, setItensPauta] = useState<ItemPautaRecord[]>([])
   const [carregando, setCarregando] = useState(true)
+
+  // Narrativa por sessão (art. 1.353) — fontes somente leitura
+  const [sessoesNarrativa, setSessoesNarrativa] = useState<SessaoAssembleiaRecord[]>([])
+  const [cedulasNarrativa, setCedulasNarrativa] = useState<CedulaRecord[]>([])
+  const [presencasNarrativa, setPresencasNarrativa] = useState<PresencaRecord[]>([])
+  const [lancamentosNarrativa, setLancamentosNarrativa] = useState<LancamentoFisicoRecord[]>([])
 
   // Registro da Ata persistente no banco
   const [ataDbId, setAtaDbId] = useState<string | null>(null)
@@ -674,10 +687,21 @@ export const AtaAssembleiaPage: React.FC = () => {
       setDeliberacaoAtiva(delibAtual || null)
 
       if (delibAtual) {
-        const [itens, ataSalva] = await Promise.all([
-          api.getItensPauta(delibAtual.id),
-          api.getAtaPorDeliberacao(delibAtual.id).catch(() => null),
-        ])
+        const [itens, ataSalva, sessoesDados, cedulasDados, presencasDados, lancamentosDados] =
+          await Promise.all([
+            api.getItensPauta(delibAtual.id),
+            api.getAtaPorDeliberacao(delibAtual.id).catch(() => null),
+            // Narrativa por sessão (art. 1.353): falhas não travam a ata
+            api.getSessoes(delibAtual.id).catch(() => []),
+            api.getCedulas(delibAtual.id).catch(() => []),
+            api.getPresencasPorSessao(delibAtual.id).catch(() => []),
+            api.getLancamentosFisicos(delibAtual.id).catch(() => []),
+          ])
+
+        setSessoesNarrativa(sessoesDados || [])
+        setCedulasNarrativa(cedulasDados || [])
+        setPresencasNarrativa(presencasDados || [])
+        setLancamentosNarrativa(lancamentosDados || [])
 
         setItensPauta(itens)
 
@@ -1364,6 +1388,29 @@ export const AtaAssembleiaPage: React.FC = () => {
     }
   }
 
+  // Narrativa por sessão (art. 1.353) — reutilizada pelo preview e pelo PDF
+  const narrativaSessoesHtml = useMemo(
+    () =>
+      montarNarrativaSessoes({
+        sessoes: sessoesNarrativa,
+        cedulas: cedulasNarrativa,
+        presencas: presencasNarrativa,
+        itens: itensPauta,
+        lancamentos: lancamentosNarrativa,
+      }),
+    [sessoesNarrativa, cedulasNarrativa, presencasNarrativa, itensPauta, lancamentosNarrativa],
+  )
+
+  const conteudoHtmlComSessoes = useMemo(() => {
+    if (!narrativaSessoesHtml) return conteudoHtml
+    if (conteudoHtml.includes('data-narrativa-sessoes="1"')) return conteudoHtml
+    const marcador = '<p data-narrativa-sessoes="1"></p>'
+    if (conteudoHtml.includes('</body>')) {
+      return conteudoHtml.replace('</body>', `${marcador}${narrativaSessoesHtml}</body>`)
+    }
+    return `${conteudoHtml}${narrativaSessoesHtml}`
+  }, [conteudoHtml, narrativaSessoesHtml])
+
   // Dados para PDF / Impressão A4
   const dadosPdf: DadosAtaPdf = useMemo(
     () => ({
@@ -1377,6 +1424,7 @@ export const AtaAssembleiaPage: React.FC = () => {
       recuoParagrafo,
       subtitulo: subtituloDocumento,
       conteudoHtml: sanitizeHtml(conteudoHtml),
+      narrativaSessoesHtml: narrativaSessoesHtml ? sanitizeHtml(narrativaSessoesHtml) : undefined,
       status: statusAta,
       hashAta,
       hashRaizUrna: hashRaizUrna || deliberacaoAtiva?.hash_raiz || null,
@@ -1409,7 +1457,14 @@ export const AtaAssembleiaPage: React.FC = () => {
       alinhamentoCorpo,
       recuoParagrafo,
       conteudoHtml,
+      narrativaSessoesHtml,
       statusAta,
+      // narrativa é derivada de fonte somente leitura; incluir no memo
+      sessoesNarrativa,
+      cedulasNarrativa,
+      presencasNarrativa,
+      lancamentosNarrativa,
+      itensPauta,
       hashAta,
       hashRaizUrna,
       deliberacaoAtiva,
@@ -2555,10 +2610,12 @@ export const AtaAssembleiaPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Conteúdo HTML Sanitizado */}
+                {/* Conteúdo HTML Sanitizado + narrativa por sessão (art. 1.353) */}
                 <div className="text-justify text-xs space-y-3 font-serif leading-relaxed">
                   <SafeHtml
-                    content={conteudoHtml || '<p>Ata em elaboração pela mesa diretora.</p>'}
+                    content={
+                      conteudoHtmlComSessoes || '<p>Ata em elaboração pela mesa diretora.</p>'
+                    }
                   />
                 </div>
 

@@ -1,0 +1,396 @@
+import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
+
+/**
+ * Narrativa da ata por sessão (assembleia em sessão permanente — art. 1.353 CC).
+ * Rodada 3: narra separadamente (a) os votos de cada sessão, (b) os votos
+ * colhidos no intervalo entre sessões (rótulo intervalo_entre) e (c) a presença
+ * de cada sessão. Somente leitura: nunca altera cédulas, presenças ou sessões.
+ *
+ * Regras de apuração herdadas das rodadas anteriores:
+ * - cédulas anuladas ficam fora;
+ * - dedupe por unidade por item: vale o ÚLTIMO voto válido (o anterior some);
+ * - cédulas com origem vazia são atribuídas pela janela da sessão
+ *   (abertura_em..encerramento_em) — caso real orvq60ibgkilkbq;
+ * - votos entre o encerramento de uma sessão e a abertura da seguinte são do
+ *   intervalo (rótulo "entre a sessão de X e a sessão de Y");
+ * - lançamentos físicos da mesa somam por item, atribuídos pela janela;
+ * - itens informativos (não deliberativos) ficam fora da narrativa.
+ */
+
+export interface ItemPautaNarravel {
+  id: string
+  titulo?: string
+  ordem?: number
+  informativo?: boolean
+}
+
+export interface LancamentoFisicoNarravel {
+  item?: string
+  favoraveis?: string | number
+  contrarios?: string | number
+  abstencoes?: string | number
+  created?: string
+}
+
+export interface DadosNarrativaSessoes {
+  sessoes: SessaoAssembleiaRecord[]
+  cedulas: CedulaRecord[]
+  presencas: PresencaRecord[]
+  itens: ItemPautaNarravel[]
+  lancamentos?: LancamentoFisicoNarravel[]
+}
+
+const escapeHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+const paraData = (iso?: string | null): Date | null => {
+  if (!iso) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+const fmtData = (iso?: string | null): string => {
+  const d = paraData(iso)
+  return d ? d.toLocaleDateString('pt-BR') : ''
+}
+
+const fmtHora = (iso?: string | null): string => {
+  const d = paraData(iso)
+  if (!d) return ''
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')
+}
+
+const tsCedula = (c: CedulaRecord): string => c.timestamp || c.created || ''
+
+/** Rótulo da janela: "Sessão 1 (16/10/2026, das 19h30 às 21h30)" */
+export const janelaSessaoTexto = (s: SessaoAssembleiaRecord): string => {
+  const base = `Sessão ${s.numero}${s.titulo ? ` — ${s.titulo}` : ''}`
+  const dia = fmtData(s.abertura_em)
+  if (!dia) return base
+  const ini = fmtHora(s.abertura_em)
+  const fim = fmtHora(s.encerramento_em)
+  if (fim) return `${base} (${dia}, das ${ini} às ${fim})`
+  if (s.status === 'aberta') return `${base} (${dia}, aberta às ${ini})`
+  return `${base} (${dia}, às ${ini})`
+}
+
+interface ContagemItem {
+  cedulas: number
+  favoraveis: number
+  contrarios: number
+  abstencoes: number
+  nulos: number
+  brancos: number
+  candidatos: number
+  fisicoFav: number
+  fisicoCont: number
+  fisicoAbs: number
+}
+
+const contagemVazia = (): ContagemItem => ({
+  cedulas: 0,
+  favoraveis: 0,
+  contrarios: 0,
+  abstencoes: 0,
+  nulos: 0,
+  brancos: 0,
+  candidatos: 0,
+  fisicoFav: 0,
+  fisicoCont: 0,
+  fisicoAbs: 0,
+})
+
+interface Bucket {
+  tipo: 'sessao' | 'intervalo' | 'fora'
+  chave: string
+  rotulo: string
+  ordem: number
+  contagens: Map<string, ContagemItem>
+  presencial: number
+  remoto: number
+  procuracao: number
+}
+
+const inteiro = (v: string | number | undefined | null): number => {
+  const n = parseInt(String(v ?? ''), 10)
+  return Number.isNaN(n) ? 0 : n
+}
+
+/**
+ * Monta o HTML da narrativa por sessão/intervalo/presença.
+ * Retorna '' quando a assembleia não tem sessões nem votos fora de sessão
+ * (atas antigas continuam como estão).
+ */
+export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => {
+  const { sessoes, cedulas, presencas, itens, lancamentos } = dados
+
+  const itensPorId = new Map<string, ItemPautaNarravel>()
+  itens.forEach((it) => itensPorId.set(it.id, it))
+  const itensInformativos = new Set(itens.filter((it) => it.informativo).map((it) => it.id))
+
+  const ordenadas = [...sessoes].sort((a, b) => {
+    const da = paraData(a.abertura_em)?.getTime() ?? 0
+    const db = paraData(b.abertura_em)?.getTime() ?? 0
+    if (da !== db) return da - db
+    return (a.numero || 0) - (b.numero || 0)
+  })
+
+  const buckets = new Map<string, Bucket>()
+  const bucketsOrdenados: Bucket[] = []
+
+  ordenadas.forEach((s, i) => {
+    const b: Bucket = {
+      tipo: 'sessao',
+      chave: `sessao:${s.id}`,
+      rotulo: janelaSessaoTexto(s),
+      ordem: i * 2,
+      contagens: new Map(),
+      presencial: 0,
+      remoto: 0,
+      procuracao: 0,
+    }
+    buckets.set(b.chave, b)
+    bucketsOrdenados.push(b)
+  })
+
+  const intervaloEntreSessoes = (
+    prev: SessaoAssembleiaRecord,
+    next: SessaoAssembleiaRecord,
+  ): string =>
+    `entre a sessão de ${fmtData(prev.abertura_em) || 'data não registrada'} e a sessão de ${
+      fmtData(next.abertura_em) || 'data não registrada'
+    }`
+
+  const bucketIntervalo = (chave: string, rotulo: string, ordem: number): Bucket => {
+    const existente = buckets.get(chave)
+    if (existente) return existente
+    const b: Bucket = {
+      tipo: 'intervalo',
+      chave,
+      rotulo,
+      ordem,
+      contagens: new Map(),
+      presencial: 0,
+      remoto: 0,
+      procuracao: 0,
+    }
+    buckets.set(chave, b)
+    bucketsOrdenados.push(b)
+    return b
+  }
+
+  let bucketFora: Bucket | null = null
+  const garantirFora = (): Bucket => {
+    if (!bucketFora) {
+      bucketFora = {
+        tipo: 'fora',
+        chave: 'fora',
+        rotulo: 'Votos sem vínculo de sessão ou intervalo',
+        ordem: 9999,
+        contagens: new Map(),
+        presencial: 0,
+        remoto: 0,
+        procuracao: 0,
+      }
+      bucketsOrdenados.push(bucketFora)
+    }
+    return bucketFora
+  }
+
+  /** Atribui um instante às janelas: sessão → intervalo → fora */
+  const bucketPorJanela = (iso?: string | null): Bucket | null => {
+    const ts = paraData(iso)?.getTime()
+    if (ts === undefined || ts === null) return null
+    for (let i = 0; i < ordenadas.length; i++) {
+      const s = ordenadas[i]
+      const ini = paraData(s.abertura_em)?.getTime()
+      const fim = paraData(s.encerramento_em)?.getTime()
+      if (ini !== undefined && fim !== undefined && ts >= ini && ts <= fim) {
+        return buckets.get(`sessao:${s.id}`) || null
+      }
+      const proxima = ordenadas[i + 1]
+      const proxIni = proxima ? paraData(proxima.abertura_em)?.getTime() : undefined
+      if (fim !== undefined && proxIni !== undefined && ts > fim && ts < proxIni) {
+        return bucketIntervalo(
+          `ivpair:${s.id}:${proxima.id}`,
+          intervaloEntreSessoes(s, proxima),
+          i * 2 + 1,
+        )
+      }
+    }
+    return null
+  }
+
+  // ── Cédulas: dedupe por unidade/item (vale o último voto válido) ──
+  const validas = cedulas
+    .filter((c) => !c.anulada && !!c.opcao && !itensInformativos.has(c.item))
+    .slice()
+    .sort((a, b) => tsCedula(a).localeCompare(tsCedula(b)))
+
+  const ultimaPorUnidade = new Map<string, CedulaRecord>()
+  for (const c of validas) {
+    const unidadeKey = c.expand?.unidade?.id || c.unidade_hash || c.recibo_codigo || c.id
+    ultimaPorUnidade.set(`${c.item}::${unidadeKey}`, c)
+  }
+
+  const contarOpcao = (b: Bucket, itemId: string, opcao: string) => {
+    let cont = b.contagens.get(itemId)
+    if (!cont) {
+      cont = contagemVazia()
+      b.contagens.set(itemId, cont)
+    }
+    cont.cedulas += 1
+    if (opcao === 'favoravel') cont.favoraveis += 1
+    else if (opcao === 'contrario') cont.contrarios += 1
+    else if (opcao === 'abstencao') cont.abstencoes += 1
+    else if (opcao === 'nulo') cont.nulos += 1
+    else if (opcao === 'branco') cont.brancos += 1
+    else if (opcao.indexOf('candidato:') === 0) cont.candidatos += 1
+  }
+
+  for (const c of ultimaPorUnidade.values()) {
+    let b: Bucket | null = null
+    if (c.origem === 'sessao' && c.sessao) {
+      b = buckets.get(`sessao:${c.sessao}`) || bucketPorJanela(tsCedula(c))
+    } else if (c.origem === 'intervalo') {
+      const rotulo = (c.intervalo_entre || '').trim()
+      if (rotulo) {
+        b = bucketIntervalo(`iv:${rotulo}`, rotulo, 9998)
+      } else {
+        b = bucketPorJanela(tsCedula(c))
+      }
+    } else {
+      b = bucketPorJanela(tsCedula(c))
+    }
+    if (!b) b = garantirFora()
+    contarOpcao(b, c.item, String(c.opcao))
+  }
+
+  // ── Lançamentos físicos da mesa (atribuídos pela janela) ──
+  for (const l of lancamentos || []) {
+    if (!l.item || itensInformativos.has(l.item)) continue
+    const fav = inteiro(l.favoraveis)
+    const cont = inteiro(l.contrarios)
+    const abs = inteiro(l.abstencoes)
+    if (fav + cont + abs === 0) continue
+    const b = bucketPorJanela(l.created) || garantirFora()
+    let c = b.contagens.get(l.item)
+    if (!c) {
+      c = contagemVazia()
+      b.contagens.set(l.item, c)
+    }
+    c.fisicoFav += fav
+    c.fisicoCont += cont
+    c.fisicoAbs += abs
+  }
+
+  // ── Presenças por sessão ──
+  let presencasSemVinculo = 0
+  for (const p of presencas) {
+    if (p.tipo === 'remota_intervalo_removida') continue
+    let b: Bucket | null = null
+    if (p.sessao) b = buckets.get(`sessao:${p.sessao}`) || null
+    if (!b) b = bucketPorJanela(p.data_hora || p.entrada_em)
+    if (!b) {
+      presencasSemVinculo += 1
+      continue
+    }
+    if (p.tipo === 'presencial') b.presencial += 1
+    else if (p.tipo === 'procuracao') b.procuracao += 1
+    else b.remoto += 1
+  }
+
+  // ── HTML ──
+  const temConteudo =
+    ordenadas.length > 0 ||
+    [...buckets.values()].some((b) => b.tipo !== 'sessao' && b.contagens.size > 0) ||
+    presencas.length > 0
+  if (!temConteudo) return ''
+
+  const listaOpcoes = (c: ContagemItem): string => {
+    const partes: string[] = []
+    if (c.favoraveis) partes.push(`${c.favoraveis} favorável(is)`)
+    if (c.contrarios) partes.push(`${c.contrarios} contrário(s)`)
+    if (c.abstencoes) partes.push(`${c.abstencoes} abstenção(ões)`)
+    if (c.nulos) partes.push(`${c.nulos} nulo(s)`)
+    if (c.brancos) partes.push(`${c.brancos} branco(s)`)
+    if (c.candidatos) partes.push(`${c.candidatos} voto(s) em candidato`)
+    if (!partes.length) return 'sem votos válidos'
+    return partes.join(', ')
+  }
+
+  const liItem = (itemId: string, c: ContagemItem): string => {
+    const it = itensPorId.get(itemId)
+    const ordem = it?.ordem ? `${it.ordem}º` : ''
+    const titulo = it?.titulo ? ` — "${escapeHtml(it.titulo)}"` : ''
+    const rotulo = `Item ${ordem}${titulo}`.trim()
+    const totalCedulas = c.cedulas
+    const totalFisico = c.fisicoFav + c.fisicoCont + c.fisicoAbs
+
+    const trechos: string[] = []
+    if (totalCedulas > 0) {
+      trechos.push(`${totalCedulas} voto(s) pela urna eletrônica — ${escapeHtml(listaOpcoes(c))}`)
+    }
+    if (totalFisico > 0) {
+      trechos.push(
+        `${totalFisico} voto(s) presencial(is) lançado(s) pela mesa diretora — ` +
+          `${c.fisicoFav} favorável(is), ${c.fisicoCont} contrário(s), ${c.fisicoAbs} abstenção(ões)`,
+      )
+    }
+    const corpo = trechos.length ? trechos.join('; ') : 'sem votos registrados'
+    return `<li><strong>${escapeHtml(rotulo)}:</strong> ${corpo}.</li>`
+  }
+
+  const secaoVotos = (b: Bucket): string => {
+    const linhas = [...b.contagens.keys()].map((id) =>
+      liItem(id, b.contagens.get(id) as ContagemItem),
+    )
+    const titulo =
+      b.tipo === 'sessao'
+        ? escapeHtml(b.rotulo)
+        : b.tipo === 'intervalo'
+          ? `Votos colhidos no intervalo ${escapeHtml(b.rotulo)}`
+          : escapeHtml(b.rotulo)
+    const corpo = linhas.length
+      ? `<ul>${linhas.join('')}</ul>`
+      : '<p>Não houve votos registrados nesta sessão.</p>'
+    return `<h4>${titulo}</h4>${corpo}`
+  }
+
+  const ordenadosParaSaida = bucketsOrdenados
+    .filter(
+      (b) => b.tipo === 'sessao' || b.contagens.size > 0 || (b.tipo === 'intervalo' && !!b.rotulo),
+    )
+    .sort((a, b) => a.ordem - b.ordem)
+
+  const secoesVotos = ordenadosParaSaida
+    .filter((b) => b.tipo !== 'fora' || b.contagens.size > 0)
+    .map(secaoVotos)
+    .join('')
+
+  // Presença por sessão
+  const linhasPresenca = ordenadas.map((s) => {
+    const b = buckets.get(`sessao:${s.id}`)
+    const total = b ? b.presencial + b.remoto + b.procuracao : 0
+    if (!b || total === 0) {
+      return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> nenhuma presença registrada.</li>`
+    }
+    const partes: string[] = []
+    if (b.presencial) partes.push(`${b.presencial} presencial(is)`)
+    if (b.remoto) partes.push(`${b.remoto} remota(s)`)
+    if (b.procuracao) partes.push(`${b.procuracao} por procuração`)
+    return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
+  })
+
+  const rodapePresenca =
+    presencasSemVinculo > 0
+      ? `<p>Presenças sem vínculo de sessão registrada: ${presencasSemVinculo}.</p>`
+      : ''
+
+  return (
+    `<h3>Votações e presenças por sessão — assembleia em sessão permanente (art. 1.353 do Código Civil)</h3>` +
+    secoesVotos +
+    `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
+    rodapePresenca
+  )
+}
