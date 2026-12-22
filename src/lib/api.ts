@@ -481,6 +481,88 @@ export interface SessaoAssembleiaRecord extends RecordModel {
   observacao?: string
 }
 
+/** Rótulo legível de uma sessão: "Sessão N — Título" */
+export function rotuloSessao(s?: SessaoAssembleiaRecord | null): string {
+  if (!s) return ''
+  const titulo = (s.titulo || '').trim()
+  const quando = s.abertura_em
+    ? new Date(s.abertura_em).toLocaleString('pt-BR', {
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : ''
+  const base = `Sessão ${s.numero}`
+  return [base, titulo].filter(Boolean).join(' — ') + (quando ? ` (${quando})` : '')
+}
+
+// ── Relatórios das sessões permanentes (art. 1.353 CC) — rodada 3 ──
+
+/** Linha do relatório (b): um voto (cédula) com origem='intervalo' */
+export interface VotoIntervaloLinha {
+  cedulaId: string
+  reciboCodigo: string
+  itemId: string
+  itemTitulo: string
+  opcao: string
+  unidadeId: string
+  unidadeIdentificador: string
+  unidadeBloco: string
+  votanteNome: string
+  canal: string
+  timestamp: string
+  intervaloEntre: string
+  hashAbreviado: string
+}
+
+export interface VotosIntervaloResponse {
+  success: boolean
+  deliberacaoId: string
+  votos: VotoIntervaloLinha[]
+  total: number
+}
+
+/** Linha do relatório (c): uma unidade com o voto final consolidado */
+export interface LinhaMapaConsolidado {
+  unidadeId: string
+  rotuloUnidade?: string
+  fracaoIdeal: number | null
+  votoFinal: string | null
+  canal: string
+  dataHora: string
+  origem: 'sessao' | 'intervalo' | null
+  sessaoId: string
+  sessaoTitulo: string
+  intervaloEntre: string
+  item?: string
+  rotuloItem?: string
+}
+
+export interface TotaisMapaConsolidado {
+  totalUnidades: number
+  totalFracoes: number
+  favoraveis: number
+  contrarios: number
+  abstencoes: number
+  naoVotantes: number
+  percentualFavoraveisUnidades: string
+  percentualContrariosUnidades: string
+  percentualAbstencoesUnidades: string
+  percentualFavoraveisFracoes: string
+  percentualContrariosFracoes: string
+  percentualAbstencoesFracoes: string
+  quorumExigido: number
+  resultadoAtingido: boolean
+}
+
+export interface MapaConsolidadoResponse {
+  success: boolean
+  deliberacaoId: string
+  linhas: LinhaMapaConsolidado[]
+  totais: TotaisMapaConsolidado | null
+}
+
 export interface ComprovanteRecord extends RecordModel {
   deliberacao: string
   unidade: string
@@ -3148,6 +3230,30 @@ export const api = {
     return pb.send('/backend/v1/estacao/registrar-voto', {
       method: 'POST',
       body: payload,
+    })
+  },
+
+  // ===== Relatórios das sessões permanentes (art. 1.353 CC) — rodada 3 =====
+
+  /**
+   * Relatório (b) — votos colhidos no INTERVALO entre sessões (cédulas origem='intervalo').
+   * Unidade real via comprovante (recibo_codigo → codigo_conferencia).
+   */
+  async getVotosIntervalo(deliberacaoId: string): Promise<VotosIntervaloResponse> {
+    return pb.send<VotosIntervaloResponse>('/backend/v1/relatorios/votos-intervalo', {
+      method: 'GET',
+      query: { deliberacaoId },
+    })
+  },
+
+  /**
+   * Relatório (c) — mapa consolidado por unidade: voto final (último válido),
+   * canal, data/hora, origem; totais/quórum/resultado calculados pelo backend.
+   */
+  async getMapaConsolidado(deliberacaoId: string): Promise<MapaConsolidadoResponse> {
+    return pb.send<MapaConsolidadoResponse>('/backend/v1/relatorios/mapa-consolidado', {
+      method: 'GET',
+      query: { deliberacaoId },
     })
   },
 }
