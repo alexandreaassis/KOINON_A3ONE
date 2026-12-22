@@ -24,42 +24,12 @@ import { api, type DeliberacaoRecord } from '@/lib/api'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
 import { rotularItemPauta } from '@/lib/tituloItemPauta'
-import { mapaVotanteComprovante } from '@/components/mesa/relatoriosSessoes'
-
-/** Rótulo pt-BR da opção de voto (padrão da apuração) */
-export const rotuloOpcao = (opcao?: string): string => {
-  switch (opcao) {
-    case 'favoravel':
-      return 'Favorável'
-    case 'contrario':
-      return 'Contrário'
-    case 'abstencao':
-      return 'Abstenção'
-    default:
-      return opcao ? `Opção ${opcao}` : '—'
-  }
-}
-
-/** Cor do texto por opção */
-export const corOpcao = (opcao?: string): string => {
-  switch (opcao) {
-    case 'favoravel':
-      return 'text-emerald-700'
-    case 'contrario':
-      return 'text-red-700'
-    case 'abstencao':
-      return 'text-amber-700'
-    default:
-      return 'text-slate-700'
-  }
-}
-
-const dataHoraPtBr = (iso?: string): string => {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('pt-BR')
-}
+import {
+  corOpcaoRelatorio as corOpcao,
+  dataHoraPtBr,
+  mapaVotanteComprovante,
+  rotuloOpcaoRelatorio as rotuloOpcao,
+} from '@/components/mesa/relatoriosSessoes'
 
 /** Relatório (c) — Mapa consolidado por unidade (sessões art. 1.353 CC) */
 export const RelatorioMapaConsolidadoPage: React.FC = () => {
