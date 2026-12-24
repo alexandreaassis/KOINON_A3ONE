@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T23:13:29.231Z",
+  "generatedAt": "2026-12-24T20:05:09.053Z",
   "collections": [
     {
       "name": "users",
@@ -1041,7 +1041,8 @@
             "cedula_reclassificada",
             "presenca_remota_intervalo_removida",
             "presenca_vinculada_sessao",
-            "presenca_presencial_revinculada"
+            "presenca_presencial_revinculada",
+            "presenca_presencial_reativada"
           ]
         },
         {

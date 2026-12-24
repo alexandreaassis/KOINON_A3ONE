@@ -420,17 +420,43 @@ export const PainelMesaPage: React.FC = () => {
 
     setSalvandoPresenca(true)
     try {
-      await api.registrarPresencaPresencial(deliberacaoAtiva.id, unidadePresencialId)
+      const { reativada } = await api.registrarPresencaPresencial(
+        deliberacaoAtiva.id,
+        unidadePresencialId,
+      )
+      if (reativada) {
+        // Auditoria: evento encadeado no fim da cadeia (nunca reescrita de logs antigos).
+        // O encadeamento oficial (sequencial/hash_anterior) é gravado pelo hook
+        // presenca_reativar.js ('presenca_presencial_reativada'); este complemento
+        // registra o dispositivo do operador na cadeia via api.registrarEventoAuditoria.
+        try {
+          await api.registrarEventoAuditoria({
+            evento: 'presenca_assinada',
+            fator:
+              'Mesa: presença presencial REATIVADA (lançamento retroativo) — registro de presença já existente nesta assembleia (ex.: remota do intervalo) foi atualizado para presencial.',
+            unidade: unidadePresencialId,
+            dispositivo: navigator.userAgent,
+          })
+        } catch (errAud) {
+          console.error('Auditoria complementar falhou (não bloqueia a presença):', errAud)
+        }
+      }
       toast({
-        title: 'Presença Física Registrada',
-        description: 'A unidade foi computada no quórum e seu canal online foi bloqueado.',
+        title: reativada ? 'Presença Reativada' : 'Presença Física Registrada',
+        description: reativada
+          ? 'A unidade já tinha registro de presença nesta assembleia (remoção lógica). O registro foi atualizado para presencial e a unidade voltou a computar no quórum.'
+          : 'A unidade foi computada no quórum e seu canal online foi bloqueado.',
       })
       setUnidadePresencialId('')
       carregarDados()
     } catch (err: any) {
+      console.error(err)
       toast({
         title: 'Erro ao Registrar Presença',
-        description: err?.message || 'Unidade já pode ter presença registrada.',
+        description:
+          err?.status === 400 || err?.status === 403
+            ? 'Não foi possível registrar a presença desta unidade. Verifique se ela já não consta como presente e tente novamente.'
+            : err?.message || 'Falha inesperada ao registrar a presença. Tente novamente.',
         variant: 'destructive',
       })
     } finally {

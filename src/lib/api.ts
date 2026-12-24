@@ -470,6 +470,15 @@ export interface ComparecimentoRecord extends RecordModel {
   }
 }
 
+/** Resposta do hook presenca_reativar.js (POST /backend/v1/presencas/reativar-presencial) */
+export interface ReativarPresencaResponse {
+  success: boolean
+  presencaId?: string
+  tipoAnterior?: string
+  reativada?: boolean
+  message?: string
+}
+
 /** Sessão da assembleia permanente (art. 1.353 §§ 1º-3º CC) — rodada 1, migrations 0082/0083 */
 export interface SessaoAssembleiaRecord extends RecordModel {
   deliberacao: string
@@ -1587,13 +1596,55 @@ export const api = {
     })
   },
 
-  async registrarPresencaPresencial(deliberacaoId: string, unidadeId: string) {
-    return pb.collection('presencas').create<PresencaRecord>({
-      deliberacao: deliberacaoId,
-      unidade: unidadeId,
-      tipo: 'presencial',
-      data_hora: new Date().toISOString(),
-    })
+  /**
+   * Registra presença presencial pela Mesa. A collection `presencas` tem índice único
+   * (deliberacao, unidade): quando a unidade JÁ tem registro (ex.: presença remota do
+   * intervalo marcada como 'remota_intervalo_removida' — remoção LÓGICA, reversível),
+   * o create falha com 400 validation_not_unique. Nesses casos o registro existente é
+   * REATIVADO via hook oficial (presenca_reativar.js): update in place (tipo=presencial,
+   * data_hora=agora, limpa a remoção lógica), preservando entrada_em/sessao/histórico e
+   * gravando evento encadeado 'presenca_presencial_reativada' na auditoria — o registro
+   * NUNCA é deletado nem duplicado. Unidade sem presença anterior: create normal.
+   */
+  async registrarPresencaPresencial(
+    deliberacaoId: string,
+    unidadeId: string,
+  ): Promise<{ record: PresencaRecord; reativada: boolean }> {
+    const agora = new Date().toISOString()
+    const criar = () =>
+      pb.collection('presencas').create<PresencaRecord>({
+        deliberacao: deliberacaoId,
+        unidade: unidadeId,
+        tipo: 'presencial',
+        data_hora: agora,
+      })
+    const ehNotUnique = (err: any) =>
+      err?.status === 400 &&
+      (err?.response?.data?.deliberacao?.code === 'validation_not_unique' ||
+        err?.response?.data?.unidade?.code === 'validation_not_unique')
+
+    try {
+      const record = await criar()
+      return { record, reativada: false }
+    } catch (err: any) {
+      if (!ehNotUnique(err)) throw err
+      // Caso "já existe presença" (remoção lógica): hook oficial reativa o registro
+      // existente (update in place + auditoria encadeada) — nunca delete/duplicado.
+      const resp = await pb.send<ReativarPresencaResponse>(
+        '/backend/v1/presencas/reativar-presencial',
+        {
+          method: 'POST',
+          body: { deliberacaoId, unidadeId },
+        },
+      )
+      if (!resp?.success || !resp.presencaId) {
+        throw new Error(resp?.message || 'Não foi possível reativar a presença existente.')
+      }
+      const record = await pb
+        .collection('presencas')
+        .getOne<PresencaRecord>(resp.presencaId, { expand: 'unidade,deliberacao' })
+      return { record, reativada: true }
+    }
   },
 
   /**
