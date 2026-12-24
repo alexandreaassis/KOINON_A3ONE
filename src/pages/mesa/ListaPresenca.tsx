@@ -1057,7 +1057,11 @@ export const ListaPresencaPage: React.FC = () => {
   const abrirModalCorrigirPresenca = (unidadeId: string, sessaoId: string) => {
     const presFiltrada = presencaFiltrada.get(unidadeId)
     if (!presFiltrada) return
-    if (!('forma' in presFiltrada)) {
+    // Guarda INVERTIDA (fix v0.0.392): o hook presenca_corrigir.js só atualiza a
+    // collection `presencas` (fluxo novo por sessão, campo `tipo`). O campo
+    // `forma` existe só em `presencas_assinatura` (lista assinada legado) —
+    // essas, sim, não são corrigíveis por aqui.
+    if ('forma' in presFiltrada) {
       toast({
         title: 'Correção não disponível',
         description:
@@ -1068,7 +1072,7 @@ export const ListaPresencaPage: React.FC = () => {
     }
     const procDados = dadosProcuradorDePresenca(presFiltrada)
     const formaAtual: FormaPresencaSessao =
-      presFiltrada.forma === 'procuracao' ? 'procuracao' : 'presencial'
+      presFiltrada.tipo === 'procuracao' ? 'procuracao' : 'presencial'
     setSessaoIdSessao(sessaoId)
     setUnidadeIdSessao(unidadeId)
     setFormaSessao(formaAtual)
