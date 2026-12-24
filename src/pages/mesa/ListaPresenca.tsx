@@ -91,6 +91,8 @@ import {
   type PresencaQualquer,
 } from '@/lib/listaPresencaSessoes'
 import { ModalRegistrarPresencaSessao } from '@/components/mesa/ModalRegistrarPresencaSessao'
+import type { FormaPresencaSessao } from '@/components/mesa/ModalRegistrarPresencaSessao'
+import { limparCpf } from '@/lib/cpf'
 import { Textarea } from '@/components/ui/textarea'
 
 export const ListaPresencaPage: React.FC = () => {
@@ -168,6 +170,11 @@ export const ListaPresencaPage: React.FC = () => {
   const [justificativaSessao, setJustificativaSessao] = useState('')
   const [dataHoraSessao, setDataHoraSessao] = useState('')
   const [salvandoSessao, setSalvandoSessao] = useState(false)
+  // v0.0.388: forma do comparecimento na sessão — presencial (padrão) ou por
+  // procuração (nome/CPF obrigatórios de quem representa a unidade).
+  const [formaSessao, setFormaSessao] = useState<FormaPresencaSessao>('presencial')
+  const [nomeProcuradorSessao, setNomeProcuradorSessao] = useState('')
+  const [cpfProcuradorSessao, setCpfProcuradorSessao] = useState('')
 
   // Carregar dados
   const carregarDados = async (delibId?: string) => {
@@ -1001,6 +1008,9 @@ export const ListaPresencaPage: React.FC = () => {
     setRetroativoSessao(false)
     setJustificativaSessao('')
     setDataHoraSessao('')
+    setFormaSessao('presencial')
+    setNomeProcuradorSessao('')
+    setCpfProcuradorSessao('')
     setModalSessaoAberto(true)
   }
 
@@ -1016,6 +1026,25 @@ export const ListaPresencaPage: React.FC = () => {
     }
     setSalvandoSessao(true)
     try {
+      // v0.0.388: por procuração, valida nome (≥3) e CPF (padrão brasileiro)
+      const porProcuracao = formaSessao === 'procuracao'
+      const nomeProc = nomeProcuradorSessao.trim()
+      if (porProcuracao && nomeProc.length < 3) {
+        toast({
+          title: 'Nome do procurador(a) obrigatório',
+          description: 'Informe o nome de quem representa a unidade.',
+          variant: 'destructive',
+        })
+        return
+      }
+      if (porProcuracao && !validarCpf(cpfProcuradorSessao)) {
+        toast({
+          title: 'CPF do procurador(a) inválido',
+          description: MSG_CPF_INVALIDO,
+          variant: 'destructive',
+        })
+        return
+      }
       // datetime-local → ISO local (sem conversão de fuso: horário de Brasília)
       const dataHoraIso = dataHoraSessao ? new Date(dataHoraSessao).toISOString() : undefined
       const resp = await api.registrarPresencaEmSessao({
@@ -1025,6 +1054,9 @@ export const ListaPresencaPage: React.FC = () => {
         retroativo: retroativoSessao,
         justificativa: retroativoSessao ? justificativaSessao.trim() : '',
         dataHoraComparecimento: dataHoraIso,
+        forma: formaSessao,
+        nomeProcurador: porProcuracao ? nomeProc : undefined,
+        cpfProcurador: porProcuracao ? limparCpf(cpfProcuradorSessao) : undefined,
       })
       toast({
         title: 'Presença registrada',
@@ -1872,7 +1904,7 @@ export const ListaPresencaPage: React.FC = () => {
                             v0.0.237: nome+CPF em UMA linha só (whitespace-nowrap),
                             sem quebra; overflow extremo corta, nunca quebra. */}
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
-                          {pres?.forma === 'procuracao' ? (
+                          {pres && (pres.forma === 'procuracao' || pres.nome_procurador) ? (
                             <div className="min-w-0">
                               <span
                                 className="whitespace-nowrap"
@@ -2124,6 +2156,12 @@ export const ListaPresencaPage: React.FC = () => {
         onJustificativaChange={setJustificativaSessao}
         dataHora={dataHoraSessao}
         onDataHoraChange={setDataHoraSessao}
+        forma={formaSessao}
+        onFormaChange={setFormaSessao}
+        nomeProcurador={nomeProcuradorSessao}
+        onNomeProcuradorChange={setNomeProcuradorSessao}
+        cpfProcurador={cpfProcuradorSessao}
+        onCpfProcuradorChange={setCpfProcuradorSessao}
         salvando={salvandoSessao}
         onConfirmar={handleConfirmarPresencaSessao}
       />

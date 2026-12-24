@@ -98,6 +98,9 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
   const retroativo = !!body.retroativo
   const justificativa = ((body.justificativa || '') + '').trim()
   const dataHoraComparecimento = (body.dataHoraComparecimento || '').trim()
+  const forma = (body.forma || 'presencial') + '' === 'procuracao' ? 'procuracao' : 'presencial'
+  const nomeProcurador = ((body.nomeProcurador || '') + '').trim().substring(0, 200)
+  const cpfProcurador = ((body.cpfProcurador || '') + '').replace(/\D/g, '').substring(0, 11)
 
   // ---------- validações ----------
   if (!deliberacaoId || !unidadeId || !sessaoId) {
@@ -201,8 +204,26 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
   const novo = new Record(presCol)
   novo.set('deliberacao', deliberacaoId)
   novo.set('unidade', unidadeId)
-  novo.set('tipo', 'presencial')
+  novo.set('tipo', forma === 'procuracao' ? 'procuracao' : 'presencial')
   novo.set('sessao', sessaoId)
+  if (forma === 'procuracao') {
+    if (nomeProcurador.length < 3) {
+      return e.json(400, {
+        success: false,
+        message: 'Nome do(a) procurador(a) é obrigatório (mínimo 3 caracteres).',
+        codigo: 'NOME_PROCURADOR_OBRIGATORIO',
+      })
+    }
+    if (cpfProcurador.length !== 11) {
+      return e.json(400, {
+        success: false,
+        message: 'CPF do(a) procurador(a) inválido ou incompleto.',
+        codigo: 'CPF_PROCURADOR_INVALIDO',
+      })
+    }
+    novo.set('procurador_nome', nomeProcurador)
+    novo.set('procurador_documento', cpfProcurador)
+  }
   novo.set('data_hora', dataHoraComparecimento || agora)
   if (dataHoraComparecimento) {
     novo.set('entrada_em', dataHoraComparecimento)
@@ -244,6 +265,9 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
       (dataHoraComparecimento
         ? ' — comparecimento informado: ' + dataHoraComparecimento
         : ' — comparecimento: ' + agora) +
+      (forma === 'procuracao'
+        ? ' — REPRESENTADA POR PROCURADOR: ' + nomeProcurador + ' (CPF ' + cpfProcurador + ')'
+        : '') +
       (presencaAnterior
         ? ' — presença anterior desta unidade mantida intacta (id ' +
           presencaAnterior.id +

@@ -1662,6 +1662,11 @@ export const api = {
     retroativo: boolean
     justificativa: string
     dataHoraComparecimento?: string
+    /** Forma do comparecimento: presencial (padrão) ou por procuração */
+    forma?: 'presencial' | 'procuracao'
+    /** Por procuração: nome e CPF de quem representa a unidade */
+    nomeProcurador?: string
+    cpfProcurador?: string
   }): Promise<{ presencaId: string; retroativo: boolean; message: string }> {
     return pb.send('/backend/v1/presencas/registrar-sessao', {
       method: 'POST',
