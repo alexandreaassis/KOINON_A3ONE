@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T21:26:24.885Z",
+  "generatedAt": "2026-12-24T21:50:46.131Z",
   "collections": [
     {
       "name": "users",
@@ -1042,7 +1042,8 @@
             "presenca_remota_intervalo_removida",
             "presenca_vinculada_sessao",
             "presenca_presencial_revinculada",
-            "presenca_presencial_reativada"
+            "presenca_presencial_reativada",
+            "presenca_corrigida"
           ]
         },
         {
