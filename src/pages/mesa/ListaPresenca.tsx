@@ -95,6 +95,26 @@ import type { FormaPresencaSessao } from '@/components/mesa/ModalRegistrarPresen
 import { limparCpf } from '@/lib/cpf'
 import { Textarea } from '@/components/ui/textarea'
 
+/**
+ * v0.0.389: dados de procurador em QUALQUER registro de presença —
+ * presencas_assinatura usa nome_procurador/cpf_procurador; presencas
+ * (presença por sessão, fluxo "Registrar presença em sessão") usa
+ * procurador_nome/procurador_documento (nomenclatura distinta — nunca trocar).
+ */
+type DadosProcurador = { nome?: string; cpf?: string }
+const dadosProcuradorDePresenca = (p?: PresencaQualquer | null): DadosProcurador => {
+  if (!p) return {}
+  const nome =
+    ('nome_procurador' in p && p.nome_procurador?.trim()) ||
+    ('procurador_nome' in p && p.procurador_nome?.trim()) ||
+    ''
+  const cpf =
+    ('cpf_procurador' in p && p.cpf_procurador) ||
+    ('procurador_documento' in p && p.procurador_documento) ||
+    ''
+  return { nome: nome || undefined, cpf: cpf || undefined }
+}
+
 export const ListaPresencaPage: React.FC = () => {
   const navigate = useNavigate()
   const { nomeCondominio, logoUrl, rotuloUnidade } = useCondoConfig()
@@ -1118,7 +1138,20 @@ export const ListaPresencaPage: React.FC = () => {
                       )?.tipo) || 'Ausente'
         // Placeholder "Condômino Apto NNNN" não entra como nome na impressão limpa.
         const nome = pres?.nome || nomesTitulares[u.id] || ''
-        const proc = pres?.nome_procurador || ''
+        // v0.0.389: procurador de presença por sessão (presencas: procurador_nome/
+        // procurador_documento) também entra — com sessão, presFiltrada pode ser
+        // registro de presencas; sem sessão, a presença legada da unidade.
+        const procDe =
+          pres ||
+          (sessaoSelecionada
+            ? presFiltrada && !('forma' in presFiltrada)
+              ? presFiltrada
+              : undefined
+            : presencasAntigas.find(
+                (p) => p.unidade === u.id && p.tipo !== 'remota_intervalo_removida',
+              ))
+        const procDados = dadosProcuradorDePresenca(procDe)
+        const proc = procDados.nome || ''
         // v0.0.344: DUAS linhas na célula Nome — presente: nome em cima e CPF
         // embaixo; ausente: nome em cima e "Cadastrado" embaixo.
         const celulaNome = pres
@@ -1144,7 +1177,7 @@ export const ListaPresencaPage: React.FC = () => {
         <td ${ESTILO_CELULA_UNIDADE}>${esc(formatarApenasNumeroUnidade(u.identificador))}${u.bloco ? `<span style="font-size:8px;font-weight:normal;color:#5C6B7A;display:inline;"> ${esc(u.bloco.replace(/^Bloco\s+/i, 'Bl. '))}</span>` : ''}</td>
         <td ${ESTILO_CELULA_NOME}>${celulaNome}</td>
         <td ${ESTILO_CELULA_CENTRO}>${esc(forma)}</td>
-        <td ${ESTILO_CELULA_PROCURADOR}>${esc(proc)}${pres?.cpf_procurador ? `<span style="font-size:9px;color:#5C6B7A;display:inline;"> — CPF: ${esc(formatarCpf(pres.cpf_procurador))}</span>` : ''}</td>
+        <td ${ESTILO_CELULA_PROCURADOR}>${esc(proc)}${procDados.cpf ? `<span style="font-size:9px;color:#5C6B7A;display:inline;"> — CPF: ${esc(formatarCpf(procDados.cpf))}</span>` : ''}</td>
         <td ${ESTILO_CELULA_CENTRO}>${celulaAssinatura}</td>
       </tr>`
       })
@@ -1281,11 +1314,16 @@ export const ListaPresencaPage: React.FC = () => {
           nomeParticipante: (p ? p.nome : nomesTitulares[u.id]) || '—',
           cpfParticipante: assinada?.cpf || undefined,
           forma: p ? assinada?.forma || legada!.tipo || 'presencial' : 'ausente',
-          nomeProcurador: assinada?.nome_procurador
-            ? assinada.cpf_procurador
-              ? `${assinada.nome_procurador} — CPF: ${formatarCpf(assinada.cpf_procurador)}`
-              : assinada.nome_procurador
-            : undefined,
+          // v0.0.389: procurador de presença por sessão (presencas:
+          // procurador_nome/procurador_documento) entra como fonte alternativa
+          // ao presencas_assinatura (nome_procurador/cpf_procurador).
+          nomeProcurador: (() => {
+            const procAssinada = assinada ? dadosProcuradorDePresenca(assinada) : undefined
+            const procLegada = legada ? dadosProcuradorDePresenca(legada) : undefined
+            const nome = procAssinada?.nome || procLegada?.nome
+            const cpf = procAssinada?.cpf || procLegada?.cpf
+            return nome ? (cpf ? `${nome} — CPF: ${formatarCpf(cpf)}` : nome) : undefined
+          })(),
           dataHora: assinada?.data_hora_assinatura
             ? new Date(assinada.data_hora_assinatura).toLocaleString('pt-BR')
             : legada?.data_hora
@@ -1797,6 +1835,10 @@ export const ListaPresencaPage: React.FC = () => {
                     const estaPresente = !!pres || !!presLegada
                     const numeroUnidade = formatarApenasNumeroUnidade(u.identificador)
                     const descricaoUnidade = obterDescricaoCompletaUnidade(u)
+                    // v0.0.389: procurador também da presença por sessão (presencas:
+                    // procurador_nome/procurador_documento) e do legado — não só de
+                    // presencas_assinatura (nome_procurador/cpf_procurador).
+                    const procDados = dadosProcuradorDePresenca(pres || presLegada)
 
                     return (
                       <tr
@@ -1904,19 +1946,19 @@ export const ListaPresencaPage: React.FC = () => {
                             v0.0.237: nome+CPF em UMA linha só (whitespace-nowrap),
                             sem quebra; overflow extremo corta, nunca quebra. */}
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
-                          {pres && (pres.forma === 'procuracao' || pres.nome_procurador) ? (
+                          {pres && procDados?.nome ? (
                             <div className="min-w-0">
                               <span
                                 className="whitespace-nowrap"
-                                title={`Procurador: ${pres.nome_procurador}`}
+                                title={`Procurador: ${procDados.nome}`}
                               >
                                 <span className="font-semibold text-[#12314F]">
-                                  {pres.nome_procurador}
+                                  {procDados.nome}
                                 </span>
-                                {pres.cpf_procurador && (
+                                {procDados.cpf && (
                                   <span className="text-[10px] text-[#5C6B7A] font-mono">
                                     {' '}
-                                    — CPF: {formatarCpf(pres.cpf_procurador)}
+                                    — CPF: {formatarCpf(procDados.cpf)}
                                   </span>
                                 )}
                               </span>
