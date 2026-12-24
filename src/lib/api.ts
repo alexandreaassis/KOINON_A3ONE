@@ -1648,6 +1648,28 @@ export const api = {
   },
 
   /**
+   * Registra presença presencial por SESSÃO (art. 1.353 — sessões permanentes),
+   * via hook oficial presenca_registrar_sessao.js. Cria um NOVO registro com
+   * `sessao` vinculada (índice único deliberacao+unidade+sessao, migration 0087
+   * permite um registro por sessão). Lançamento retroativo (sessão encerrada)
+   * exige justificativa — gravada no evento de auditoria encadeado
+   * 'presenca_vinculada_sessao'. Presença anterior da unidade fica intacta.
+   */
+  async registrarPresencaEmSessao(payload: {
+    deliberacaoId: string
+    unidadeId: string
+    sessaoId: string
+    retroativo: boolean
+    justificativa: string
+    dataHoraComparecimento?: string
+  }): Promise<{ presencaId: string; retroativo: boolean; message: string }> {
+    return pb.send('/backend/v1/presencas/registrar-sessao', {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
+  /**
    * Remove uma presença INDEVIDA de uma deliberação em votação (caso: credenciamento
    * cancelado após voto de teste). Rota da Mesa via hook presenca_remover.js, que
    * recusa após APURADA/PUBLICADA e grava o evento 'presenca_removida' na auditoria.

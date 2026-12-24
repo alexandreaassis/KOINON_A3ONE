@@ -1,0 +1,219 @@
+import React, { useMemo } from 'react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Textarea } from '@/components/ui/textarea'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { AlertTriangle, Loader2 } from 'lucide-react'
+import { formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
+import { janelaSessaoTextoCurto, tituloCurtoSessao } from '@/lib/listaPresencaSessoes'
+
+export interface SessaoDialogo {
+  id: string
+  numero?: number
+  titulo?: string
+  status: string
+  abertura_em?: string
+  encerramento_em?: string
+}
+
+export interface ModalRegistrarPresencaSessaoProps {
+  aberto: boolean
+  onOpenChange: (aberto: boolean) => void
+  sessoes: SessaoDialogo[]
+  sessaoId: string
+  onSessaoChange: (id: string) => void
+  unidades: {
+    id: string
+    identificador?: string | null
+    bloco?: string | null
+    tipo_unidade?: string | null
+  }[]
+  unidadeId: string
+  onUnidadeChange: (id: string) => void
+  retroativo: boolean
+  onRetroativoChange: (v: boolean) => void
+  justificativa: string
+  onJustificativaChange: (v: string) => void
+  dataHora: string
+  onDataHoraChange: (v: string) => void
+  salvando: boolean
+  onConfirmar: () => void
+}
+
+/**
+ * Modal "Registrar presença em sessão" (art. 1.353 CC — sessões permanentes).
+ * Fluxo OFICIAL de lançamento de presença por sessão, inclusive RETROATIVO
+ * (sessão encerrada): checkbox + justificativa obrigatória + data/hora opcional
+ * do comparecimento. Auditoria encadeada 'presenca_vinculada_sessao' no hook.
+ */
+export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessaoProps> = ({
+  aberto,
+  onOpenChange,
+  sessoes,
+  sessaoId,
+  onSessaoChange,
+  unidades,
+  unidadeId,
+  onUnidadeChange,
+  retroativo,
+  onRetroativoChange,
+  justificativa,
+  onJustificativaChange,
+  dataHora,
+  onDataHoraChange,
+  salvando,
+  onConfirmar,
+}) => {
+  const sessao = useMemo(() => sessoes.find((s) => s.id === sessaoId) || null, [sessoes, sessaoId])
+  const sessaoEncerrada = !!sessao && (sessao.status === 'encerrada' || !!sessao.encerramento_em)
+
+  const podeSalvar =
+    !!sessaoId && !!unidadeId && (!retroativo || justificativa.trim().length >= 5) && !salvando
+
+  return (
+    <Dialog open={aberto} onOpenChange={(o) => !salvando && onOpenChange(o)}>
+      <DialogContent className="max-w-lg bg-white text-[#12314F]">
+        <DialogHeader>
+          <DialogTitle>Registrar presença em sessão</DialogTitle>
+          <DialogDescription>
+            Lança a presença presencial de uma unidade numa sessão da assembleia — inclusive depois
+            do encerramento (lançamento retroativo, sempre com justificativa auditada).
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-4 py-2">
+          <div className="grid gap-1.5">
+            <Label htmlFor="pr-sessao">Sessão</Label>
+            <Select value={sessaoId} onValueChange={onSessaoChange}>
+              <SelectTrigger id="pr-sessao" aria-label="Selecionar sessão">
+                <SelectValue placeholder="Selecione a sessão" />
+              </SelectTrigger>
+              <SelectContent>
+                {sessoes.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {tituloCurtoSessao(s as never)}
+                    {janelaSessaoTextoCurto(s as never)
+                      ? ` — ${janelaSessaoTextoCurto(s as never)}`
+                      : ''}
+                    {s.status === 'encerrada' ? ' (encerrada)' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="pr-unidade">Unidade</Label>
+            <Select value={unidadeId} onValueChange={onUnidadeChange}>
+              <SelectTrigger id="pr-unidade" aria-label="Selecionar unidade">
+                <SelectValue placeholder="Selecione a unidade" />
+              </SelectTrigger>
+              <SelectContent className="max-h-72">
+                {unidades.map((u) => (
+                  <SelectItem key={u.id} value={u.id}>
+                    {formatarUnidadeComBloco(u)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="rounded-[10px] border border-[#D5DCE5] bg-[#F8FAFC] p-3 grid gap-2.5">
+            <div className="flex items-start gap-2.5">
+              <Checkbox
+                id="pr-retroativo"
+                checked={retroativo}
+                onCheckedChange={(v) => onRetroativoChange(v === true)}
+                className="mt-0.5"
+              />
+              <div className="grid gap-0.5">
+                <Label htmlFor="pr-retroativo" className="text-[13px] font-semibold cursor-pointer">
+                  Lançamento retroativo
+                </Label>
+                <p className="text-xs text-[#5C6B7A]">
+                  Marque quando a sessão já estiver encerrada. O lançamento fica registrado na
+                  trilha de auditoria com a justificativa informada.
+                </p>
+              </div>
+            </div>
+
+            {retroativo && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="pr-justificativa">
+                  Justificativa <span className="text-destructive">*</span>
+                </Label>
+                <Textarea
+                  id="pr-justificativa"
+                  value={justificativa}
+                  onChange={(e) => onJustificativaChange(e.target.value)}
+                  rows={3}
+                  maxLength={1000}
+                  placeholder="Ex.: condômino compareceu presencialmente e o registro não foi lançado no momento."
+                  className="text-[13px]"
+                />
+                <p className="text-[11px] text-[#5C6B7A]">
+                  Mínimo de 5 caracteres. A justificativa vai para o evento de auditoria encadeado.
+                </p>
+              </div>
+            )}
+
+            {retroativo && (
+              <div className="grid gap-1.5">
+                <Label htmlFor="pr-datahora">Data/hora do comparecimento (opcional)</Label>
+                <Input
+                  id="pr-datahora"
+                  type="datetime-local"
+                  value={dataHora}
+                  onChange={(e) => onDataHoraChange(e.target.value)}
+                  className="text-[13px]"
+                />
+                <p className="text-[11px] text-[#5C6B7A]">
+                  Se vazio, grava o momento do lançamento. Use o horário real de Brasília.
+                </p>
+              </div>
+            )}
+
+            {!retroativo && sessaoEncerrada && (
+              <p className="text-xs text-amber-700 flex items-start gap-1.5">
+                <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                Esta sessão já está encerrada — para lançar nesta sessão, marque &quot;lançamento
+                retroativo&quot; e informe a justificativa.
+              </p>
+            )}
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>
+            Cancelar
+          </Button>
+          <Button onClick={onConfirmar} disabled={!podeSalvar}>
+            {salvando ? (
+              <>
+                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Registrando…
+              </>
+            ) : (
+              'Registrar presença'
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

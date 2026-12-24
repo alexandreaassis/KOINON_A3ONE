@@ -90,6 +90,8 @@ import {
   tituloCurtoSessao,
   type PresencaQualquer,
 } from '@/lib/listaPresencaSessoes'
+import { ModalRegistrarPresencaSessao } from '@/components/mesa/ModalRegistrarPresencaSessao'
+import { Textarea } from '@/components/ui/textarea'
 
 export const ListaPresencaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -156,6 +158,16 @@ export const ListaPresencaPage: React.FC = () => {
 
   // Protocolo "Impressão limpa (sem assinatura eletrônica)"
   const [tipoGeracao, setTipoGeracao] = useState<TipoGeracaoPdf>('padrao')
+
+  // v0.0.386: fluxo oficial de lançamento de presença POR SESSÃO (art. 1.353 CC),
+  // inclusive RETROATIVO (sessão encerrada) com checkbox + justificativa auditada.
+  const [modalSessaoAberto, setModalSessaoAberto] = useState(false)
+  const [sessaoIdSessao, setSessaoIdSessao] = useState('')
+  const [unidadeIdSessao, setUnidadeIdSessao] = useState('')
+  const [retroativoSessao, setRetroativoSessao] = useState(false)
+  const [justificativaSessao, setJustificativaSessao] = useState('')
+  const [dataHoraSessao, setDataHoraSessao] = useState('')
+  const [salvandoSessao, setSalvandoSessao] = useState(false)
 
   // Carregar dados
   const carregarDados = async (delibId?: string) => {
@@ -978,6 +990,65 @@ export const ListaPresencaPage: React.FC = () => {
     ? ` — sendo ${partesDesdobramento.join(', ')}`
     : ''
 
+  // v0.0.386: fluxo oficial — REGISTRAR PRESENÇA EM SESSÃO (inclusive retroativa).
+  // Grava via hook oficial (presenca_registrar_sessao.js) com evento de auditoria
+  // encadeado 'presenca_vinculada_sessao' e justificativa do operador. Nada é
+  // inserido fora do fluxo da UI.
+  const abrirModalRegistrarSessao = () => {
+    // Pré-seleciona a sessão do filtro (se houver) e limpa o formulário
+    setSessaoIdSessao(sessaoSelecionada?.id || '')
+    setUnidadeIdSessao('')
+    setRetroativoSessao(false)
+    setJustificativaSessao('')
+    setDataHoraSessao('')
+    setModalSessaoAberto(true)
+  }
+
+  const handleConfirmarPresencaSessao = async () => {
+    if (!deliberacaoAtiva || !sessaoIdSessao || !unidadeIdSessao) return
+    if (retroativoSessao && justificativaSessao.trim().length < 5) {
+      toast({
+        title: 'Justificativa obrigatória',
+        description: 'Descreva em pelo menos 5 caracteres o motivo do lançamento retroativo.',
+        variant: 'destructive',
+      })
+      return
+    }
+    setSalvandoSessao(true)
+    try {
+      // datetime-local → ISO local (sem conversão de fuso: horário de Brasília)
+      const dataHoraIso = dataHoraSessao ? new Date(dataHoraSessao).toISOString() : undefined
+      const resp = await api.registrarPresencaEmSessao({
+        deliberacaoId: deliberacaoAtiva.id,
+        unidadeId: unidadeIdSessao,
+        sessaoId: sessaoIdSessao,
+        retroativo: retroativoSessao,
+        justificativa: retroativoSessao ? justificativaSessao.trim() : '',
+        dataHoraComparecimento: dataHoraIso,
+      })
+      toast({
+        title: 'Presença registrada',
+        description:
+          resp?.message ||
+          (retroativoSessao
+            ? 'Lançamento retroativo gravado com justificativa auditada.'
+            : 'Presença vinculada à sessão com sucesso.'),
+      })
+      setModalSessaoAberto(false)
+      // Recarrega presenças para refletir o novo registro da sessão
+      await carregarDados(deliberacaoAtiva.id)
+      if (sessaoIdSessao) setSessaoFiltro(sessaoIdSessao)
+    } catch (err: any) {
+      toast({
+        title: 'Não foi possível registrar a presença',
+        description: getErrorMessage(err) || 'Tente novamente em instantes.',
+        variant: 'destructive',
+      })
+    } finally {
+      setSalvandoSessao(false)
+    }
+  }
+
   // Imprimir Documento A4 — protocolo "Impressão limpa (sem assinatura eletrônica)"
   const handleImprimirA4 = () => {
     if (tipoGeracao !== 'impressao_limpa') {
@@ -1444,6 +1515,19 @@ export const ListaPresencaPage: React.FC = () => {
               ))}
             </SelectContent>
           </Select>
+        )}
+        {/* v0.0.386: fluxo oficial de lançamento de presença por sessão —
+            inclusive retroativo (sessão encerrada) com justificativa auditada */}
+        {sessoes.length > 0 && deliberacaoAtiva && (
+          <Button
+            type="button"
+            size="sm"
+            onClick={abrirModalRegistrarSessao}
+            className="text-[11px] h-8 px-2.5 bg-[#12314F] hover:bg-[#0D2740] text-white rounded-[8px]"
+            title="Registrar presença presencial numa sessão, inclusive retroativa"
+          >
+            <UserCheck className="h-3.5 w-3.5 mr-1" /> Registrar presença em sessão
+          </Button>
         )}
         <div className="relative flex-1 max-w-sm">
           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-[#5C6B7A]" />
@@ -2022,6 +2106,27 @@ export const ListaPresencaPage: React.FC = () => {
           onConfirmar={handleConfirmarAssinaturaMesa}
         />
       )}
+
+      {/* v0.0.386: Modal Registrar Presença em Sessão (art. 1.353, retroativo
+          com justificativa) — fluxo oficial, hook presenca_registrar_sessao.js */}
+      <ModalRegistrarPresencaSessao
+        aberto={modalSessaoAberto}
+        onOpenChange={setModalSessaoAberto}
+        sessoes={sessoes}
+        sessaoId={sessaoIdSessao}
+        onSessaoChange={setSessaoIdSessao}
+        unidades={unidades}
+        unidadeId={unidadeIdSessao}
+        onUnidadeChange={setUnidadeIdSessao}
+        retroativo={retroativoSessao}
+        onRetroativoChange={setRetroativoSessao}
+        justificativa={justificativaSessao}
+        onJustificativaChange={setJustificativaSessao}
+        dataHora={dataHoraSessao}
+        onDataHoraChange={setDataHoraSessao}
+        salvando={salvandoSessao}
+        onConfirmar={handleConfirmarPresencaSessao}
+      />
 
       {/* Modal ZapSign: links individuais por signatário (mesmo padrão do edital) */}
       <ModalZapsignLinks

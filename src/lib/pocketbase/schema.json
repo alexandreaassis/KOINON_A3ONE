@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T20:05:09.053Z",
+  "generatedAt": "2026-12-24T20:26:48.153Z",
   "collections": [
     {
       "name": "users",
@@ -653,7 +653,8 @@
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_presencas_delib_unidade ON presencas (deliberacao, unidade)"
+        "CREATE UNIQUE INDEX idx_presencas_delib_unidade ON presencas (deliberacao, unidade)",
+        "CREATE UNIQUE INDEX `idx_presencas_delib_unidade_sessao` ON `presencas` (deliberacao, unidade, sessao)"
       ]
     },
     {
