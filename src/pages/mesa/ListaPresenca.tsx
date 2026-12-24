@@ -58,6 +58,7 @@ import {
   BookOpen,
   PenLine,
   UserCheck,
+  PencilLine,
   CheckCircle2,
   FileText,
   AlertTriangle,
@@ -195,6 +196,13 @@ export const ListaPresencaPage: React.FC = () => {
   const [formaSessao, setFormaSessao] = useState<FormaPresencaSessao>('presencial')
   const [nomeProcuradorSessao, setNomeProcuradorSessao] = useState('')
   const [cpfProcuradorSessao, setCpfProcuradorSessao] = useState('')
+  // v0.0.392: modo EDIÇÃO do modal — corrige presença existente (unidade+sessão)
+  // via hook oficial presenca_corrigir.js (UPDATE in place, auditoria encadeada).
+  const [correcaoEmEdicao, setCorrecaoEmEdicao] = useState<{
+    presencaId: string
+    unidadeId: string
+    sessaoId: string
+  } | null>(null)
 
   // Carregar dados
   const carregarDados = async (delibId?: string) => {
@@ -857,14 +865,11 @@ export const ListaPresencaPage: React.FC = () => {
     ].filter((n) => n.trim().length > 0)
     const maior = candidatos.reduce((m, n) => (n.length > m.length ? n : m), '')
     if (!maior) return LARGURAS_PADRAO.procuracao
-    const temCpf =
-      presencasAssinadas.some(
-        (p) => p.forma === 'procuracao' && p.nome_procurador === maior && !!p.cpf_procurador,
-      ) || presencasAntigas.some((p) => p.procurador_nome === maior && !!p.procurador_documento)
-    const linhaCompleta = temCpf ? `${maior} — CPF: 000.000.000-00` : maior
-    const ideal = Math.ceil(medirTextoPx(linhaCompleta)) + 26
+    // v0.0.392: nome e CPF agora são DUAS linhas (nome em cima, CPF embaixo) —
+    // a coluna mede o NOME PURO, nunca a linha antiga "Nome — CPF: ...".
+    const ideal = Math.ceil(medirTextoPx(maior)) + 26
     return Math.min(480, Math.max(LARGURAS_MINIMAS.procuracao, ideal))
-  }, [presencasAssinadas])
+  }, [presencasAssinadas, presencasAntigas])
 
   const [largurasAplicadas, setLargurasAplicadas] = useState<Record<string, number>>(() =>
     sanearLarguras(largurasColunas),
@@ -941,8 +946,11 @@ export const ListaPresencaPage: React.FC = () => {
   // pela largura fixa da coluna (table-layout:fixed), nunca quebra por padrão.
   // v0.0.341: cabeçalho Procurador(a) SEMPRE completo e legível (nowrap, sem
   // encolher) mesmo com a coluna recolhida a 72px.
+  // v0.0.392: célula Procurador(a) da impressão limpa em DUAS linhas (nome em
+  // cima, CPF embaixo em mono 9px) — nome quebra se exceder a coluna; a segunda
+  // linha nunca estica a célula (mesmo padrão da célula Nome, v0.0.344).
   const ESTILO_CELULA_PROCURADOR =
-    'style="padding:6px 8px;border:1px solid #D5DCE5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"'
+    'style="padding:6px 8px;border:1px solid #D5DCE5;word-break:break-word;overflow-wrap:anywhere;"'
   const ESTILO_TH_PROCURADOR = 'style="white-space:nowrap;overflow:hidden;"'
 
   // Utilitário para extrair apenas a numeração da unidade
@@ -1039,6 +1047,41 @@ export const ListaPresencaPage: React.FC = () => {
     setFormaSessao('presencial')
     setNomeProcuradorSessao('')
     setCpfProcuradorSessao('')
+    setCorrecaoEmEdicao(null)
+    setModalSessaoAberto(true)
+  }
+
+  // v0.0.392: abrir o modal em modo EDIÇÃO — dados atuais pré-carregados (forma,
+  // procurador nome/CPF), justificativa vazia; grava via hook presenca_corrigir.js
+  // (UPDATE in place, auditoria encadeada) — nunca novo registro.
+  const abrirModalCorrigirPresenca = (unidadeId: string, sessaoId: string) => {
+    const presFiltrada = presencaFiltrada.get(unidadeId)
+    if (!presFiltrada) return
+    if (!('forma' in presFiltrada)) {
+      toast({
+        title: 'Correção não disponível',
+        description:
+          'Presenças do fluxo antigo (assinatura em papel) não são corrigíveis por aqui.',
+        variant: 'destructive',
+      })
+      return
+    }
+    const procDados = dadosProcuradorDePresenca(presFiltrada)
+    const formaAtual: FormaPresencaSessao =
+      presFiltrada.forma === 'procuracao' ? 'procuracao' : 'presencial'
+    setSessaoIdSessao(sessaoId)
+    setUnidadeIdSessao(unidadeId)
+    setFormaSessao(formaAtual)
+    setNomeProcuradorSessao(procDados.nome || '')
+    setCpfProcuradorSessao(procDados.cpf ? formatarCpf(procDados.cpf) : '')
+    setRetroativoSessao(false)
+    setJustificativaSessao('')
+    setDataHoraSessao('')
+    setCorrecaoEmEdicao({
+      presencaId: presFiltrada.id,
+      unidadeId,
+      sessaoId,
+    })
     setModalSessaoAberto(true)
   }
 
@@ -1073,28 +1116,53 @@ export const ListaPresencaPage: React.FC = () => {
         })
         return
       }
-      // datetime-local → ISO local (sem conversão de fuso: horário de Brasília)
-      const dataHoraIso = dataHoraSessao ? new Date(dataHoraSessao).toISOString() : undefined
-      const resp = await api.registrarPresencaEmSessao({
-        deliberacaoId: deliberacaoAtiva.id,
-        unidadeId: unidadeIdSessao,
-        sessaoId: sessaoIdSessao,
-        retroativo: retroativoSessao,
-        justificativa: retroativoSessao ? justificativaSessao.trim() : '',
-        dataHoraComparecimento: dataHoraIso,
-        forma: formaSessao,
-        nomeProcurador: porProcuracao ? nomeProc : undefined,
-        cpfProcurador: porProcuracao ? limparCpf(cpfProcuradorSessao) : undefined,
-      })
-      toast({
-        title: 'Presença registrada',
-        description:
-          resp?.message ||
-          (retroativoSessao
-            ? 'Lançamento retroativo gravado com justificativa auditada.'
-            : 'Presença vinculada à sessão com sucesso.'),
-      })
+      if (correcaoEmEdicao) {
+        // v0.0.392: correção — justificativa sempre obrigatória; UPDATE in place
+        // via hook oficial presenca_corrigir.js (auditoria 'presenca_corrigida')
+        if (justificativaSessao.trim().length < 5) {
+          toast({
+            title: 'Justificativa obrigatória',
+            description: 'Descreva em pelo menos 5 caracteres o motivo da correção.',
+            variant: 'destructive',
+          })
+          return
+        }
+        const resp = await api.corrigirPresenca({
+          presencaId: correcaoEmEdicao.presencaId,
+          forma: formaSessao,
+          nomeProcurador: porProcuracao ? nomeProc : '',
+          cpfProcurador: porProcuracao ? limparCpf(cpfProcuradorSessao) : '',
+          justificativa: justificativaSessao.trim(),
+        })
+        toast({
+          title: 'Presença corrigida',
+          description: resp?.message || 'Registro atualizado com justificativa auditada.',
+        })
+      } else {
+        // datetime-local → ISO local (sem conversão de fuso: horário de Brasília)
+        const dataHoraIso = dataHoraSessao ? new Date(dataHoraSessao).toISOString() : undefined
+        const resp = await api.registrarPresencaEmSessao({
+          deliberacaoId: deliberacaoAtiva.id,
+          unidadeId: unidadeIdSessao,
+          sessaoId: sessaoIdSessao,
+          retroativo: retroativoSessao,
+          justificativa: retroativoSessao ? justificativaSessao.trim() : '',
+          dataHoraComparecimento: dataHoraIso,
+          forma: formaSessao,
+          nomeProcurador: porProcuracao ? nomeProc : undefined,
+          cpfProcurador: porProcuracao ? limparCpf(cpfProcuradorSessao) : undefined,
+        })
+        toast({
+          title: 'Presença registrada',
+          description:
+            resp?.message ||
+            (retroativoSessao
+              ? 'Lançamento retroativo gravado com justificativa auditada.'
+              : 'Presença vinculada à sessão com sucesso.'),
+        })
+      }
       setModalSessaoAberto(false)
+      setCorrecaoEmEdicao(null)
       // Recarrega presenças para refletir o novo registro da sessão
       await carregarDados(deliberacaoAtiva.id)
       if (sessaoIdSessao) setSessaoFiltro(sessaoIdSessao)
@@ -1185,7 +1253,7 @@ export const ListaPresencaPage: React.FC = () => {
         <td ${ESTILO_CELULA_UNIDADE}>${esc(formatarApenasNumeroUnidade(u.identificador))}${u.bloco ? `<span style="font-size:8px;font-weight:normal;color:#5C6B7A;display:inline;"> ${esc(u.bloco.replace(/^Bloco\s+/i, 'Bl. '))}</span>` : ''}</td>
         <td ${ESTILO_CELULA_NOME}>${celulaNome}</td>
         <td ${ESTILO_CELULA_CENTRO}>${esc(forma)}</td>
-        <td ${ESTILO_CELULA_PROCURADOR}>${esc(proc)}${procDados.cpf ? `<span style="font-size:9px;color:#5C6B7A;display:inline;"> — CPF: ${esc(formatarCpf(procDados.cpf))}</span>` : ''}</td>
+        <td ${ESTILO_CELULA_PROCURADOR}>${proc ? esc(proc) : '&nbsp;'}${procDados.cpf ? `<br /><span style="font-size:9px;color:#5C6B7A;font-family:monospace;">CPF: ${esc(formatarCpf(procDados.cpf))}</span>` : ''}</td>
         <td ${ESTILO_CELULA_CENTRO}>${celulaAssinatura}</td>
       </tr>`
       })
@@ -1325,12 +1393,18 @@ export const ListaPresencaPage: React.FC = () => {
           // v0.0.389: procurador de presença por sessão (presencas:
           // procurador_nome/procurador_documento) entra como fonte alternativa
           // ao presencas_assinatura (nome_procurador/cpf_procurador).
+          // v0.0.393: nome e CPF separados — o PDF monta DUAS linhas
+          // (nome em cima, CPF embaixo); largura mede só o nome puro.
           nomeProcurador: (() => {
             const procAssinada = assinada ? dadosProcuradorDePresenca(assinada) : undefined
             const procLegada = legada ? dadosProcuradorDePresenca(legada) : undefined
-            const nome = procAssinada?.nome || procLegada?.nome
+            return procAssinada?.nome || procLegada?.nome
+          })(),
+          cpfProcurador: (() => {
+            const procAssinada = assinada ? dadosProcuradorDePresenca(assinada) : undefined
+            const procLegada = legada ? dadosProcuradorDePresenca(legada) : undefined
             const cpf = procAssinada?.cpf || procLegada?.cpf
-            return nome ? (cpf ? `${nome} — CPF: ${formatarCpf(cpf)}` : nome) : undefined
+            return cpf ? formatarCpf(cpf) : undefined
           })(),
           dataHora: assinada?.data_hora_assinatura
             ? new Date(assinada.data_hora_assinatura).toLocaleString('pt-BR')
@@ -1916,6 +1990,27 @@ export const ListaPresencaPage: React.FC = () => {
 
                         {/* 3. Situação de Presença */}
                         <td className="p-2 border-r border-[#D5DCE5] text-center">
+                          {/* v0.0.393: fluxo oficial de correção — só quando existe
+                              presença na sessão filtrada; abre o modal em modo
+                              edição com os dados atuais pré-carregados */}
+                          {presencaFiltrada.has(u.id) && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                const sId = presencaFiltrada.get(u.id)?.sessao
+                                  ? presencaFiltrada.get(u.id)!.sessao!
+                                  : sessaoSelecionada?.id || ''
+                                abrirModalCorrigirPresenca(u.id, sId)
+                              }}
+                              disabled={!sessaoSelecionada}
+                              className="print:hidden text-[10px] h-6 px-2 mb-1 text-[#5C6B7A] hover:text-[#12314F] hover:bg-[#F1F4F8]"
+                              title="Corrigir forma/procurador desta presença (UPDATE auditado)"
+                            >
+                              <PencilLine className="h-3 w-3 mr-1" /> Corrigir presença
+                            </Button>
+                          )}
                           {pres ? (
                             <Badge
                               variant="outline"
@@ -1956,20 +2051,18 @@ export const ListaPresencaPage: React.FC = () => {
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
                           {procDados?.nome ? (
                             <div className="min-w-0">
+                              {/* v0.0.392: DUAS linhas — nome em cima, CPF embaixo */}
                               <span
-                                className="whitespace-nowrap"
-                                title={`Procurador: ${procDados.nome}`}
+                                className="text-[#12314F] block truncate font-medium"
+                                title={procDados.nome}
                               >
-                                <span className="font-semibold text-[#12314F]">
-                                  {procDados.nome}
-                                </span>
-                                {procDados.cpf && (
-                                  <span className="text-[10px] text-[#5C6B7A] font-mono">
-                                    {' '}
-                                    — CPF: {formatarCpf(procDados.cpf)}
-                                  </span>
-                                )}
+                                {procDados.nome}
                               </span>
+                              {procDados.cpf && (
+                                <span className="text-[10px] text-[#5C6B7A] font-mono block whitespace-nowrap">
+                                  CPF: {formatarCpf(procDados.cpf)}
+                                </span>
+                              )}
                               {pres?.procuracao_arquivo && (
                                 <a
                                   href={pb.files.getURL(pres, pres.procuracao_arquivo)}
@@ -2193,7 +2286,10 @@ export const ListaPresencaPage: React.FC = () => {
           com justificativa) — fluxo oficial, hook presenca_registrar_sessao.js */}
       <ModalRegistrarPresencaSessao
         aberto={modalSessaoAberto}
-        onOpenChange={setModalSessaoAberto}
+        onOpenChange={(aberto) => {
+          setModalSessaoAberto(aberto)
+          if (!aberto) setCorrecaoEmEdicao(null)
+        }}
         sessoes={sessoes}
         sessaoId={sessaoIdSessao}
         onSessaoChange={setSessaoIdSessao}
@@ -2214,6 +2310,7 @@ export const ListaPresencaPage: React.FC = () => {
         onCpfProcuradorChange={setCpfProcuradorSessao}
         salvando={salvandoSessao}
         onConfirmar={handleConfirmarPresencaSessao}
+        modoEdicao={!!correcaoEmEdicao}
       />
 
       {/* Modal ZapSign: links individuais por signatário (mesmo padrão do edital) */}

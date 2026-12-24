@@ -22,6 +22,8 @@ export interface LinhaPresencaPdf {
   cpfParticipante?: string
   forma: string
   nomeProcurador?: string
+  /** v0.0.393: CPF do procurador — segunda linha da célula Procurador(a) no PDF ZapSign */
+  cpfProcurador?: string
   dataHora: string
   /** v0.0.343: momento do VOTO do participante remoto (comprovante) — Registro */
   momentoVoto?: string
@@ -202,6 +204,8 @@ export const gerarPdfListaPresencaBytes = async (
   // procuradores recolhe pela MEDIDA REAL do cabeçalho "Procurador(a)" (bold,
   // 8.5pt, via getTextWidth) + padding — nunca 0 e nunca valor fixo: o título
   // inteiro fica legível em qualquer fonte/ambiente (v0.0.342).
+  // v0.0.393: célula Procurador(a) em DUAS linhas (nome em cima, CPF embaixo) —
+  // a largura mede o NOME PURO (nunca "Nome — CPF: ..." concatenado).
   const larguraProcurador = ((): number => {
     doc.setFont('helvetica', 'bold')
     doc.setFontSize(8.5)
@@ -211,7 +215,7 @@ export const gerarPdfListaPresencaBytes = async (
       '',
     )
     if (!maior) return Math.ceil((larguraCabecalho + 5) * 10) / 10
-    doc.setFont('helvetica', 'normal')
+    doc.setFont('helvetica', 'bold')
     const larguraTexto = doc.getTextWidth(maior)
     return Math.min(
       85,
@@ -332,12 +336,32 @@ export const gerarPdfListaPresencaBytes = async (
     doc.setTextColor(...corTexto)
     doc.text(rotuloForma(linha.forma), MARGEM_LATERAL + colUnidade + colNome + 2, yCentro(y))
     if (linha.forma === 'procuracao' && linha.nomeProcurador) {
+      // v0.0.393: DUAS linhas — nome em cima, CPF embaixo (7pt, mono não
+      // disponível no core: helvetica menor e cinza, mesmo padrão da célula Nome)
+      doc.setTextColor(...corTexto)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(8.5)
+      doc.text(
+        ajustarTextoLinha(doc, linha.nomeProcurador, colProcuradorFinal - 2, 'bold', 8.5, 8.5),
+        MARGEM_LATERAL + colUnidade + colNome + colForma + 2,
+        y + 5,
+      )
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(7)
       doc.setTextColor(100, 116, 139)
       doc.text(
-        ajustarTextoLinha(doc, linha.nomeProcurador, colProcuradorFinal - 2, 'normal', 8.5, 8.5),
+        ajustarTextoLinha(
+          doc,
+          linha.cpfProcurador ? `CPF: ${linha.cpfProcurador}` : '',
+          colProcuradorFinal - 2,
+          'normal',
+          7,
+          7,
+        ),
         MARGEM_LATERAL + colUnidade + colNome + colForma + 2,
-        yCentro(y),
+        y + 9.5,
       )
+      doc.setFontSize(8.5)
       doc.setTextColor(...corTexto)
     }
     // v0.0.343: coluna Registro — remotos recebem o MOMENTO DO VOTO (comprovante,
