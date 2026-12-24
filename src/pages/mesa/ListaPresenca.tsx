@@ -847,14 +847,20 @@ export const ListaPresencaPage: React.FC = () => {
   // completo da linha (nome + " — CPF: 000.000.000-00"), não só o nome — era
   // essa diferença que quebrava a célula em duas linhas.
   const larguraIdealProcuracao = useMemo(() => {
-    const candidatos = presencasAssinadas
-      .filter((p) => p.forma === 'procuracao')
-      .map((p) => p.nome_procurador || '')
+    // v0.0.390: procurador vindo de qualquer fonte — presencas_assinatura
+    // (nome_procurador) e presencas (procurador_nome, fluxo por sessão).
+    const candidatos = [
+      ...presencasAssinadas
+        .filter((p) => p.forma === 'procuracao')
+        .map((p) => p.nome_procurador || ''),
+      ...presencasAntigas.map((p) => p.procurador_nome || ''),
+    ].filter((n) => n.trim().length > 0)
     const maior = candidatos.reduce((m, n) => (n.length > m.length ? n : m), '')
     if (!maior) return LARGURAS_PADRAO.procuracao
-    const temCpf = presencasAssinadas.some(
-      (p) => p.forma === 'procuracao' && p.nome_procurador === maior && !!p.cpf_procurador,
-    )
+    const temCpf =
+      presencasAssinadas.some(
+        (p) => p.forma === 'procuracao' && p.nome_procurador === maior && !!p.cpf_procurador,
+      ) || presencasAntigas.some((p) => p.procurador_nome === maior && !!p.procurador_documento)
     const linhaCompleta = temCpf ? `${maior} — CPF: 000.000.000-00` : maior
     const ideal = Math.ceil(medirTextoPx(linhaCompleta)) + 26
     return Math.min(480, Math.max(LARGURAS_MINIMAS.procuracao, ideal))
@@ -890,9 +896,11 @@ export const ListaPresencaPage: React.FC = () => {
   // título nunca truncar. v0.0.341: a folga que sobra NUNCA vai para a coluna
   // Nome (que deve terminar logo após o maior nome) — vai para Assinatura.
   // Com procuradores, a coluna volta à largura calibrada (comportamento anterior).
-  const temProcuradorNaAssembleia = presencasAssinadas.some(
-    (p) => p.forma === 'procuracao' || !!p.nome_procurador,
-  )
+  // v0.0.390: também presencas (fluxo por sessão, procurador_nome) — só
+  // presencas_assinatura recolhia a coluna quando o procurador vinha do fluxo novo.
+  const temProcuradorNaAssembleia =
+    presencasAssinadas.some((p) => p.forma === 'procuracao' || !!p.nome_procurador) ||
+    presencasAntigas.some((p) => !!p.procurador_nome)
   // Cabeçalho da tela é text-[11px] uppercase tracking-wider semibold.
   const LARGURA_PROCURADOR_RECOLHIDA = Math.max(
     72,
@@ -1946,7 +1954,7 @@ export const ListaPresencaPage: React.FC = () => {
                             v0.0.237: nome+CPF em UMA linha só (whitespace-nowrap),
                             sem quebra; overflow extremo corta, nunca quebra. */}
                         <td className="p-2 border-r border-[#D5DCE5] overflow-hidden">
-                          {pres && procDados?.nome ? (
+                          {procDados?.nome ? (
                             <div className="min-w-0">
                               <span
                                 className="whitespace-nowrap"
@@ -1962,7 +1970,7 @@ export const ListaPresencaPage: React.FC = () => {
                                   </span>
                                 )}
                               </span>
-                              {pres.procuracao_arquivo && (
+                              {pres?.procuracao_arquivo && (
                                 <a
                                   href={pb.files.getURL(pres, pres.procuracao_arquivo)}
                                   target="_blank"
