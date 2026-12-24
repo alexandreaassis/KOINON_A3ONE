@@ -1992,8 +1992,10 @@ export const ListaPresencaPage: React.FC = () => {
                           )}
                         </td>
 
-                        {/* 3. Situação de Presença */}
-                        <td className="p-2 border-r border-[#D5DCE5] text-center">
+                        {/* 3. Situação de Presença — v0.0.395: overflow-hidden trava o
+                            conteúdo (botão Corrigir/badge) DENTRO da coluna fixa de
+                            92px: nada invade a coluna Procurador(a) vizinha. */}
+                        <td className="p-2 border-r border-[#D5DCE5] text-center overflow-hidden align-top">
                           {/* v0.0.393: fluxo oficial de correção — só quando existe
                               presença na sessão filtrada; abre o modal em modo
                               edição com os dados atuais pré-carregados */}
@@ -2009,10 +2011,11 @@ export const ListaPresencaPage: React.FC = () => {
                                 abrirModalCorrigirPresenca(u.id, sId)
                               }}
                               disabled={!sessaoSelecionada}
-                              className="print:hidden text-[10px] h-6 px-2 mb-1 text-[#5C6B7A] hover:text-[#12314F] hover:bg-[#F1F4F8]"
+                              className="print:hidden text-[10px] h-6 max-w-full px-1.5 mb-1 text-[#5C6B7A] hover:text-[#12314F] hover:bg-[#F1F4F8]"
                               title="Corrigir forma/procurador desta presença (UPDATE auditado)"
+                              aria-label="Corrigir presença"
                             >
-                              <PencilLine className="h-3 w-3 mr-1" /> Corrigir presença
+                              <PencilLine className="h-3 w-3 shrink-0" /> Corrigir
                             </Button>
                           )}
                           {pres ? (
