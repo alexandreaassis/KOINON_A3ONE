@@ -1655,6 +1655,60 @@ export const api = {
    * exige justificativa — gravada no evento de auditoria encadeado
    * 'presenca_vinculada_sessao'. Presença anterior da unidade fica intacta.
    */
+  /**
+   * v0.0.392: CORREÇÃO de presença existente — fluxo oficial da UI
+   * (/mesa/presenca, botão "Corrigir presença" na linha da unidade). Chama o hook
+   * presenca_corrigir.js (POST /backend/v1/presencas/corrigir): UPDATE in place do
+   * registro apontado (nunca delete/duplicado), valores anteriores preservados na
+   * auditoria encadeada 'presenca_corrigida' com a justificativa do operador
+   * (obrigatória, mín. 5 caracteres). Justificativa validada também no cliente.
+   */
+  async corrigirPresenca(payload: {
+    presencaId: string
+    /** Forma corrigida do comparecimento: presencial ou por procuração */
+    forma: 'presencial' | 'procuracao'
+    /** Por procuração: nome e CPF de quem representa a unidade */
+    nomeProcurador?: string
+    cpfProcurador?: string
+    /** Justificativa do operador — obrigatória (mín. 5 caracteres) */
+    justificativa: string
+  }): Promise<{ success: boolean; presencaId: string; message: string }> {
+    if ((payload.justificativa || '').trim().length < 5) {
+      throw new Error('Justificativa obrigatória (mínimo 5 caracteres).')
+    }
+    return pb.send('/backend/v1/presencas/corrigir', {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
+  /**
+   * v0.0.392: CORREÇÃO de presença existente — fluxo oficial da UI
+   * (/mesa/presenca, botão "Corrigir presença" na linha da unidade). Chama o hook
+   * presenca_corrigir.js (POST /backend/v1/presencas/corrigir): UPDATE in place do
+   * registro apontado (nunca delete/duplicado), valores anteriores preservados na
+   * auditoria encadeada 'presenca_corrigida' com a justificativa do operador
+   * (obrigatória, mín. 5 caracteres). Justificativa validada também no cliente.
+   */
+  async corrigirPresenca(payload: {
+    presencaId: string
+    /** Forma corrigida do comparecimento: presencial ou por procuração */
+    forma: 'presencial' | 'procuracao'
+    /** Por procuração: nome e CPF de quem representa a unidade */
+    nomeProcurador?: string
+    cpfProcurador?: string
+    /** Justificativa do operador — obrigatória (mín. 5 caracteres) */
+    justificativa: string
+  }): Promise<{ success: boolean; presencaId: string; message: string }> {
+    if ((payload.justificativa || '').trim().length < 5) {
+      throw new Error('Justificativa obrigatória (mínimo 5 caracteres).')
+    }
+    return pb.send('/backend/v1/presencas/corrigir', {
+      method: 'POST',
+      body: payload,
+    })
+  },
+
   async registrarPresencaEmSessao(payload: {
     deliberacaoId: string
     unidadeId: string

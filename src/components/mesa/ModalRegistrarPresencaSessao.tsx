@@ -65,7 +65,16 @@ export interface ModalRegistrarPresencaSessaoProps {
   onCpfProcuradorChange: (v: string) => void
   salvando: boolean
   onConfirmar: () => void
+  /**
+   * v0.0.392: modo EDIÇÃO (correção de presença) — texto do título/botão
+   * muda e o botão de confirmação exige a justificativa preenchida.
+   */
+  modoEdicao?: boolean
 }
+
+/** Texto do botão de confirmação, conforme o modo do modal */
+export const rotuloBotaoConfirmarPresencaSessao = (modoEdicao?: boolean): string =>
+  modoEdicao ? 'Salvar correção' : 'Registrar presença'
 
 /**
  * Modal "Registrar presença em sessão" (art. 1.353 CC — sessões permanentes).
@@ -101,6 +110,7 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
   onCpfProcuradorChange,
   salvando,
   onConfirmar,
+  modoEdicao,
 }) => {
   const sessao = useMemo(() => sessoes.find((s) => s.id === sessaoId) || null, [sessoes, sessaoId])
   const sessaoEncerrada = !!sessao && (sessao.status === 'encerrada' || !!sessao.encerramento_em)
@@ -116,23 +126,27 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
     (!retroativo || justificativa.trim().length >= 5) &&
     nomeProcValido &&
     cpfProcValido &&
+    (!modoEdicao || justificativa.trim().length >= 5) &&
     !salvando
 
   return (
     <Dialog open={aberto} onOpenChange={(o) => !salvando && onOpenChange(o)}>
       <DialogContent className="max-w-lg bg-white text-[#12314F]">
         <DialogHeader>
-          <DialogTitle>Registrar presença em sessão</DialogTitle>
+          <DialogTitle>
+            {modoEdicao ? 'Corrigir presença' : 'Registrar presença em sessão'}
+          </DialogTitle>
           <DialogDescription>
-            Lança a presença de uma unidade numa sessão da assembleia — inclusive depois do
-            encerramento (lançamento retroativo, sempre com justificativa auditada).
+            {modoEdicao
+              ? 'Corrige a presença JÁ REGISTRADA da unidade (forma e dados do procurador) — update no registro original, valores anteriores preservados na auditoria encadeada com a justificativa.'
+              : 'Lança a presença de uma unidade numa sessão da assembleia — inclusive depois do encerramento (lançamento retroativo, sempre com justificativa auditada).'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="grid gap-4 py-2">
           <div className="grid gap-1.5">
             <Label htmlFor="pr-sessao">Sessão</Label>
-            <Select value={sessaoId} onValueChange={onSessaoChange}>
+            <Select value={sessaoId} onValueChange={onSessaoChange} disabled={modoEdicao}>
               <SelectTrigger id="pr-sessao" aria-label="Selecionar sessão">
                 <SelectValue placeholder="Selecione a sessão" />
               </SelectTrigger>
@@ -152,7 +166,7 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
 
           <div className="grid gap-1.5">
             <Label htmlFor="pr-unidade">Unidade</Label>
-            <Select value={unidadeId} onValueChange={onUnidadeChange}>
+            <Select value={unidadeId} onValueChange={onUnidadeChange} disabled={modoEdicao}>
               <SelectTrigger id="pr-unidade" aria-label="Selecionar unidade">
                 <SelectValue placeholder="Selecione a unidade" />
               </SelectTrigger>
@@ -229,25 +243,30 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
           )}
 
           <div className="rounded-[10px] border border-[#D5DCE5] bg-[#F8FAFC] p-3 grid gap-2.5">
-            <div className="flex items-start gap-2.5">
-              <Checkbox
-                id="pr-retroativo"
-                checked={retroativo}
-                onCheckedChange={(v) => onRetroativoChange(v === true)}
-                className="mt-0.5"
-              />
-              <div className="grid gap-0.5">
-                <Label htmlFor="pr-retroativo" className="text-[13px] font-semibold cursor-pointer">
-                  Lançamento retroativo
-                </Label>
-                <p className="text-xs text-[#5C6B7A]">
-                  Marque quando a sessão já estiver encerrada. O lançamento fica registrado na
-                  trilha de auditoria com a justificativa informada.
-                </p>
+            {!modoEdicao && (
+              <div className="flex items-start gap-2.5">
+                <Checkbox
+                  id="pr-retroativo"
+                  checked={retroativo}
+                  onCheckedChange={(v) => onRetroativoChange(v === true)}
+                  className="mt-0.5"
+                />
+                <div className="grid gap-0.5">
+                  <Label
+                    htmlFor="pr-retroativo"
+                    className="text-[13px] font-semibold cursor-pointer"
+                  >
+                    Lançamento retroativo
+                  </Label>
+                  <p className="text-xs text-[#5C6B7A]">
+                    Marque quando a sessão já estiver encerrada. O lançamento fica registrado na
+                    trilha de auditoria com a justificativa informada.
+                  </p>
+                </div>
               </div>
-            </div>
+            )}
 
-            {retroativo && (
+            {(retroativo || modoEdicao) && (
               <div className="grid gap-1.5">
                 <Label htmlFor="pr-justificativa">
                   Justificativa <span className="text-destructive">*</span>
@@ -258,7 +277,11 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
                   onChange={(e) => onJustificativaChange(e.target.value)}
                   rows={3}
                   maxLength={1000}
-                  placeholder="Ex.: condômino compareceu presencialmente e o registro não foi lançado no momento."
+                  placeholder={
+                    modoEdicao
+                      ? 'Ex.: procuradora informada pelo titular; registro lançado sem os dados dela.'
+                      : 'Ex.: condômino compareceu presencialmente e o registro não foi lançado no momento.'
+                  }
                   className="text-[13px]"
                 />
                 <p className="text-[11px] text-[#5C6B7A]">
@@ -267,7 +290,7 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
               </div>
             )}
 
-            {retroativo && (
+            {retroativo && !modoEdicao && (
               <div className="grid gap-1.5">
                 <Label htmlFor="pr-datahora">Data/hora do comparecimento (opcional)</Label>
                 <Input
@@ -283,7 +306,7 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
               </div>
             )}
 
-            {!retroativo && sessaoEncerrada && (
+            {!retroativo && !modoEdicao && sessaoEncerrada && (
               <p className="text-xs text-amber-700 flex items-start gap-1.5">
                 <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
                 Esta sessão já está encerrada — para lançar nesta sessão, marque &quot;lançamento
@@ -300,10 +323,11 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
           <Button onClick={onConfirmar} disabled={!podeSalvar}>
             {salvando ? (
               <>
-                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> Registrando…
+                <Loader2 className="h-4 w-4 mr-1.5 animate-spin" />{' '}
+                {modoEdicao ? 'Salvando…' : 'Registrando…'}
               </>
             ) : (
-              'Registrar presença'
+              rotuloBotaoConfirmarPresencaSessao(modoEdicao)
             )}
           </Button>
         </DialogFooter>
