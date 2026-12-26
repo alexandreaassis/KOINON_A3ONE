@@ -40,6 +40,14 @@ export interface DadosNarrativaSessoes {
   lancamentos?: LancamentoFisicoNarravel[]
 }
 
+/**
+ * Prefixo "Item N" já digitado pela mesa no título do item de pauta.
+ * Aceita o separador "·" (ponto médio, caso real do Lago Azul), além de
+ * "-", "–", "—", ":", "." e "/" — genérico para qualquer número de item.
+ * Não exige espaço após o separador (cobre "Item 2·...").
+ */
+const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:·|[-–—:./])\s*/i
+
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -333,8 +341,18 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
   const liItem = (itemId: string, c: ContagemItem): string => {
     const it = itensPorId.get(itemId)
     const ordem = it?.ordem ? `${it.ordem}º` : ''
-    const titulo = it?.titulo ? ` — "${escapeHtml(it.titulo)}"` : ''
-    const rotulo = `Item ${ordem}${titulo}`.trim()
+    const titulo = (it?.titulo || '').trim()
+    // Remoção da duplicação registral (pedido do usuário): o título digitado
+    // pela mesa pode JÁ começar com "Item N" (Item 1 ·, ITEM 2 -, item 3.).
+    // Nesse caso o rótulo ordinal é absovido pelo próprio título; só quando o
+    // título não traz o prefixo é que ele é anteposto — e sem aspas (a ata
+    // transcreve o título, não cita).
+    let rotulo: string
+    if (titulo && PREFIXO_ITEM_RE.test(titulo)) {
+      rotulo = titulo
+    } else {
+      rotulo = `Item ${ordem}${titulo ? ` — ${escapeHtml(titulo)}` : ''}`.trim()
+    }
     const totalCedulas = c.cedulas
     const totalFisico = c.fisicoFav + c.fisicoCont + c.fisicoAbs
 
@@ -393,11 +411,12 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
     return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
   })
 
-  // Redação registral (pedido do usuário): rótulo técnico substituído por texto
-  // próprio de ata; linha inteira OMITIDA quando N = 0.
+  // Redação registral (pedido do usuário, rodada v0.0.401): "Registros de
+  // presença vinculados a sessão específica: N presentes." — linha inteira
+  // OMITIDA quando N = 0 (mantida da rodada anterior).
   const rodapePresenca =
     presencasSemVinculo > 0
-      ? `<p>Registros de presença não vinculados a sessão específica: ${presencasSemVinculo}, correspondentes ao período de votação eletrônica reconhecida pela mesa.</p>`
+      ? `<p>Registros de presença vinculados a sessão específica: ${presencasSemVinculo} presentes.</p>`
       : ''
 
   return (
