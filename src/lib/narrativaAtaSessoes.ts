@@ -8,12 +8,13 @@ import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib
  *
  * Regras de apuração herdadas das rodadas anteriores:
  * - cédulas anuladas ficam fora;
- * - dedupe por unidade por item: vale o ÚLTIMO voto válido (o anterior some);
  * - cédulas com origem vazia são atribuídas pela janela da sessão
  *   (abertura_em..encerramento_em) — caso real orvq60ibgkilkbq;
  * - votos entre o encerramento de uma sessão e a abertura da seguinte são do
  *   intervalo (rótulo "entre a sessão de X e a sessão de Y");
  * - lançamentos físicos da mesa somam por item, atribuídos pela janela;
+ * - com sessoesIncluidas definido, votos/presenças na janela de uma sessão
+ *   excluída (ou após ateDataIso) NÃO entram nesta ata;
  * - itens informativos (não deliberativos) ficam fora da narrativa.
  */
 
@@ -38,6 +39,18 @@ export interface DadosNarrativaSessoes {
   presencas: PresencaRecord[]
   itens: ItemPautaNarravel[]
   lancamentos?: LancamentoFisicoNarravel[]
+  /**
+   * Escopo desta ata (continuação x encerramento): ids das sessões que ESTA
+   * ata narra. Quando definido, as demais sessões existem no banco mas ficam
+   * FORA do documento — votos/presenças dentro da janela delas são descartados
+   * (pertencem à outra ata da mesma assembleia), não vão para "fora do período".
+   */
+  sessoesIncluidas?: string[]
+  /**
+   * Limite temporal do escopo: instantes DEPOIS deste ISO são descartados
+   * (votos/presenças após o ato de encerramento pertencem à ata seguinte).
+   */
+  ateDataIso?: string
 }
 
 /**
@@ -172,12 +185,17 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   itens.forEach((it) => itensPorId.set(it.id, it))
   const itensInformativos = new Set(itens.filter((it) => it.informativo).map((it) => it.id))
 
-  const ordenadas = [...sessoes].sort((a, b) => {
+  const todasOrdenadas = [...sessoes].sort((a, b) => {
     const da = paraData(a.abertura_em)?.getTime() ?? 0
     const db = paraData(b.abertura_em)?.getTime() ?? 0
     if (da !== db) return da - db
     return (a.numero || 0) - (b.numero || 0)
   })
+
+  // Escopo da ata (continuação x encerramento): ver DadosNarrativaSessoes.
+  const permitidas = dados?.sessoesIncluidas?.length ? new Set(dados.sessoesIncluidas) : null
+  const ateFim = dados?.ateDataIso ? (paraData(dados.ateDataIso)?.getTime() ?? null) : null
+  const ordenadas = permitidas ? todasOrdenadas.filter((s) => permitidas.has(s.id)) : todasOrdenadas
 
   const buckets = new Map<string, Bucket>()
   const bucketsOrdenados: Bucket[] = []
@@ -262,6 +280,8 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   const bucketPorJanela = (iso?: string | null): Bucket | null => {
     const ts = paraData(iso)?.getTime()
     if (ts === undefined || ts === null) return null
+    // Escopo da ata: instantes depois de ateDataIso não pertencem a ESTA ata.
+    if (ateFim !== null && ts > ateFim) return null
     for (let i = 0; i < ordenadas.length; i++) {
       const s = ordenadas[i]
       const ini = paraData(s.abertura_em)?.getTime()
@@ -283,7 +303,17 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   }
 
   // ── Cédulas: dedupe por unidade/item (vale o último voto válido) ──
-  const validas = cedulas
+  // Escopo: cédulas marcadas com a sessão EXCLUÍDA (pertencem à outra ata da
+  // mesma assembleia) e cédulas em instante após ateDataIso ficam fora.
+  const cedulasNoEscopo = cedulas.filter((c) => {
+    if (c.sessao && permitidas && !permitidas.has(c.sessao)) return false
+    if (ateFim !== null) {
+      const ts = paraData(tsCedula(c))?.getTime()
+      if (ts !== undefined && ts > ateFim) return false
+    }
+    return true
+  })
+  const validas = cedulasNoEscopo
     .filter((c) => !c.anulada && !!c.opcao && !itensInformativos.has(c.item))
     .slice()
     .sort((a, b) => tsCedula(a).localeCompare(tsCedula(b)))
@@ -334,6 +364,11 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     const cont = inteiro(l.contrarios)
     const abs = inteiro(l.abstencoes)
     if (fav + cont + abs === 0) continue
+    // Escopo: lançamento após ateDataIso pertence à outra ata.
+    if (ateFim !== null) {
+      const ts = paraData(l.created)?.getTime()
+      if (ts !== undefined && ts > ateFim) continue
+    }
     const b = bucketPorJanela(l.created) || garantirFora()
     let c = b.contagens.get(l.item)
     if (!c) {
@@ -346,9 +381,17 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   }
 
   // ── Presenças por sessão ──
+  // Escopo: presença marcada com a sessão EXCLUÍDA pertence à outra ata.
+  // (presencasSemVinculo = presença sem sessão E fora de toda janela — hoje
+  // é o voto eletrônico reconhecido pela mesa, ver rodapé.)
   let presencasSemVinculo = 0
   for (const p of presencas) {
     if (p.tipo === 'remota_intervalo_removida') continue
+    if (p.sessao && permitidas && !permitidas.has(p.sessao)) continue
+    if (ateFim !== null) {
+      const ts = paraData(p.data_hora || p.entrada_em || p.created)?.getTime()
+      if (ts !== undefined && ts > ateFim) continue
+    }
     let b: Bucket | null = null
     if (p.sessao) b = buckets.get(`sessao:${p.sessao}`) || null
     if (!b) b = bucketPorJanela(p.data_hora || p.entrada_em)
@@ -454,7 +497,7 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     .map(secaoVotos)
     .join('')
 
-  // Presença por sessão
+  // Presença por sessão (só as sessões no escopo desta ata)
   const linhasPresenca = ordenadas.map((s) => {
     const b = buckets.get(`sessao:${s.id}`)
     const total = b ? b.presencial + b.remoto + b.procuracao : 0
@@ -468,15 +511,15 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
   })
 
-  // Redação registral (pedido do usuário, rodada v0.0.401): "Registros de
-  // presença vinculados a sessão específica: N presentes." — linha inteira
-  // OMITIDA quando N = 0 (mantida da rodada anterior).
-  // Pluralização (pedido do usuário): "1 presente." quando N = 1,
-  // "N presentes." quando N > 1 — redação registral mantida.
+  // Redação registral (pedido do usuário, rodada atual): o contador cobre
+  // presenças SEM vínculo de sessão (fora de toda janela) — o voto eletrônico
+  // reconhecido pela mesa. "Registros de presença fora das sessões registradas
+  // (votação eletrônica reconhecida pela mesa): N registro(s)." — singular
+  // "1 registro." quando N = 1; linha inteira OMITIDA quando N = 0.
   const rodapePresenca =
     presencasSemVinculo > 0
-      ? `<p>Registros de presença vinculados a sessão específica: ${presencasSemVinculo} ${
-          presencasSemVinculo === 1 ? 'presente' : 'presentes'
+      ? `<p>Registros de presença fora das sessões registradas (votação eletrônica reconhecida pela mesa): ${presencasSemVinculo} ${
+          presencasSemVinculo === 1 ? 'registro' : 'registros'
         }.</p>`
       : ''
 
