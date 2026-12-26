@@ -94,6 +94,7 @@ import type {
   SessaoAssembleiaRecord,
 } from '@/lib/api'
 import { montarNarrativaSessoes } from '@/lib/narrativaAtaSessoes'
+import { separarPartesCorpoAta } from '@/lib/encerramentoAta'
 
 export const AtaAssembleiaPage: React.FC = () => {
   const navigate = useNavigate()
@@ -1401,15 +1402,19 @@ export const AtaAssembleiaPage: React.FC = () => {
     [sessoesNarrativa, cedulasNarrativa, presencasNarrativa, itensPauta, lancamentosNarrativa],
   )
 
-  const conteudoHtmlComSessoes = useMemo(() => {
-    if (!narrativaSessoesHtml) return conteudoHtml
-    if (conteudoHtml.includes('data-narrativa-sessoes="1"')) return conteudoHtml
-    const marcador = '<p data-narrativa-sessoes="1"></p>'
-    if (conteudoHtml.includes('</body>')) {
-      return conteudoHtml.replace('</body>', `${marcador}${narrativaSessoesHtml}</body>`)
-    }
-    return `${conteudoHtml}${narrativaSessoesHtml}`
-  }, [conteudoHtml, narrativaSessoesHtml])
+  // v0.0.402 — mesma separação do PDF e da impressão: corpo → narrativa por
+  // sessão → (quadro criptográfico) → LOCAL E DATA → assinaturas, sem nada
+  // entre o local/data e as assinaturas. O bloco gravado no fim do
+  // conteudo_html (após a lista de anexos) é extraído pelo separador e
+  // renderizado imediatamente antes do rodapé de assinaturas do preview.
+  const partesCorpoPreview = useMemo(
+    () =>
+      separarPartesCorpoAta(
+        sanitizeHtml(conteudoHtml),
+        narrativaSessoesHtml ? sanitizeHtml(narrativaSessoesHtml) : undefined,
+      ),
+    [conteudoHtml, narrativaSessoesHtml],
+  )
 
   // Dados para PDF / Impressão A4
   const dadosPdf: DadosAtaPdf = useMemo(
@@ -2610,14 +2615,21 @@ export const AtaAssembleiaPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Conteúdo HTML Sanitizado + narrativa por sessão (art. 1.353) */}
+                {/* Corpo da ata (sem narrativa por sessão e sem bloco de encerramento) */}
                 <div className="text-justify text-xs space-y-3 font-serif leading-relaxed">
                   <SafeHtml
                     content={
-                      conteudoHtmlComSessoes || '<p>Ata em elaboração pela mesa diretora.</p>'
+                      partesCorpoPreview.corpo || '<p>Ata em elaboração pela mesa diretora.</p>'
                     }
                   />
                 </div>
+
+                {/* Narrativa por sessão (art. 1.353) — ANTES do quadro criptográfico e do local/data */}
+                {partesCorpoPreview.narrativa && (
+                  <div className="text-justify text-xs space-y-3 font-serif leading-relaxed">
+                    <SafeHtml content={partesCorpoPreview.narrativa} />
+                  </div>
+                )}
 
                 {/* Caixa Criptográfica Padronizada Koinon */}
                 <div className="mt-8 p-4 bg-gradient-to-br from-[#F3F7FC] to-white border border-[#0066FF] rounded-lg text-slate-800 space-y-2.5 font-sans shadow-sm">
@@ -2673,6 +2685,14 @@ export const AtaAssembleiaPage: React.FC = () => {
                     auditoria digital encadeada.
                   </p>
                 </div>
+
+                {/* Encerramento registral: LOCAL E DATA imediatamente antes das
+                    assinaturas — nenhum elemento entre eles (v0.0.402) */}
+                {partesCorpoPreview.encerramento && (
+                  <div className="mt-10 text-justify text-xs space-y-3 font-serif leading-relaxed">
+                    <SafeHtml content={partesCorpoPreview.encerramento} />
+                  </div>
+                )}
 
                 {/* Bloco de Assinaturas da Mesa */}
                 <footer className="mt-10 font-sans">

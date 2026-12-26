@@ -6,6 +6,7 @@ import { formatarCpf } from '@/lib/cpf'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
 import { SafeHtml } from '@/components/editor/SafeHtml'
 import { sanitizeHtml } from '@/lib/sanitizeHtml'
+import { separarPartesCorpoAta } from '@/lib/encerramentoAta'
 import { imprimirOuBaixarPdfAta } from '@/lib/pdfAta'
 import {
   resolverNomeCabecalhoAta,
@@ -91,6 +92,11 @@ export const AtaMoradorPage: React.FC = () => {
   const subtituloCabecalho = resolverSubtituloCabecalhoAta(ata || {})
   const subtituloDocumento = resolverSubtituloDocumentoAta(ata || {})
   const tituloAta = ata?.titulo || `ATA DA ASSEMBLEIA GERAL — ${deliberacaoAtiva?.titulo || ''}`
+
+  // v0.0.402 — mesma separação do PDF, da impressão da mesa e do preview:
+  // corpo → narrativa por sessão → (quadro criptográfico) → LOCAL E DATA →
+  // assinaturas. Somente leitura do HTML; dados da base não são alterados.
+  const partesAta = separarPartesCorpoAta(sanitizeHtml(ata?.conteudo_html || ''))
 
   const dispararImpressao = () => {
     if (!deliberacaoAtiva) return
@@ -255,10 +261,18 @@ export const AtaMoradorPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Conteúdo HTML */}
+              {/* Conteúdo HTML: narrativa por sessão e local/data extraídos do fim do
+                  corpo (v0.0.402) — narrativa antes do quadro criptográfico; local/data
+                  imediatamente antes das assinaturas, sem nada entre eles */}
               <div className="text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed">
-                <SafeHtml content={sanitizeHtml(ata.conteudo_html || '')} />
+                <SafeHtml content={partesAta.corpo} />
               </div>
+
+              {partesAta.narrativa && (
+                <div className="text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed break-inside-avoid">
+                  <SafeHtml content={partesAta.narrativa} />
+                </div>
+              )}
 
               {/* Bloco Criptográfico de Auditoria */}
               <div className="mt-8 p-3.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-700 space-y-1 font-sans">
@@ -280,6 +294,13 @@ export const AtaMoradorPage: React.FC = () => {
                   </p>
                 )}
               </div>
+
+              {/* Encerramento registral: LOCAL E DATA imediatamente antes das assinaturas */}
+              {partesAta.encerramento && (
+                <div className="mt-10 break-inside-avoid text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed">
+                  <SafeHtml content={partesAta.encerramento} />
+                </div>
+              )}
 
               {/* Bloco de Assinaturas da Mesa Diretora */}
               <footer className="mt-10 font-sans">

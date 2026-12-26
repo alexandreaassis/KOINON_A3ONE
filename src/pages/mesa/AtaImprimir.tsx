@@ -166,16 +166,6 @@ export const AtaImprimirPage: React.FC = () => {
           </div>
         )}
 
-        {/* Encerramento registral: LOCAL E DATA imediatamente antes das assinaturas — nada entre eles */}
-        {partes.encerramento && (
-          <div
-            data-bloco-encerramento="1"
-            className="mt-10 break-inside-avoid text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed"
-          >
-            <SafeHtml content={sanitizeHtml(partes.encerramento)} />
-          </div>
-        )}
-
         {/* Bloco de Integridade Criptográfica */}
         <div className="mt-8 p-3.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-700 space-y-1 font-sans break-inside-avoid">
           <p className="font-bold text-slate-900 flex items-center gap-1.5">
@@ -198,6 +188,17 @@ export const AtaImprimirPage: React.FC = () => {
             </p>
           )}
         </div>
+
+        {/* Encerramento registral: LOCAL E DATA imediatamente antes das assinaturas
+            (v0.0.402) — nada entre ele e as linhas de assinatura */}
+        {partes.encerramento && (
+          <div
+            data-bloco-encerramento="1"
+            className="mt-10 break-inside-avoid text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed"
+          >
+            <SafeHtml content={sanitizeHtml(partes.encerramento)} />
+          </div>
+        )}
 
         {/* Bloco de Assinaturas da Mesa Diretora */}
         <footer className="mt-12 font-sans break-inside-avoid">

@@ -1,21 +1,23 @@
 /**
- * v0.0.399 — Reordenação do ENCERRAMENTO REGISTRAL da ata (linha de LOCAL E
+ * v0.0.402 — Reordenação do ENCERRAMENTO REGISTRAL da ata (linha de LOCAL E
  * DATA + fórmula "Nada mais havendo...") em relação à narrativa por sessão
  * (art. 1.353 do Código Civil).
  *
- * Problema corrigido (recorte do usuário, v0.0.397/398): a narrativa por
+ * Problema corrigido (recorte do usuário, v0.0.397–401): a narrativa por
  * sessão é anexada ao FIM do conteudo_html salvo — DEPOIS da linha de
- * local/data — e a via impressa (/mesa/ata/imprimir/:id) renderiza o
- * conteudo_html bruto, exibindo "Londrina-PR, 16 de outubro de 2026." ANTES
- * da seção de votação, longe das assinaturas. (O isolarBlocoEncerramentoAta
- * da v0.0.398 nunca foi chamado por nenhuma via e só reconhecia a data em
- * lacunas — nunca a data preenchida.)
+ * local/data — e as vias que renderizam o conteudo_html bruto exibiam
+ * "Londrina-PR, 16 de outubro de 2026." ANTES da seção de votação, longe das
+ * assinaturas. Duas causas:
+ *   1. o preview da página /mesa/ata NÃO passava pelo separador (só PDF e
+ *      impressão passavam na v0.0.401);
+ *   2. a REGEX_DATA_FIM exigia mês com inicial MAIÚSCULA ("Outubro") e nunca
+ *      reconhecia a data gravada em minúsculas ("16 de outubro de 2026").
  *
  * separarPartesCorpoAta devolve o corpo em três partes para que TODAS as vias
- * (impressão, pré-visualização e PDF) posicionem na mesma ordem:
+ * (preview, impressão e PDF) posicionem na mesma ordem:
  *   corpo → narrativa por sessão → [bloco de auditoria] → encerramento → assinaturas,
  * com o local/data imediatamente antes das linhas de assinatura, sem nada
- * entre eles.
+ * entre eles e sem parágrafo vazio órfão sobrando.
  *
  * A função é somente leitura do HTML: não altera dados gravados na base.
  */
@@ -29,9 +31,12 @@ export interface CorpoAtaPartes {
   encerramento: string
 }
 
-/** Fim de linha de data: "16 de outubro de 2026." ou lacunas "___ de ______ de 2026.". */
+/**
+ * Fim de linha de data: "16 de outubro de 2026." (mês em QUALQUER caixa — a
+ * mesa grava em minúsculas) ou lacunas "___ de ______ de 2026.".
+ */
 const REGEX_DATA_FIM =
-  /(?:[_]{2,}|\d{1,2})(?:\s*d[eao]s?\s*(?:[_]{2,}|\d{1,2}|[A-ZÁÂÃÀÉÊÍÓÔÕÚÇ][\wÀ-ÿ'-]*))?\s+d[eo]\s+(?:[_]{2,}|\d{4})\s*\.?$/
+  /(?:[_]{2,}|\d{1,2})(?:\s*d[eao]s?\s*(?:[_]{2,}|\d{1,2}|[A-Za-zÁ-ÿ][\wÀ-ÿ'-]*))?\s+d[eo]\s+(?:[_]{2,}|\d{4})\s*\.?$/
 
 /** "Nada mais havendo..." / "E, nada mais tendo..." — fórmula de encerramento. */
 const REGEX_NADA_MAIS = /^(?:e,?\s*)?nada mais (?:havendo|tendo|a constar)[^<]*$/i
@@ -42,6 +47,23 @@ const textoInterno = (html: string): string =>
     .replace(/&nbsp;/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
+
+/**
+ * Remove parágrafos/divs VAZIOS pendurados no FIM do html (o parágrafo órfão
+ * vazio que sobrava logo acima das linhas de assinatura). Vazio = só espaços,
+ * &nbsp; ou <br>.
+ */
+const limparFimDoCorpo = (html: string): string => {
+  let atual = html.replace(/(?:\s|&nbsp;)+$/gi, '')
+  let anterior = ''
+  while (atual !== anterior) {
+    anterior = atual
+    atual = atual
+      .replace(/<(p|div)\b[^>]*>(?:(?:\s|&nbsp;|<br\s*\/?>)*)<\/\1>\s*$/i, '')
+      .replace(/(?:\s|&nbsp;)+$/gi, '')
+  }
+  return atual
+}
 
 /**
  * Reconhece uma linha de LOCAL E DATA: curta, terminando com a data e
@@ -61,13 +83,46 @@ const ehLinhaLocalData = (texto: string): boolean => {
 }
 
 /**
+ * Extrai o bloco de encerramento (último <p>/<div> cujo TEXTO é a linha de
+ * local/data, antecedido IMEDIATAMENTE de "Nada mais havendo..." quando
+ * existir) e devolve o html restante SEM parágrafos vazios órfãos no fim.
+ */
+const extrairEncerramento = (html: string): { html: string; encerramento: string } => {
+  const reBloco = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
+  let m: RegExpExecArray | null
+  let alvo: RegExpExecArray | null = null
+  while ((m = reBloco.exec(html)) !== null) {
+    if (ehLinhaLocalData(textoInterno(m[2]))) alvo = m
+  }
+  if (!alvo) return { html: limparFimDoCorpo(html), encerramento: '' }
+
+  let inicio = alvo.index
+  const reAntes = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
+  let m2: RegExpExecArray | null
+  while ((m2 = reAntes.exec(html)) !== null && m2.index < alvo.index) {
+    const entre = html.slice(m2.index + m2[0].length, alvo.index)
+    if (
+      REGEX_NADA_MAIS.test(textoInterno(m2[2])) &&
+      entre.replace(/<br\s*\/?>/gi, '').trim() === ''
+    ) {
+      inicio = m2.index
+    }
+  }
+  const encerramento = html.slice(inicio, alvo.index + alvo[0].length)
+  const restante = `${html.slice(0, inicio)}${html.slice(alvo.index + alvo[0].length)}`
+  return { html: limparFimDoCorpo(restante), encerramento }
+}
+
+/**
  * Separa o conteudo_html da ata em corpo, narrativa e bloco de encerramento.
  * - narrativaHtml (parâmetro) tem precedência sobre a narrativa salva inline;
  *   a inline é removida do corpo em qualquer caso para nunca duplicar.
  * - A narrativa inline é detectada pelo h3 "Votações e presenças por sessão":
  *   o marcador data-narrativa-sessoes NÃO sobrevive ao sanitizeHtml.
- * - Quando nenhuma linha de local/data é reconhecida, encerramento = '' e o
- *   corpo volta intacto (retrocompatível com atas antigas).
+ * - Quando nenhuma linha de local/data é reconhecida no corpo, procura TAMBÉM
+ *   no fim da narrativa inline (caso raro do bloco salvo DEPOIS da narrativa).
+ * - Quando nada é reconhecido, encerramento = '' e o corpo volta intacto
+ *   (retrocompatível com atas antigas).
  */
 export function separarPartesCorpoAta(
   conteudoHtml: string,
@@ -78,37 +133,28 @@ export function separarPartesCorpoAta(
   if (!corpo) return { corpo: '', narrativa, encerramento: '' }
 
   // 1) Narrativa por sessão salva inline no conteudo_html.
+  let extraiuNarrativa = false
   const idxNarrativa = corpo.search(/<h3[^>]*>[^<]*vota[^<]*por sess/i)
   if (idxNarrativa >= 0) {
     if (!narrativa) narrativa = corpo.slice(idxNarrativa).trim()
     corpo = corpo.slice(0, idxNarrativa).trim()
+    extraiuNarrativa = true
+    // O corte pode arrastar parágrafos vazios pendurados no fim da narrativa.
+    narrativa = limparFimDoCorpo(narrativa)
   }
 
-  // 2) Bloco de encerramento: último <p>/<div> cujo TEXTO é a linha de
-  //    local/data, antecedido IMEDIATAMENTE de "Nada mais havendo..." quando
-  //    existir (só separado por espaços/quebras).
-  let encerramento = ''
-  const reBloco = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
-  let m: RegExpExecArray | null
-  let alvo: RegExpExecArray | null = null
-  while ((m = reBloco.exec(corpo)) !== null) {
-    if (ehLinhaLocalData(textoInterno(m[2]))) alvo = m
-  }
-  if (alvo) {
-    let inicio = alvo.index
-    const reAntes = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
-    let m2: RegExpExecArray | null
-    while ((m2 = reAntes.exec(corpo)) !== null && m2.index < alvo.index) {
-      const entre = corpo.slice(m2.index + m2[0].length, alvo.index)
-      if (
-        REGEX_NADA_MAIS.test(textoInterno(m2[2])) &&
-        entre.replace(/<br\s*\/?>/gi, '').trim() === ''
-      ) {
-        inicio = m2.index
-      }
-    }
-    encerramento = corpo.slice(inicio, alvo.index + alvo[0].length)
-    corpo = `${corpo.slice(0, inicio)}${corpo.slice(alvo.index + alvo[0].length)}`.trim()
+  // 2) Bloco de encerramento no fim do corpo (caso normal: local/data após a
+  //    lista de anexos, ANTES da narrativa).
+  const resCorpo = extrairEncerramento(corpo)
+  corpo = resCorpo.html
+  let encerramento = resCorpo.encerramento
+
+  // 3) Bloco salvo DEPOIS da narrativa inline: puxa o local/data de volta para
+  //    junto das assinaturas (nunca o deixa dentro da seção de votação).
+  if (!encerramento && extraiuNarrativa && narrativa) {
+    const resNarr = extrairEncerramento(narrativa)
+    narrativa = resNarr.html
+    encerramento = resNarr.encerramento
   }
 
   return { corpo, narrativa, encerramento }
