@@ -9,6 +9,7 @@ import { sanitizeHtml } from '@/lib/sanitizeHtml'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Printer, ArrowLeft, ShieldCheck, Loader2 } from 'lucide-react'
+import { separarPartesCorpoAta } from '@/lib/encerramentoAta'
 
 export const AtaImprimirPage: React.FC = () => {
   const { id: deliberacaoId } = useParams<{ id: string }>()
@@ -68,7 +69,12 @@ export const AtaImprimirPage: React.FC = () => {
 
   const tituloDocumento =
     ata?.titulo || `ATA DA ASSEMBLEIA GERAL ORDINÁRIA/EXTRAORDINÁRIA — ${deliberacao.titulo}`
-  const conteudo = ata?.conteudo_html || '<p>Ata em fase de elaboração.</p>'
+  // v0.0.401 — ENCERRAMENTO REGISTRAL: separa do fim do conteudo_html a
+  // narrativa por sessão inline e o bloco local/data + "Nada mais havendo...",
+  // posicionando a narrativa e o quadro criptográfico ANTES do local/data,
+  // que fica imediatamente antes das linhas de assinatura, sem nada entre
+  // eles. Somente leitura do HTML: dados da base não são alterados.
+  const partes = separarPartesCorpoAta(ata?.conteudo_html || '')
 
   const presNome = ata?.presidente_nome || deliberacao.mesa_presidente_nome || 'Presidente da Mesa'
   const presCpf = formatarCpf(ata?.presidente_cpf || deliberacao.mesa_presidente_cpf || '')
@@ -148,10 +154,27 @@ export const AtaImprimirPage: React.FC = () => {
           </h2>
         </div>
 
-        {/* Conteúdo HTML Sanitizado */}
+        {/* Conteúdo HTML Sanitizado (sem narrativa por sessão e sem bloco de encerramento) */}
         <div className="text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed">
-          <SafeHtml content={sanitizeHtml(conteudo)} />
+          <SafeHtml content={sanitizeHtml(partes.corpo)} />
         </div>
+
+        {/* Narrativa por sessão extraída do fim do corpo — antes do bloco criptográfico e do encerramento */}
+        {partes.narrativa && (
+          <div className="text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed break-inside-avoid">
+            <SafeHtml content={sanitizeHtml(partes.narrativa)} />
+          </div>
+        )}
+
+        {/* Encerramento registral: LOCAL E DATA imediatamente antes das assinaturas — nada entre eles */}
+        {partes.encerramento && (
+          <div
+            data-bloco-encerramento="1"
+            className="mt-10 break-inside-avoid text-justify text-xs sm:text-[11pt] space-y-3 font-serif leading-relaxed"
+          >
+            <SafeHtml content={sanitizeHtml(partes.encerramento)} />
+          </div>
+        )}
 
         {/* Bloco de Integridade Criptográfica */}
         <div className="mt-8 p-3.5 bg-slate-50 border border-slate-200 rounded text-[10px] font-mono text-slate-700 space-y-1 font-sans break-inside-avoid">

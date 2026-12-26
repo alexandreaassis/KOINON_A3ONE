@@ -5,6 +5,7 @@
  */
 
 import { type FormatoAssinatura } from '@/lib/api'
+import { separarPartesCorpoAta } from '@/lib/encerramentoAta'
 
 /** Regex de local/data no fim do corpo (ex.: "Lago Azul, ___ de ____________ de 2026."). */
 const REGEX_LOCAL_DATA_FIM =
@@ -267,6 +268,24 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
         : 'left'
   const recuoAtivo = !dados.recuoParagrafo || dados.recuoParagrafo === 'com'
 
+  // v0.0.401 — ENCERRAMENTO REGISTRAL: separa do fim do conteudo_html (a) a
+  // narrativa por sessão salva inline e (b) o bloco local/data + "Nada mais
+  // havendo...". Ordem registral da montagem: corpo → narrativa → quadro
+  // criptográfico → LOCAL E DATA → assinaturas, sem NENHUM elemento entre o
+  // local/data e as linhas de assinatura. Somente leitura do HTML: dados da
+  // base não são alterados.
+  const partesCorpo = separarPartesCorpoAta(dados.conteudoHtml, dados.narrativaSessoesHtml)
+  const corpoAtaHtml = partesCorpo.corpo || '<p>Ata em elaboração pela mesa diretora.</p>'
+  const narrativaBlocoHtml = partesCorpo.narrativa
+    ? `<div class="text-body rendered-document-html narrativa-sessoes">${partesCorpo.narrativa}</div>`
+    : ''
+  // isolarBlocoEncerramentoAta (v0.0.398) mantém "Nada mais havendo..." + local/data
+  // num wrapper indivisível (com marca data-bloco-encerramento); o wrapper
+  // .bloco-encerramento-ata garante o mesmo para datas preenchidas.
+  const blocoEncerramentoHtml = partesCorpo.encerramento
+    ? `<div class="bloco-encerramento-ata">${isolarBlocoEncerramentoAta(partesCorpo.encerramento)}</div>`
+    : ''
+
   return `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -490,6 +509,13 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
       text-transform: uppercase;
       letter-spacing: 0.5px;
     }
+    /* v0.0.401 — Bloco de encerramento registral (local/data): wrapper
+       indivisível colado às assinaturas — nada pode intercalar entre ele e a
+       seção de assinaturas (quebra de página ENTRE os dois é aceitável). */
+    .bloco-encerramento-ata {
+      margin-top: 20px;
+      page-break-inside: avoid;
+    }
     .signatures-section {
       margin-top: 36px;
       page-break-inside: avoid;
@@ -631,16 +657,12 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
       ${dados.subtitulo ? `<p>${dados.subtitulo}</p>` : ''}
     </div>
 
-    <!-- Corpo Solene da Ata -->
+    <!-- Corpo Solene da Ata (sem narrativa por sessão e sem bloco de encerramento) -->
     <div class="text-body rendered-document-html">
-      ${dados.conteudoHtml || '<p>Ata em elaboração pela mesa diretora.</p>'}
+      ${corpoAtaHtml}
     </div>
 
-    ${
-      dados.narrativaSessoesHtml
-        ? `<div class="text-body rendered-document-html narrativa-sessoes">${dados.narrativaSessoesHtml}</div>`
-        : ''
-    }
+    ${narrativaBlocoHtml}
 
     <!-- Bloco Criptográfico de Auditoria da Urna e da Ata (Omitido ou adaptado quando for via para assinatura manual; OMITIDO no modo impressão limpa) -->
     ${
@@ -700,6 +722,9 @@ export function gerarHtmlDocumentoAta(dados: DadosAtaPdf): string {
         </div>
         `
     }
+
+    <!-- ENCERRAMENTO REGISTRAL: linha de LOCAL E DATA imediatamente antes das assinaturas -->
+    ${blocoEncerramentoHtml}
 
     <!-- Bloco de Assinaturas da Mesa Diretora (Presidente e Secretário) -->
     <div class="signatures-section">
