@@ -6,6 +6,101 @@
 
 import { type FormatoAssinatura } from '@/lib/api'
 
+/** Regex de local/data no fim do corpo (ex.: "Lago Azul, ___ de ____________ de 2026."). */
+const REGEX_LOCAL_DATA_FIM =
+  /((?:[A-ZÁÂÃÉÊÍÓÔÕÚÇ][\wÀ-ÿ'’.-]*(?:\s+(?:d[aeo]s?|d[aeo]|e|dos?|das?|de|do|da|em|no|na|ao|à|À|—|-|,|;)?)*[\wÀ-ÿ'’.-]*)?\s*,?\s*_{2,}(?:\s*d[eao]s?\s*_{2,})+\s*d[eo]\s*\d{4}\s*\.?)/
+
+/** Regex de "Nada mais havendo..." (fórmula de encerramento antes do local/data). */
+const REGEX_NADA_MAIS =
+  /^(\s*(?:nada mais havendo|nada mais tendo|nada mais a constar|e,? nada mais havendo|e,? nada mais tendo)[^<]*)$/i
+
+/** Fecha a divisão de um wrapper por marcação, se a marcação existe nele. */
+const fecharPorMarca = (html: string, tagFecho: string): string =>
+  html.includes('data-bloco-encerramento') ? `${html}${tagFecho}` : html
+
+/**
+ * v0.0.398 — Isola o ENCERRAMENTO REGISTRAL do corpo da ata em divisão
+ * própria e indivisível: fórmula "Nada mais havendo..." (quando existir) e a
+ * linha de LOCAL E DATA ("Lago Azul, ___ de ____________ de 2026.") ficam no
+ * fim do conteúdo, imediatamente antes das assinaturas da mesa, sem nenhum
+ * elemento entre eles. Roda ANTES do sanitizeHtml (opera o HTML bruto do
+ * editor, que nunca chega a innerHTML/dangerouslySetInnerHTML).
+ *
+ * Marcação: data-bloco-encerramento="1" no wrapper final. Se nenhuma linha
+ * reconhecível é encontrada, o HTML volta intacto (retrocompatível).
+ */
+export function isolarBlocoEncerramentoAta(htmlCorpo: string): string {
+  if (!htmlCorpo || !htmlCorpo.trim()) return htmlCorpo
+
+  const MARCA = 'data-bloco-encerramento="1"'
+  if (htmlCorpo.includes(MARCA)) return htmlCorpo // já isolado (não duplica)
+
+  const tagAbre = `<div ${MARCA} style="margin-top: 20px;">`
+  const tagFecho = '</div>'
+
+  // 1) Linha de LOCAL E DATA: último <p>/<div> cujo TEXTO casa com o padrão.
+  const reP = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
+  let m: RegExpExecArray | null
+  let alvo: RegExpExecArray | null = null
+  while ((m = reP.exec(htmlCorpo)) !== null) {
+    const texto = m[2]
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim()
+    if (texto && REGEX_LOCAL_DATA_FIM.test(texto)) alvo = m
+  }
+  if (!alvo) return htmlCorpo
+  const fimAlvo = reP.lastIndex
+
+  // 2) "Nada mais havendo...": <p>/<div> imediatamente anterior ao local/data.
+  const reAntes = /<(p|div)\b[^>]*>([\s\S]*?)<\/\1>/gi
+  reAntes.lastIndex = alvo.index
+  reAntes.lastIndex -= (alvo[0].match(/^<[a-z]+/) || ['<p'])[0].length
+  let nadaMais: RegExpExecArray | null = null
+  let m2: RegExpExecArray | null
+  while ((m2 = reAntes.exec(htmlCorpo)) !== null) {
+    const texto = m2[2]
+      .replace(/<[^>]*>/g, '')
+      .replace(/&nbsp;/g, ' ')
+      .trim()
+    if (texto && REGEX_NADA_MAIS.test(texto)) {
+      nadaMais = m2
+      break
+    }
+  }
+  const inicioBloco = nadaMais ? nadaMais.index : alvo.index
+
+  // 3) Fecha wrappers abertos antes do bloco (evita HTML cruzado).
+  const pilha: string[] = []
+  let profundidade = 0
+  const reTag = /<(\/?)([a-z][a-z0-9]*)\b[^>]*>/gi
+  let m3: RegExpExecArray | null
+  while ((m3 = reTag.exec(htmlCorpo)) !== null) {
+    const fechamento = m3[1] === '/'
+    const nome = m3[2].toLowerCase()
+    if (fechamento) {
+      if (m3.index >= inicioBloco) break
+      profundidade--
+    } else if (!/^(?:br|img|hr|input|meta|link)$/.test(nome)) {
+      if (m3.index >= inicioBloco) break
+      profundidade++
+      pilha.push(nome)
+    }
+  }
+  const filhos = pilha.slice(-3)
+  const prefixoFechos = Array.from({ length: Math.max(0, -profundidade) }, () => '').join('')
+  const fechosAbertura = filhos.map(() => tagFecho).join('')
+
+  const antes = htmlCorpo.slice(0, inicioBloco)
+  const bloco = htmlCorpo.slice(inicioBloco, fimAlvo)
+  const depois = htmlCorpo.slice(fimAlvo)
+
+  const antesFechado = fecharPorMarca(`${antes}${fechosAbertura}`, tagFecho)
+  const depoisAberto = prefixoFechos ? `${tagAbre}${depois}${tagFecho}` : depois
+
+  return `${antesFechado}${tagAbre}${bloco}${tagFecho}${depoisAberto}`
+}
+
 export interface DadosAtaPdf {
   nomeCondominio: string
   logoUrl?: string
