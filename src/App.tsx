@@ -36,8 +36,6 @@ import ManualMesaPage from '@/pages/mesa/ManualMesa'
 
 // Páginas do Módulo da Mesa Diretora
 import PainelMesaPage from '@/pages/mesa/PainelMesa'
-import AtaAssembleiaPage from '@/pages/mesa/AtaAssembleia'
-import AtaImprimirPage from '@/pages/mesa/AtaImprimir'
 import DocumentosEditalPage from '@/pages/mesa/DocumentosEdital'
 import ListaPresencaPage from '@/pages/mesa/ListaPresenca'
 import ManualPresencaPage from '@/pages/mesa/ManualPresenca'
@@ -72,6 +70,41 @@ const VideoPublicoPage = lazy(() =>
 // Painel de Apuração ao Vivo (contagem em tempo real por pauta)
 const ApuracaoAoVivoPage = lazy(() =>
   import('@/pages/mesa/ApuracaoAoVivo').then((m) => ({ default: m.ApuracaoAoVivoPage })),
+)
+
+// Ata de Assembleia (mesa): carregada sob DEMANDA (import dinâmico). A cadeia de
+// imports da ata é a maior do app (narrativa por sessão, PDF, ZapSign,
+// html2canvas/jspdf) — um erro em QUALQUER módulo dela, avaliado estaticamente,
+// derrubava o bundle inteiro no boot e deixava "/", /login e todas as rotas
+// brancas (caso v0.0.403/404). Com lazy, a falha fica contida na própria rota
+// /mesa/ata, onde o PageErrorBoundary local exibe o cartão de erro.
+// O .catch nunca rejeita: promete o componente nulo e o console registra —
+// senão um chunk quebrado (deploy antigo em cache, por ex.) viraria
+// "A dynamic import callback was invoked" sem boundary nenhum pegar.
+const AtaAssembleiaPage = lazy(async () => {
+  try {
+    const m = await import('@/pages/mesa/AtaAssembleia')
+    return { default: m.AtaAssembleiaPage }
+  } catch (erro) {
+    console.error('[Koinon] falha ao carregar o módulo da ata (mesa):', erro)
+    return { default: () => null }
+  }
+})
+const AtaImprimirPage = lazy(async () => {
+  try {
+    const m = await import('@/pages/mesa/AtaImprimir')
+    return { default: m.AtaImprimirPage }
+  } catch (erro) {
+    console.error('[Koinon] falha ao carregar o módulo de impressão da ata:', erro)
+    return { default: () => null }
+  }
+})
+
+/** Fallback padrão do Suspense para as rotas da ata (spinner de marca). */
+const FallbackAta = (
+  <div className="flex min-h-dvh items-center justify-center">
+    <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0066FF] border-t-transparent" />
+  </div>
 )
 
 // Relatórios das sessões permanentes (art. 1.353 CC) — rodada 3
@@ -331,7 +364,11 @@ const App = () => (
                 element={
                   <ProtectedRoute requireMesa>
                     <AppLayout>
-                      <AtaAssembleiaPage />
+                      <PageErrorBoundary>
+                        <Suspense fallback={FallbackAta}>
+                          <AtaAssembleiaPage />
+                        </Suspense>
+                      </PageErrorBoundary>
                     </AppLayout>
                   </ProtectedRoute>
                 }
@@ -341,7 +378,11 @@ const App = () => (
                 element={
                   <ProtectedRoute requireMesa>
                     <AppLayout>
-                      <AtaAssembleiaPage />
+                      <PageErrorBoundary>
+                        <Suspense fallback={FallbackAta}>
+                          <AtaAssembleiaPage />
+                        </Suspense>
+                      </PageErrorBoundary>
                     </AppLayout>
                   </ProtectedRoute>
                 }
@@ -512,7 +553,11 @@ const App = () => (
                 path="/mesa/ata/imprimir/:id"
                 element={
                   <ProtectedRoute requireMesa>
-                    <AtaImprimirPage />
+                    <PageErrorBoundary>
+                      <Suspense fallback={FallbackAta}>
+                        <AtaImprimirPage />
+                      </Suspense>
+                    </PageErrorBoundary>
                   </ProtectedRoute>
                 }
               />
@@ -520,7 +565,11 @@ const App = () => (
                 path="/mesa/ata/imprimir"
                 element={
                   <ProtectedRoute requireMesa>
-                    <AtaImprimirPage />
+                    <PageErrorBoundary>
+                      <Suspense fallback={FallbackAta}>
+                        <AtaImprimirPage />
+                      </Suspense>
+                    </PageErrorBoundary>
                   </ProtectedRoute>
                 }
               />
