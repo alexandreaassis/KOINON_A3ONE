@@ -152,7 +152,21 @@ const inteiro = (v: string | number | undefined | null): number => {
  * (atas antigas continuam como estão).
  */
 export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => {
-  const { sessoes, cedulas, presencas, itens, lancamentos } = dados
+  // Blindagem de boot: qualquer exceção aqui (dado inesperado da base, campo
+  // ausente, sessão órfã) NUNCA pode derrubar a árvore React — era isso que
+  // produzia tela branca no app inteiro (a página de ata é importada
+  // estaticamente pelo App.tsx, então um throw em render/init mata "/" e
+  // /login junto). Degrada para narrativa ausente e registra o erro no console.
+  try {
+    return montarNarrativaSessoesInterna(dados)
+  } catch (erro) {
+    console.error('[Koinon] narrativa da ata por sessão falhou — narrativa omitida:', erro)
+    return ''
+  }
+}
+
+const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => {
+  const { sessoes = [], cedulas = [], presencas = [], itens = [], lancamentos = [] } = dados || {}
 
   const itensPorId = new Map<string, ItemPautaNarravel>()
   itens.forEach((it) => itensPorId.set(it.id, it))
