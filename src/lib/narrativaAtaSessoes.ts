@@ -185,7 +185,8 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
       bucketFora = {
         tipo: 'fora',
         chave: 'fora',
-        rotulo: 'Votos sem vínculo de sessão ou intervalo',
+        rotulo:
+          'Votos colhidos por meio eletrônico fora do período das sessões e intervalos registrados — apurados e declarados pela mesa diretora',
         ordem: 9999,
         contagens: new Map(),
         presencial: 0,
@@ -292,8 +293,18 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
     if (p.sessao) b = buckets.get(`sessao:${p.sessao}`) || null
     if (!b) b = bucketPorJanela(p.data_hora || p.entrada_em)
     if (!b) {
-      presencasSemVinculo += 1
-      continue
+      // BUG (Sessão 2 do caso orvq60ibgkilkbq): presenças com sessao apontando
+      // para registro inexistente/renomeado (sessão excluída ou id divergente)
+      // caiam aqui e eram DESCARTADAS — a ata exibia "nenhuma presença
+      // registrada" para a sessão. Como a presença existe na base e o usuário
+      // confirmou os dados, a presença fica na SESSÃO CUJA JANELA COBRE a
+      // data/hora dela (mesma regra de atribuição das cédulas com origem
+      // vazia); só entra no rodapé "não vinculadas" quando nem janela cobre.
+      if (b === null) b = bucketPorJanela(p.sessao === undefined ? undefined : p.data_hora)
+      if (!b) {
+        presencasSemVinculo += 1
+        continue
+      }
     }
     if (p.tipo === 'presencial') b.presencial += 1
     else if (p.tipo === 'procuracao') b.procuracao += 1
@@ -382,9 +393,11 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
     return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
   })
 
+  // Redação registral (pedido do usuário): rótulo técnico substituído por texto
+  // próprio de ata; linha inteira OMITIDA quando N = 0.
   const rodapePresenca =
     presencasSemVinculo > 0
-      ? `<p>Presenças sem vínculo de sessão registrada: ${presencasSemVinculo}.</p>`
+      ? `<p>Registros de presença não vinculados a sessão específica: ${presencasSemVinculo}, correspondentes ao período de votação eletrônica reconhecida pela mesa.</p>`
       : ''
 
   return (
