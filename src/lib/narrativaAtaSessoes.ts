@@ -48,6 +48,17 @@ export interface DadosNarrativaSessoes {
  */
 const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:·|[-–—:./])\s*/i
 
+/**
+ * Prefixo "Sessão N" já digitado pela mesa no título da sessão (caso real
+ * orvq60ibgkilkbq: título "Sessão 1 — ..." gravado no cadastro). Mesma técnica
+ * do PREFIXO_ITEM_RE: aceita variações de caixa e os separadores "·", "-",
+ * "–", "—", ":", "." e "/", sem exigir espaço após o separador.
+ */
+const PREFIXO_SESSAO_RE = /^sess[aã]o\s*\d+\s*(?:·|[-–—:./])\s*/i
+
+/** Pontuação final órfã do título digitado pela mesa ("...Convenção;") — removida antes do rótulo. */
+const PONTUACAO_FINAL_RE = /[;:.,\s]+$/
+
 const escapeHtml = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
@@ -70,9 +81,20 @@ const fmtHora = (iso?: string | null): string => {
 
 const tsCedula = (c: CedulaRecord): string => c.timestamp || c.created || ''
 
+/**
+ * Base do rótulo da sessão, sem duplicação "Sessão 1 — Sessão 1": quando o
+ * título cadastrado JÁ começa com "Sessão N" (variações de caixa/separador),
+ * ele é usado como está; senão o prefixo "Sessão N —" é anteposto.
+ */
+const rotuloSessaoBase = (s: SessaoAssembleiaRecord): string => {
+  const titulo = (s.titulo || '').trim()
+  if (titulo && PREFIXO_SESSAO_RE.test(titulo)) return titulo
+  return `Sessão ${s.numero}${titulo ? ` — ${titulo}` : ''}`
+}
+
 /** Rótulo da janela: "Sessão 1 (16/10/2026, das 19h30 às 21h30)" */
 export const janelaSessaoTexto = (s: SessaoAssembleiaRecord): string => {
-  const base = `Sessão ${s.numero}${s.titulo ? ` — ${s.titulo}` : ''}`
+  const base = rotuloSessaoBase(s)
   const dia = fmtData(s.abertura_em)
   if (!dia) return base
   const ini = fmtHora(s.abertura_em)
@@ -169,12 +191,28 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
       fmtData(next.abertura_em) || 'data não registrada'
     }`
 
+  // Chave do intervalo normalizada pelo PRÓPRIO RÓTULO: a ata exibia DOIS
+  // blocos idênticos ("Votos colhidos no intervalo entre a sessão de X e a
+  // sessão de Y") porque o par de sessões gerava um bucket (chave
+  // ivpair:sessaoA:sessaoB) e as cédulas com origem='intervalo' geravam outro
+  // (chave iv:<rótulo gravado>) — mesmo rótulo, buckets distintos. Unificar
+  // somando as contagens no MESMO bucket (caso orvq60ibgkilkbq: 18 votos de
+  // urna + 1 lançamento físico da mesa, um único bloco).
+  const chaveIntervalo = (rotulo: string): string =>
+    `iv:${rotulo.replace(/\s+/g, ' ').trim().toLowerCase()}`
+
   const bucketIntervalo = (chave: string, rotulo: string, ordem: number): Bucket => {
-    const existente = buckets.get(chave)
-    if (existente) return existente
+    const normalizada = chaveIntervalo(rotulo)
+    const existente = buckets.get(normalizada) || buckets.get(chave)
+    if (existente) {
+      // Mantém o intervalo na posição certa entre as sessões (a cédula com
+      // origem='intervalo' chega com ordem provisória 9998).
+      if (ordem < existente.ordem) existente.ordem = ordem
+      return existente
+    }
     const b: Bucket = {
       tipo: 'intervalo',
-      chave,
+      chave: normalizada,
       rotulo,
       ordem,
       contagens: new Map(),
@@ -182,7 +220,7 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
       remoto: 0,
       procuracao: 0,
     }
-    buckets.set(chave, b)
+    buckets.set(normalizada, b)
     bucketsOrdenados.push(b)
     return b
   }
@@ -341,7 +379,9 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
   const liItem = (itemId: string, c: ContagemItem): string => {
     const it = itensPorId.get(itemId)
     const ordem = it?.ordem ? `${it.ordem}º` : ''
-    const titulo = (it?.titulo || '').trim()
+    // Pontuação final órfã do título digitado pela mesa ("...Convenção;:")
+    // é removida antes de montar o rótulo.
+    const titulo = (it?.titulo || '').trim().replace(PONTUACAO_FINAL_RE, '')
     // Remoção da duplicação registral (pedido do usuário): o título digitado
     // pela mesa pode JÁ começar com "Item N" (Item 1 ·, ITEM 2 -, item 3.).
     // Nesse caso o rótulo ordinal é absovido pelo próprio título; só quando o
@@ -380,16 +420,19 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
         : b.tipo === 'intervalo'
           ? `Votos colhidos no intervalo ${escapeHtml(b.rotulo)}`
           : escapeHtml(b.rotulo)
-    const corpo = linhas.length
-      ? `<ul>${linhas.join('')}</ul>`
-      : '<p>Não houve votos registrados nesta sessão.</p>'
+    // Sessões/intervalos SEM votos nesta deliberação ficam SÓ com o cabeçalho:
+    // a frase negativa "Não houve votos registrados nesta sessão." foi removida
+    // porque esta ata (continuação) não enxerga os votos da ata de abertura
+    // (deliberações distintas, sem vínculo no banco — caso orvq60ibgkilkbq),
+    // e a declaração negativa contradizia a ata da sessão de abertura.
+    const corpo = linhas.length ? `<ul>${linhas.join('')}</ul>` : ''
     return `<h4>${titulo}</h4>${corpo}`
   }
 
   const ordenadosParaSaida = bucketsOrdenados
-    .filter(
-      (b) => b.tipo === 'sessao' || b.contagens.size > 0 || (b.tipo === 'intervalo' && !!b.rotulo),
-    )
+    // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
+    // de intervalo vazio seria ruído no documento).
+    .filter((b) => b.tipo === 'sessao' || b.contagens.size > 0)
     .sort((a, b) => a.ordem - b.ordem)
 
   const secoesVotos = ordenadosParaSaida
@@ -414,9 +457,13 @@ export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => 
   // Redação registral (pedido do usuário, rodada v0.0.401): "Registros de
   // presença vinculados a sessão específica: N presentes." — linha inteira
   // OMITIDA quando N = 0 (mantida da rodada anterior).
+  // Pluralização (pedido do usuário): "1 presente." quando N = 1,
+  // "N presentes." quando N > 1 — redação registral mantida.
   const rodapePresenca =
     presencasSemVinculo > 0
-      ? `<p>Registros de presença vinculados a sessão específica: ${presencasSemVinculo} presentes.</p>`
+      ? `<p>Registros de presença vinculados a sessão específica: ${presencasSemVinculo} ${
+          presencasSemVinculo === 1 ? 'presente' : 'presentes'
+        }.</p>`
       : ''
 
   return (
