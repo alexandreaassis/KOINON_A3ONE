@@ -92,6 +92,8 @@ const ehQuorumMaioriaSimples = (quorum?: string | null): boolean =>
   normalizarTexto(quorum).includes('maioria simples')
 
 export interface LancamentoFisicoNarravel {
+  /** Id do registro na base (opcional — documentação/rastreabilidade da fixture). */
+  id?: string
   item?: string
   favoraveis?: string | number
   contrarios?: string | number
@@ -405,6 +407,12 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     bucketsOrdenados.push(b)
   })
 
+  // Primeiro bucket de sessão no escopo — destino dos lançamentos físicos SEM
+  // sessao e fora de toda janela (nunca descartar voto; ver loop abaixo).
+  const primeiroBucketSessao: Bucket | null = ordenadas.length
+    ? buckets.get(`sessao:${ordenadas[0].id}`) || null
+    : null
+
   const intervaloEntreSessoes = (
     prev: SessaoAssembleiaRecord,
     next: SessaoAssembleiaRecord,
@@ -559,7 +567,14 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       const ts = paraData(l.created)?.getTime()
       if (ts !== undefined && ts > ateFim) continue
     }
-    const b = bucketPorJanela(l.created) || garantirFora()
+    // Caso real orvq60ibgkilkbq (17 favoráveis da Sessão 1): os lançamentos
+    // físicos da abertura gravam só deliberacao+item — SEM campo sessao — e o
+    // registro não cai em nenhuma janela. NUNCA descartar o voto: aloca no
+    // bucket da PRIMEIRA sessão no escopo (a Sessão 1 da assembleia);
+    // garantirFora() só quando a ata não tem sessão nenhuma.
+    let b = bucketPorJanela(l.created)
+    if (!b) b = primeiroBucketSessao
+    if (!b) b = garantirFora()
     let c = b.contagens.get(l.item)
     if (!c) {
       c = contagemVazia()
@@ -572,6 +587,11 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
   // ── Votos presenciais da deliberação de origem (abertura) ──
   // Vão direto para a sessão indicada (vínculo explícito, sem janela de tempo).
+  // O caminho principal (loop acima) já aloca lançamento sem sessao pela janela/
+  // primeira sessão; este é o vínculo EXPLÍCITO passado pela página (sessaoId =
+  // primeira sessão da assembleia) — os dois caminhos não se sobrepõem: a
+  // página busca lançamentos da deliberação ATUAL em `lancamentos` e os da
+  // deliberação de ORIGEM em lancamentosOrigem.
   const origemLanc = dados?.lancamentosOrigem
   const bucketOrigem = origemLanc ? buckets.get(`sessao:${origemLanc.sessaoId}`) : undefined
   if (origemLanc && bucketOrigem) {

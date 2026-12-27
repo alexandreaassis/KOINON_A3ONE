@@ -10,8 +10,10 @@
  *   "Item 1 - Aprovação nova Convenção do Condomínio", 2/3) e k16ps8p31gqj8s0
  *   (ordem 2, "Item 2 - Manutenção emergencial", maioria simples);
  * - lancamentos_fisicos da ABERTURA, modo='totais', 17 favoráveis, SEM campo
- *   sessao — ld307i579tt3zop → 1xvdm1r281v2eho; 78lfb1o06x1xxwm → k16ps8p31gqj8s0
- *   (justificativa da mesa: cédulas de papel da reunião de 16/10/2026).
+ *   sessao e SEM created que caia em janela — ld307i579tt3zop → 1xvdm1r281v2eho;
+ *   78lfb1o06x1xxwm → k16ps8p31gqj8s0 (justificativa da mesa: cédulas de papel
+ *   da reunião de 16/10/2026);
+ * - sessões jmjtkpn6kwpyqyb (S1, 16/10) e kjoxfu5dw1q4otl (S2, 16/11).
  *
  * Reprova o cenário do bug: linha "Revisão e Modernização…" presente, ou os
  * 17 favoráveis ausentes na Sessão 1, fazem o teste falhar.
@@ -20,85 +22,107 @@
  *   npx tsx scripts/run-test.ts src/lib/__tests__/narrativaAtaSessoes.dedupe.test.ts
  */
 import { montarNarrativaSessoes } from '../narrativaAtaSessoes'
+import type {
+  ItemPautaNarravel,
+  LancamentoFisicoNarravel,
+  DadosNarrativaSessoes,
+} from '../narrativaAtaSessoes'
+import type { PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
 
 // ── Dados reais (fixture) ────────────────────────────────────────────────────
 
 const SESSAO_1 = 'jmjtkpn6kwpyqyb' // 16/10/2026 — abertura
-const SESSAO_2 = 'outra-sessao-16-11' // 16/11/2026 — continuação da continuação
+const SESSAO_2 = 'kjoxfu5dw1q4otl' // 16/11/2026 — continuação da continuação
 
-const ITEM_CONTINUACAO = {
+const ITEM_CONTINUACAO: ItemPautaNarravel = {
   id: '8mh0jqprkq5i9ds',
   titulo: 'Revisão e Modernização do Texto da Convenção Condominial;',
   ordem: 1,
   quorum_aplicavel: '2/3 dos proprietários',
 }
 
-const ITEM_ORIGEM_1 = {
+const ITEM_ORIGEM_1: ItemPautaNarravel = {
   id: '1xvdm1r281v2eho',
   titulo: 'Item 1 - Aprovação nova Convenção do Condomínio',
   ordem: 1,
   quorum_aplicavel: '2/3 dos proprietários',
 }
 
-const ITEM_ORIGEM_2 = {
+const ITEM_ORIGEM_2: ItemPautaNarravel = {
   id: 'k16ps8p31gqj8s0',
   titulo: 'Item 2 - Manutenção emergencial',
   ordem: 2,
   quorum_aplicavel: 'Maioria simples dos presentes',
 }
 
-const lancamentoOrigem = (item: string) => ({
+// 17 favoráveis cada — ids reais dos registros da base; SEM campo sessao e SEM
+// created em janela (a alocação cai no fallback da primeira sessão).
+const lancamentoOrigem = (id: string, item: string): LancamentoFisicoNarravel => ({
+  id,
   item,
   favoraveis: '17',
   contrarios: '0',
   abstencoes: '0',
-  // SEM campo sessao — só deliberacao+item (modo='totais' na base)
+  created: '2026-10-17T02:00:00.000Z', // após o encerramento da Sessão 1 (fora de janela)
 })
 
-// Sessões (16/10 e 16/11/2026)
-const sessoes = [
+// Sessões (16/10 e 16/11/2026) — collectionId/collectionName do schema real
+// (assembleias_sessoes) para satisfazer o RecordModel do PocketBase.
+const sessoes: SessaoAssembleiaRecord[] = [
   {
     id: SESSAO_1,
+    collectionId: 'assembleias_sessoes',
+    collectionName: 'assembleias_sessoes',
+    deliberacao: 'orvq60ibgkilkbq',
     numero: 1,
     titulo: 'Sessão 1 — abertura',
     abertura_em: '2026-10-16T19:30:00.000Z',
     encerramento_em: '2026-10-16T21:30:00.000Z',
+    status: 'encerrada',
   },
   {
     id: SESSAO_2,
+    collectionId: 'assembleias_sessoes',
+    collectionName: 'assembleias_sessoes',
+    deliberacao: 'orvq60ibgkilkbq',
     numero: 2,
     titulo: 'Sessão 2 — continuação',
     abertura_em: '2026-11-16T19:30:00.000Z',
     encerramento_em: '2026-11-16T20:00:00.000Z',
+    status: 'encerrada',
   },
 ]
 
-// Presenças: Sessão 1 (17 presencial + 2 por procuração) e Sessão 2 (10 presencial)
-const presencas = [
-  ...Array.from({ length: 15 }, (_, i) => ({
-    id: `pres-s1-${i}`,
-    deliberacao: 'orvq60ibgkilkbq',
-    sessao: SESSAO_1,
-    tipo: 'presencial',
-    data_hora: '2026-10-16T19:40:00.000Z',
-  })),
-  ...Array.from({ length: 2 }, (_, i) => ({
-    id: `pres-s1-proc-${i}`,
-    deliberacao: 'orvq60ibgkilkbq',
-    sessao: SESSAO_1,
-    tipo: 'procuracao',
-    data_hora: '2026-10-16T19:40:00.000Z',
-  })),
-  ...Array.from({ length: 10 }, (_, i) => ({
-    id: `pres-s2-${i}`,
-    deliberacao: 'orvq60ibgkilkbq',
-    sessao: SESSAO_2,
-    tipo: 'presencial',
-    data_hora: '2026-11-16T19:40:00.000Z',
-  })),
+// Presenças: Sessão 1 (15 presencial + 2 por procuração) e Sessão 2 (10 presencial)
+const presenca = (
+  id: string,
+  sessao: string,
+  tipo: PresencaRecord['tipo'],
+  data_hora: string,
+): PresencaRecord => ({
+  id,
+  collectionId: 'presencas',
+  collectionName: 'presencas',
+  deliberacao: 'orvq60ibgkilkbq',
+  unidade: `unid-${id}`,
+  sessao,
+  tipo,
+  data_hora,
+})
+
+const presencas: PresencaRecord[] = [
+  ...Array.from({ length: 15 }, (_, i) =>
+    presenca(`pres-s1-${i}`, SESSAO_1, 'presencial', '2026-10-16T19:40:00.000Z'),
+  ),
+  ...Array.from({ length: 2 }, (_, i) =>
+    presenca(`pres-s1-proc-${i}`, SESSAO_1, 'procuracao', '2026-10-16T19:40:00.000Z'),
+  ),
+  ...Array.from({ length: 10 }, (_, i) =>
+    presenca(`pres-s2-${i}`, SESSAO_2, 'presencial', '2026-11-16T19:40:00.000Z'),
+  ),
 ]
 
-const base = {
+const base: DadosNarrativaSessoes = {
   sessoes,
   presencas,
   cedulas: [],
@@ -132,7 +156,10 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
-      lancamentos: [lancamentoOrigem(ITEM_ORIGEM_1.id), lancamentoOrigem(ITEM_ORIGEM_2.id)],
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
     },
   })
 
@@ -159,7 +186,6 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   )
 
   // Sessão 1: 17 favoráveis em AMBOS os itens
-  const secaoS1 = html.split('<h4>')[1] || ''
   const blocoS1 = html.slice(0, html.indexOf('Sessão 2'))
   verificar(
     'Sessão 1 — "Item 1" com 17 favoráveis',
@@ -228,7 +254,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
-      lancamentos: [lancamentoOrigem(ITEM_ORIGEM_1.id)],
+      lancamentos: [lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id)],
     },
   })
 
@@ -238,6 +264,39 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     '"17 favorável(is)" aparece exatamente 1 vez na Sessão 1',
     (html1.match(/17 favorável\(is\)/g) || []).length === 1,
     `ocorrências: ${(html1.match(/17 favorável\(is\)/g) || []).length}`,
+  )
+}
+
+// Caso 4: lançamentos SEM sessao e fora de janela (sem lancamentosOrigem) —
+// o fallback da lib aloca na PRIMEIRA sessão do escopo (nunca descartar voto).
+{
+  const html = montarNarrativaSessoes({
+    ...base,
+    lancamentos: [
+      lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+      lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+    ],
+  })
+
+  console.log('\nCaso 4 — lançamento sem sessao/fora de janela → primeira sessão do escopo')
+
+  const blocoS1 = html.slice(0, html.indexOf('Sessão 2'))
+  verificar(
+    'fallback: Sessão 1 — "Item 1" com 17 favoráveis',
+    /Item 1 - Aprovação nova Convenção do Condomínio:.*?17 favorável\(is\)/s.test(blocoS1),
+    blocoS1.slice(0, 400),
+  )
+  verificar(
+    'fallback: Sessão 1 — "Item 2" com 17 favoráveis',
+    /Item 2 - Manutenção emergencial:.*?17 favorável\(is\)/s.test(blocoS1),
+  )
+  verificar(
+    'fallback: nenhum bloco de intervalo criado',
+    !html.includes('Votos colhidos no intervalo'),
+  )
+  verificar(
+    'fallback: nada no bucket "fora do período"',
+    !html.includes('fora do período das sessões'),
   )
 }
 
