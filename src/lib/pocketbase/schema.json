@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T01:20:28.663Z",
+  "generatedAt": "2026-12-27T02:00:32.981Z",
   "collections": [
     {
       "name": "users",
@@ -29,19 +29,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "unidade",
@@ -61,11 +56,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "morador",
-            "mesa",
-            "admin"
-          ]
+          "selectValues": ["morador", "mesa", "admin"]
         },
         {
           "name": "cpf",
@@ -145,19 +136,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "grupo",
@@ -267,10 +253,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "secreta",
-            "nominal"
-          ]
+          "selectValues": ["secreta", "nominal"]
         },
         {
           "name": "inadimplente_pode_votar",
@@ -295,19 +278,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "mesa_presidente_nome",
@@ -356,10 +334,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "estacao",
-            "manual"
-          ]
+          "selectValues": ["estacao", "manual"]
         },
         {
           "name": "meet_link",
@@ -384,10 +359,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "unidade",
-            "fracao_ideal"
-          ]
+          "selectValues": ["unidade", "fracao_ideal"]
         },
         {
           "name": "quorum_numerador",
@@ -402,9 +374,7 @@
           "system": false
         }
       ],
-      "indexes": [
-        "CREATE INDEX idx_deliberacoes_status ON deliberacoes (status)"
-      ]
+      "indexes": ["CREATE INDEX idx_deliberacoes_status ON deliberacoes (status)"]
     },
     {
       "name": "credenciamentos",
@@ -455,11 +425,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "pendente",
-            "aprovado",
-            "rejeitado"
-          ]
+          "selectValues": ["pendente", "aprovado", "rejeitado"]
         },
         {
           "name": "motivo_rejeicao",
@@ -491,19 +457,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -558,19 +519,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "regra_locatario",
@@ -588,21 +544,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "despesas_manutencao",
-            "proprietarios",
-            "geral"
-          ]
+          "selectValues": ["despesas_manutencao", "proprietarios", "geral"]
         },
         {
           "name": "tipo_eleicao",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "regular",
-            "eleicao"
-          ]
+          "selectValues": ["regular", "eleicao"]
         },
         {
           "name": "candidatos_eleicao",
@@ -617,9 +566,7 @@
           "system": false
         }
       ],
-      "indexes": [
-        "CREATE INDEX idx_itens_pauta_deliberacao ON itens_pauta (deliberacao, ordem)"
-      ]
+      "indexes": ["CREATE INDEX idx_itens_pauta_deliberacao ON itens_pauta (deliberacao, ordem)"]
     },
     {
       "name": "presencas",
@@ -651,12 +598,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "remoto",
-            "presencial",
-            "procuracao",
-            "remota_intervalo_removida"
-          ]
+          "selectValues": ["remoto", "presencial", "procuracao", "remota_intervalo_removida"]
         },
         {
           "name": "data_hora",
@@ -669,19 +611,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "sessao",
@@ -779,30 +716,21 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "vinculo_votante",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "proprietario",
-            "condomino",
-            "locatario"
-          ]
+          "selectValues": ["proprietario", "condomino", "locatario"]
         },
         {
           "name": "regra_aplicada",
@@ -857,10 +785,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "sessao",
-            "intervalo"
-          ]
+          "selectValues": ["sessao", "intervalo"]
         },
         {
           "name": "sessao",
@@ -944,19 +869,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1025,12 +945,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativa",
-            "expirada",
-            "revogada",
-            "consumida"
-          ]
+          "selectValues": ["ativa", "expirada", "revogada", "consumida"]
         },
         {
           "name": "revogada_sessao_id",
@@ -1049,19 +964,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1184,19 +1094,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1253,19 +1158,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1350,19 +1250,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "som_voto",
@@ -1375,11 +1270,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "vertical",
-            "horizontal",
-            "misto"
-          ]
+          "selectValues": ["vertical", "horizontal", "misto"]
         },
         {
           "name": "rotulo_unidade",
@@ -1434,11 +1325,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "starttls",
-            "ssl",
-            "none"
-          ]
+          "selectValues": ["starttls", "ssl", "none"]
         },
         {
           "name": "smtp_ativo",
@@ -1463,11 +1350,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "condominio",
-            "associacao",
-            "outro"
-          ]
+          "selectValues": ["condominio", "associacao", "outro"]
         },
         {
           "name": "cargo_signatario",
@@ -1504,10 +1387,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "firma_ou_eletronica_avancada",
-            "procuracao_simples"
-          ]
+          "selectValues": ["firma_ou_eletronica_avancada", "procuracao_simples"]
         },
         {
           "name": "link_verificacao_assinatura",
@@ -1526,10 +1406,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "rascunho_aprovado_mesa",
-            "incorporada_normativo"
-          ]
+          "selectValues": ["rascunho_aprovado_mesa", "incorporada_normativo"]
         },
         {
           "name": "clausula_aceite_texto",
@@ -1598,9 +1475,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "email"
-          ]
+          "selectValues": ["email"]
         },
         {
           "name": "tipo",
@@ -1644,11 +1519,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "pendente",
-            "enviada",
-            "falha"
-          ]
+          "selectValues": ["pendente", "enviada", "falha"]
         },
         {
           "name": "mensagem_erro",
@@ -1673,19 +1544,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "prova_canal",
@@ -1823,19 +1689,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -1890,12 +1751,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "sindico",
-            "mesa_presidente",
-            "mesa_secretario",
-            "participante"
-          ]
+          "selectValues": ["sindico", "mesa_presidente", "mesa_secretario", "participante"]
         },
         {
           "name": "hash_documento",
@@ -1920,10 +1776,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "valida",
-            "revogada"
-          ]
+          "selectValues": ["valida", "revogada"]
         },
         {
           "name": "usuario",
@@ -1937,30 +1790,21 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "formato_assinatura",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "assinatura_visual",
@@ -2023,11 +1867,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "presencial",
-            "remoto",
-            "procuracao"
-          ]
+          "selectValues": ["presencial", "remoto", "procuracao"]
         },
         {
           "name": "procuracao_arquivo",
@@ -2070,30 +1910,21 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "formato_assinatura",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "assinatura_visual",
@@ -2214,11 +2045,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "rascunho",
-            "assinado",
-            "publicado"
-          ]
+          "selectValues": ["rascunho", "assinado", "publicado"]
         },
         {
           "name": "hash_assinado",
@@ -2243,30 +2070,21 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "formato_assinatura",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "assinatura_visual",
@@ -2460,11 +2278,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "rascunho",
-            "assinada",
-            "publicada"
-          ]
+          "selectValues": ["rascunho", "assinada", "publicada"]
         },
         {
           "name": "presidente_nome",
@@ -2483,11 +2297,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "presidente_assinatura_visual",
@@ -2530,11 +2340,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "secretario_assinatura_visual",
@@ -2589,19 +2395,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "zapsign_documento_token",
@@ -2656,11 +2457,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "eletronica_nativa",
-            "zapsign",
-            "manual_impressao"
-          ]
+          "selectValues": ["eletronica_nativa", "zapsign", "manual_impressao"]
         },
         {
           "name": "zapsign_pdf_assinado",
@@ -2709,10 +2506,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "padrao",
-            "encerramento"
-          ]
+          "selectValues": ["padrao", "encerramento"]
         }
       ],
       "indexes": [
@@ -2748,19 +2542,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -2808,22 +2597,14 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "senha",
-            "token",
-            "otp",
-            "outro"
-          ]
+          "selectValues": ["senha", "token", "otp", "outro"]
         },
         {
           "name": "status",
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "sucesso",
-            "falha"
-          ]
+          "selectValues": ["sucesso", "falha"]
         },
         {
           "name": "ip",
@@ -2848,19 +2629,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -2917,11 +2693,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "proprietario",
-            "condomino",
-            "locatario"
-          ]
+          "selectValues": ["proprietario", "condomino", "locatario"]
         },
         {
           "name": "ativo",
@@ -2940,19 +2712,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "data_nascimento",
@@ -2965,21 +2732,14 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "aprovado",
-            "pendente",
-            "rejeitado"
-          ]
+          "selectValues": ["aprovado", "pendente", "rejeitado"]
         },
         {
           "name": "origem",
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "admin",
-            "link_publico"
-          ]
+          "selectValues": ["admin", "link_publico"]
         },
         {
           "name": "declaracao_vinculo",
@@ -3073,11 +2833,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "criacao",
-            "atualizacao",
-            "exclusao"
-          ]
+          "selectValues": ["criacao", "atualizacao", "exclusao"]
         },
         {
           "name": "entidade",
@@ -3126,19 +2882,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -3232,12 +2983,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "pendente",
-            "assinada",
-            "expirada",
-            "cancelada"
-          ]
+          "selectValues": ["pendente", "assinada", "expirada", "cancelada"]
         },
         {
           "name": "expira_em",
@@ -3269,11 +3015,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "desenho",
-            "texto",
-            "em_branco"
-          ]
+          "selectValues": ["desenho", "texto", "em_branco"]
         },
         {
           "name": "assinatura_visual",
@@ -3304,19 +3046,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -3347,11 +3084,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "condominio",
-            "associacao",
-            "outro"
-          ]
+          "selectValues": ["condominio", "associacao", "outro"]
         },
         {
           "name": "organization_id",
@@ -3388,19 +3121,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -3454,11 +3182,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "rascunho",
-            "assinado",
-            "publicado"
-          ]
+          "selectValues": ["rascunho", "assinado", "publicado"]
         },
         {
           "name": "hash_assinado",
@@ -3531,19 +3255,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -3617,12 +3336,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "em_analise",
-            "aprovado",
-            "cancelado",
-            "rejeitado"
-          ]
+          "selectValues": ["em_analise", "aprovado", "cancelado", "rejeitado"]
         },
         {
           "name": "motivo_rejeicao",
@@ -3659,19 +3373,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -3694,19 +3403,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "deliberacao",
@@ -3733,12 +3437,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "ativo",
-            "usado",
-            "expirado",
-            "revogado"
-          ]
+          "selectValues": ["ativo", "usado", "expirado", "revogado"]
         },
         {
           "name": "expira_em",
@@ -3787,19 +3486,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         },
         {
           "name": "deliberacao",
@@ -3862,10 +3556,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "totais",
-            "individual"
-          ]
+          "selectValues": ["totais", "individual"]
         },
         {
           "name": "unidade",
@@ -3885,12 +3576,7 @@
           "type": "select",
           "required": false,
           "system": false,
-          "selectValues": [
-            "favoravel",
-            "contrario",
-            "abstencao",
-            "candidato"
-          ]
+          "selectValues": ["favoravel", "contrario", "abstencao", "candidato"]
         },
         {
           "name": "candidato_indice",
@@ -3956,10 +3642,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "9:16",
-            "16:9"
-          ]
+          "selectValues": ["9:16", "16:9"]
         },
         {
           "name": "codigo",
@@ -3978,24 +3661,17 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
-      "indexes": [
-        "CREATE UNIQUE INDEX idx_videos_codigo ON videos_explicativos (codigo)"
-      ]
+      "indexes": ["CREATE UNIQUE INDEX idx_videos_codigo ON videos_explicativos (codigo)"]
     },
     {
       "name": "videos_upload_partes",
@@ -4031,9 +3707,7 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         }
       ],
       "indexes": [
@@ -4087,11 +3761,7 @@
           "type": "select",
           "required": true,
           "system": false,
-          "selectValues": [
-            "agendada",
-            "aberta",
-            "encerrada"
-          ]
+          "selectValues": ["agendada", "aberta", "encerrada"]
         },
         {
           "name": "observacao",
@@ -4104,19 +3774,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": [
@@ -4164,19 +3829,14 @@
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate"
-          ]
+          "autodateTriggers": ["onCreate"]
         },
         {
           "name": "updated",
           "type": "autodate",
           "required": false,
           "system": false,
-          "autodateTriggers": [
-            "onCreate",
-            "onUpdate"
-          ]
+          "autodateTriggers": ["onCreate", "onUpdate"]
         }
       ],
       "indexes": []

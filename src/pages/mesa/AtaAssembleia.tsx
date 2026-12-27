@@ -1389,7 +1389,18 @@ export const AtaAssembleiaPage: React.FC = () => {
     }
   }
 
-  // Narrativa por sessão (art. 1.353) — reutilizada pelo preview e pelo PDF
+  // Narrativa por sessão (art. 1.353) — reutilizada pelo preview e pelo PDF.
+  // Escopo da ata padrão (continuação da AGE de 16/11): somente as Sessões 1 e 2
+  // (16/10 e 16/11/2026) + intervalo até 15/12/2026. A Sessão 3 (15/12/2026) é
+  // narrada apenas pela ata de encerramento — seus votos/presenças não caem
+  // aqui nem no "fora do período" desta ata.
+  const LIMITE_SESSOES_ATA_PADRAO = new Date('2026-11-16T23:59:59Z')
+  const sessoesAtaPadrao = sessoesNarrativa.filter((s) => {
+    const d = s.abertura_em ? new Date(s.abertura_em) : null
+    if (d && !Number.isNaN(d.getTime())) return d <= LIMITE_SESSOES_ATA_PADRAO
+    // Sem data de abertura no cadastro: fixa as Sessões 1 e 2.
+    return (s.numero ?? 0) <= 2
+  })
   const narrativaSessoesHtml = useMemo(
     () =>
       montarNarrativaSessoes({
@@ -1398,7 +1409,10 @@ export const AtaAssembleiaPage: React.FC = () => {
         presencas: presencasNarrativa,
         itens: itensPauta,
         lancamentos: lancamentosNarrativa,
+        sessoesIncluidas: sessoesAtaPadrao.length ? sessoesAtaPadrao.map((s) => s.id) : undefined,
+        ateDataIso: '2026-12-15T23:59:59Z',
       }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [sessoesNarrativa, cedulasNarrativa, presencasNarrativa, itensPauta, lancamentosNarrativa],
   )
 
