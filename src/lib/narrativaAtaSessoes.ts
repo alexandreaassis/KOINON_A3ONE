@@ -19,6 +19,11 @@ import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib
  * - itens homônimos entre a deliberação atual e a de origem (MESMA ORDEM na
  *   mesma assembleia — os títulos podem divergir) são deduplados: um só item,
  *   o da deliberação atual, com a contagem da origem remapeada para ele;
+ *   quando o item mantido NÃO tem contagem no bucket, a contagem do item
+ *   descartado VIRA a dele (caso real orvq60ibgkilkbq: "Item 2 - Manutenção
+ *   emergencial" só existe na origem — os 17 favoráveis da Sessão 1 vinham
+ *   como contagem do item da origem, colidiam por ordem com o item de ordem 2
+ *   da continuação e eram descartados);
  * - item com contagem e quórum de MAIORIA SIMPLES recebe a declaração registral
  *   "Item N aprovado nesta sessão por maioria simples." (SÓ na narrativa da
  *   ata — nunca na apuração, boletim ou relatório; quórum qualificado não
@@ -319,6 +324,26 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
           b.contagens.set(destino, c)
         }
         b.contagens.delete(itemId)
+      })
+    })
+    // Item mantido SEM contagem no bucket, com contagem DISPONÍVEL no item
+    // descartado (mesma ordem) → a contagem do descartado VIRA a dele.
+    // Caso real orvq60ibgkilkbq: "Item 2 - Manutenção emergencial" (k16ps8p31gqj8s0)
+    // só existe na origem — os 17 favoráveis da Sessão 1 chegavam como contagem
+    // do item da origem, colidiam por ordem com um item de ordem 2 da continuação
+    // (pauta parcial) e eram descartados aqui, deixando a linha da Sessão 1 sem
+    // votos. A continuação não repetiu a votação deste item (nenhuma cédula nem
+    // lançamento da continuação aponta para o item de ordem 2 dela), então a
+    // contagem da origem é a única fonte e a herdamos.
+    buckets.forEach((b) => {
+      remapContagens.forEach((destino, origemId) => {
+        const contOrigem = b.contagens.get(origemId)
+        if (!contOrigem) return
+        const alvo = b.contagens.get(destino)
+        if (!alvo) {
+          b.contagens.set(destino, contOrigem)
+          b.contagens.delete(origemId)
+        }
       })
     })
   }
