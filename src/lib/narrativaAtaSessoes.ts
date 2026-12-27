@@ -16,8 +16,9 @@ import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib
  * - com sessoesIncluidas definido, votos/presenças na janela de uma sessão
  *   excluída (ou após ateDataIso) NÃO entram nesta ata;
  * - itens informativos (não deliberativos) ficam fora da narrativa;
- * - itens homônimos (mesma ordem+título) entre a deliberação atual e a de
- *   origem são deduplados — um só rótulo, priorizando o item com contagem;
+ * - itens homônimos entre a deliberação atual e a de origem (MESMA ORDEM na
+ *   mesma assembleia — os títulos podem divergir) são deduplados: um só item,
+ *   o da deliberação atual, com a contagem da origem remapeada para ele;
  * - item com contagem e quórum de MAIORIA SIMPLES recebe a declaração registral
  *   "Item N aprovado nesta sessão por maioria simples." (SÓ na narrativa da
  *   ata — nunca na apuração, boletim ou relatório; quórum qualificado não
@@ -48,10 +49,27 @@ const normalizarTexto = (s?: string | null): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Chave de dedupe do item: ordem + título normalizado (caso orvq60ibgkilkbq). */
+/**
+ * Prefixo "Item N" já digitado pela mesa no título do item ("Item 1 - Aprovação
+ * nova Convenção do Condomínio"). Mesma família do PREFIXO_ITEM_RE (abaixo),
+ * extraído aqui porque a chave de dedupe compara o título SEM esse prefixo.
+ */
+const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:º|ª|o|°)?\s*(?:·|[-–—:./])\s*/i
+
+/**
+ * Chave de dedupe do item: a ORDEM dentro da ordem do dia da MESMA assembleia
+ * (caso real orvq60ibgkilkbq: a continuação grava "Revisão e Modernização do
+ * Texto da Convenção Condominial" e a origem grava "Item 1 - Aprovação nova
+ * Convenção do Condomínio" para o MESMO assunto — o casamento pelo título cru
+ * mantinha os DOIS itens e a ata exibia o item duplicado com rótulo espúrio).
+ * A pauta de uma deliberação não repete ordem; a colisão de ordem só nasce do
+ * merge atual+origem, logo ordem igual = mesmo item lógico. Item sem ordem
+ * dedupa pelo título SEM o prefixo "Item N" (sem acento/case).
+ */
 const chaveDedupeItem = (it: ItemPautaNarravel): string => {
-  const ordem = it.ordem === undefined ? '' : String(it.ordem)
-  return `${ordem}|${normalizarTexto(it.titulo)}`
+  if (it.ordem !== undefined) return `o:${it.ordem}`
+  const tituloSemPrefixo = normalizarTexto(it.titulo).replace(PREFIXO_ITEM_RE, '')
+  return `t:${tituloSemPrefixo}`
 }
 
 /** true quando o quórum do item é maioria simples (sem acento/case). */
@@ -100,14 +118,6 @@ export interface DadosNarrativaSessoes {
    */
   prazoFimVotacaoEletronica?: string
 }
-
-/**
- * Prefixo "Item N" já digitado pela mesa no título do item de pauta.
- * Aceita o separador "·" (ponto médio, caso real do Lago Azul), além de
- * "-", "–", "—", ":", "." e "/" — genérico para qualquer número de item.
- * Não exige espaço após o separador (cobre "Item 2·...").
- */
-const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:·|[-–—:./])\s*/i
 
 /**
  * Prefixo "Sessão N" já digitado pela mesa no título da sessão (caso real
@@ -261,46 +271,57 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // Itens deliberativos da pauta, pela ordem — a linha de cada um é renderizada
   // em TODO bucket de sessão (mesmo sem contagem nele; ver frase de continuidade).
   // A página passa itens da deliberação atual E da de origem (para rotular os
-  // votos de origem); quando duas pautas trazem itens homônimos (mesma ordem E
-  // mesmo título normalizado) é o mesmo assunto deliberado — mantém UM só,
-  // priorizando o item que tem contagem em algum bucket (o rótulo do voto
-  // vence) e, sem contagem, o da deliberação atual (primeiro da lista recebida).
-  // DIFERENTE ordem OU título = itens distintos: os dois entram, cada um com a
-  // linha dele (evita perder um item real da pauta por coincidência de ordem).
-  const comContagem = new Set<string>()
-  const marcarContados = (m: Map<string, ContagemItem>) => m.forEach((_v, k) => comContagem.add(k))
+  // votos de origem); quando duas pautas trazem itens da MESMA ORDEM é o mesmo
+  // item lógico da assembleia — mantém UM só, o da deliberação atual (a pauta
+  // de uma deliberação não repete ordem; a colisão só nasce do merge), e os
+  // votos lançados contra o id do item descartado são remapeados para o
+  // mantido (caso orvq60ibgkilkbq: os votos de origem apontam para o item da
+  // origem, ex. "Item 1 - Aprovação nova Convenção...", e SEM o remapeamento
+  // eles sumiam da narrativa). Itens SEM ordem dedupam pelo título sem prefixo.
   const ordenadosBrutos = itens
     .filter((it) => !it.informativo)
     .slice()
     .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
-  const deduplicarItens = (): ItemPautaNarravel[] => {
-    const final: ItemPautaNarravel[] = []
-    const vistos = new Map<string, ItemPautaNarravel>()
-    for (const it of ordenadosBrutos) {
-      const chave = chaveDedupeItem(it)
-      const anterior = vistos.get(chave)
-      if (!anterior) {
-        vistos.set(chave, it)
-        final.push(it)
-        continue
-      }
-      const anteriorContado = comContagem.has(anterior.id)
-      const atualContado = comContagem.has(it.id)
-      if (anteriorContado === atualContado) continue // mantém o primeiro (delib. atual)
-      if (atualContado) {
-        const idx = final.indexOf(anterior)
-        if (idx >= 0) final.splice(idx, 1)
-        vistos.set(chave, it)
-        final.push(it)
-      }
+  const itensFinais: ItemPautaNarravel[] = []
+  const vistos = new Map<string, ItemPautaNarravel>()
+  // remapContagens: id do item DESCARTADO → id do item MANTIDO (mesmo item lógico).
+  const remapContagens = new Map<string, string>()
+  for (const it of ordenadosBrutos) {
+    const chave = chaveDedupeItem(it)
+    const anterior = vistos.get(chave)
+    if (!anterior) {
+      vistos.set(chave, it)
+      itensFinais.push(it)
+      continue
     }
-    return final
+    remapContagens.set(it.id, anterior.id)
   }
-  // NOTA: comContagem é preenchido depois (abaixo, após a apuração) — a dedupe
-  // final é reavaliada em deduplicarItensComContagem() antes do HTML — a MESMA
-  // função executada duas vezes: antes para estruturar, depois com as contagens
-  // reais de todos os buckets (uso: `deduplicarItensComContagem()`).
-  const deduplicarItensComContagem = () => deduplicarItens()
+  const itensDeliberativosFinais = itensFinais
+  const aplicarRemapContagens = () => {
+    if (!remapContagens.size) return
+    buckets.forEach((b) => {
+      b.contagens.forEach((c, itemId) => {
+        const destino = remapContagens.get(itemId)
+        if (!destino) return
+        const alvo = b.contagens.get(destino)
+        if (alvo) {
+          alvo.cedulas += c.cedulas
+          alvo.favoraveis += c.favoraveis
+          alvo.contrarios += c.contrarios
+          alvo.abstencoes += c.abstencoes
+          alvo.nulos += c.nulos
+          alvo.brancos += c.brancos
+          alvo.candidatos += c.candidatos
+          alvo.fisicoFav += c.fisicoFav
+          alvo.fisicoCont += c.fisicoCont
+          alvo.fisicoAbs += c.fisicoAbs
+        } else {
+          b.contagens.set(destino, c)
+        }
+        b.contagens.delete(itemId)
+      })
+    })
+  }
 
   const todasOrdenadas = [...sessoes].sort((a, b) => {
     const da = paraData(a.abertura_em)?.getTime() ?? 0
@@ -519,9 +540,9 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     }
   }
 
-  // Contagens apuradas: alimenta a dedupe de itens por ordem (o item com votos
-  // nesta ata vence o homônimo da outra deliberação).
-  buckets.forEach((b) => marcarContados(b.contagens))
+  // Contagens apuradas: votos lançados contra o item descartado da origem (mesma
+  // ordem) remapeiam para o item mantido — um só rótulo, uma só linha por item.
+  aplicarRemapContagens()
 
   // ── Presenças por sessão ──
   // Escopo: presença marcada com a sessão EXCLUÍDA pertence à outra ata.
@@ -630,7 +651,9 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
   const liItem = (itemId: string, c: ContagemItem, sessao?: SessaoAssembleiaRecord): string => {
     const it = itensPorId.get(itemId)
-    const ordem = it?.ordem ? `${it.ordem}º` : ''
+    // Rótulo sem ordinal: "Item 1 — ..." (nunca "Item 1º —" — pedido do usuário;
+    // o "º" só aparece quando o PRÓPRIO título da mesa o traz, ex. "Item 1º - ...").
+    const ordem = it?.ordem !== undefined ? `${it.ordem}` : ''
     // Pontuação final órfã do título digitado pela mesa ("...Convenção;:")
     // é removida antes de montar o rótulo.
     const titulo = (it?.titulo || '').trim().replace(PONTUACAO_FINAL_RE, '')
@@ -713,8 +736,6 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     return `<h4>${titulo}</h4>${corpo}`
   }
 
-  const itensDeliberativosFinais = deduplicarItensComContagem()
-
   const ordenadosParaSaida = bucketsOrdenados
     // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
     // de intervalo vazio seria ruído no documento). Buckets de SESSÃO sempre
@@ -764,7 +785,7 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
 /** Rótulo do item de pauta, sem antepor "Item N" quando o título já traz. */
 const rotuloItem = (it: ItemPautaNarravel): string => {
-  const ordem = it?.ordem ? `${it.ordem}º` : ''
+  const ordem = it?.ordem !== undefined ? `${it.ordem}` : ''
   const titulo = (it?.titulo || '').trim().replace(PONTUACAO_FINAL_RE, '')
   if (titulo && PREFIXO_ITEM_RE.test(titulo)) return titulo
   return `Item ${ordem}${titulo ? ` — ${titulo}` : ''}`.trim()
