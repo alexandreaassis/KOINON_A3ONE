@@ -696,23 +696,38 @@ export const AtaAssembleiaPage: React.FC = () => {
       setDeliberacaoAtiva(delibAtual || null)
 
       if (delibAtual) {
-        const [itens, ataSalva, sessoesDados, cedulasDados, presencasDados, lancamentosDados] =
-          await Promise.all([
-            api.getItensPauta(delibAtual.id),
-            api.getAtaPorDeliberacao(delibAtual.id).catch(() => null),
-            // Narrativa por sessão (art. 1.353): falhas não travam a ata
-            api.getSessoes(delibAtual.id).catch(() => []),
-            api.getCedulas(delibAtual.id).catch(() => []),
-            api.getPresencasPorSessao(delibAtual.id).catch(() => []),
-            api.getLancamentosFisicos(delibAtual.id).catch(() => []),
-          ])
+        // Vínculo de origem (migration 0092): só a narrativa usa estes votos.
+        const origemId = delibAtual.deliberacao_origem || ''
+        const [
+          itens,
+          ataSalva,
+          sessoesDados,
+          cedulasDados,
+          presencasDados,
+          lancamentosDados,
+          itensOrigemPauta,
+        ] = await Promise.all([
+          api.getItensPauta(delibAtual.id),
+          api.getAtaPorDeliberacao(delibAtual.id).catch(() => null),
+          // Narrativa por sessão (art. 1.353): falhas não travam a ata
+          api.getSessoes(delibAtual.id).catch(() => []),
+          api.getCedulas(delibAtual.id).catch(() => []),
+          api.getPresencasPorSessao(delibAtual.id).catch(() => []),
+          api.getLancamentosFisicos(delibAtual.id).catch(() => []),
+          // Itens da deliberação de ORIGEM (deliberacao_origem, migration 0092):
+          // a continuação pode ter pauta parcial (caso orvq60ibgkilkbq: só o
+          // item 1) e a pauta completa vive na origem — os votos de origem e a
+          // linha de pauta que falta saem daqui. Usado também na leitura do
+          // quorum_aplicavel do item homônimo (dedupe por ordem+título).
+          origemId
+            ? api.getItensPauta(origemId).catch(() => [])
+            : Promise.resolve([] as ItemPautaRecord[]),
+        ])
 
         setSessoesNarrativa(sessoesDados || [])
         setCedulasNarrativa(cedulasDados || [])
         setPresencasNarrativa(presencasDados || [])
         setLancamentosNarrativa(lancamentosDados || [])
-        // Vínculo de origem (migration 0092): só a narrativa usa estes votos.
-        const origemId = delibAtual.deliberacao_origem || ''
         const [lancamentosOrigemDados, itensOrigemDados] = origemId
           ? await Promise.all([
               api.getLancamentosFisicos(origemId).catch(() => []),
@@ -721,6 +736,11 @@ export const AtaAssembleiaPage: React.FC = () => {
           : [[], []]
         setLancamentosOrigemNarrativa(lancamentosOrigemDados)
         setItensOrigemNarrativa(itensOrigemDados)
+        // Pauta completa = itens da deliberação atual + itens da origem
+        // (dedupe na lib por ordem+título; itens distintos coexistem). Com a
+        // pauta da origem, o Item 2 ("Manutenção emergencial", maioria
+        // simples) ganha linha na Sessão 1 e na Sessão 2 da continuação.
+        setItensPauta([...itens, ...(itensOrigemPauta || [])])
 
         // Prazo de fim da coleta eletrônica — frase de continuidade da
         // narrativa (edital da própria deliberação, não o da origem). Pode
@@ -739,8 +759,6 @@ export const AtaAssembleiaPage: React.FC = () => {
             setPrazoFimVotacaoEletronica(prazo)
           })
           .catch(() => setPrazoFimVotacaoEletronica(''))
-
-        setItensPauta(itens)
 
         const defaultTitulo = `ATA DA ASSEMBLEIA GERAL ORDINÁRIA/EXTRAORDINÁRIA — ${delibAtual.titulo}`
 
@@ -1444,7 +1462,8 @@ export const AtaAssembleiaPage: React.FC = () => {
         sessoes: sessoesNarrativa,
         cedulas: cedulasNarrativa,
         presencas: presencasNarrativa,
-        // Itens da deliberação de origem entram para rotular os votos de origem.
+        // Itens da deliberação de origem entram para rotular os votos de origem
+        // (itens homônimos — ordem+título — são deduplados na lib).
         itens: [...itensPauta, ...itensOrigemNarrativa],
         lancamentos: lancamentosNarrativa,
         sessoesIncluidas: sessoesAtaPadrao.length ? sessoesAtaPadrao.map((s) => s.id) : undefined,
