@@ -246,6 +246,14 @@ export const AtaAssembleiaPage: React.FC = () => {
   const ataDbIdRef = useRef(ataDbId)
   ataDbIdRef.current = ataDbId
 
+  // Fatia 1 — Modo da ata: 'padrao' = ata de continuação (fluxo atual);
+  // 'encerramento' = ata de encerramento (registro SEPARADO, tipo='encerramento',
+  // criado sob demanda na primeira gravação). Cada modo tem rascunho, autosave,
+  // assinaturas e ZapSign próprios — nada é compartilhado entre os registros.
+  const [modoAta, setModoAta] = useState<'padrao' | 'encerramento'>('padrao')
+  const modoAtaRef = useRef(modoAta)
+  modoAtaRef.current = modoAta
+
   const deliberacaoAtivaRef = useRef(deliberacaoAtiva)
   deliberacaoAtivaRef.current = deliberacaoAtiva
 
@@ -673,8 +681,11 @@ export const AtaAssembleiaPage: React.FC = () => {
     }
   }
 
-  // Carregar dados da assembleia e da ata correspondente
-  const carregarDados = async (delibId?: string) => {
+  // Carregar dados da assembleia e da ata correspondente (modo = tipo da ata)
+  const carregarDados = async (
+    delibId?: string,
+    modo: 'padrao' | 'encerramento' = modoAtaRef.current,
+  ) => {
     isCarregandoRef.current = true
     setCarregando(true)
     if (debounceTimerRef.current) {
@@ -708,7 +719,7 @@ export const AtaAssembleiaPage: React.FC = () => {
           itensOrigemPauta,
         ] = await Promise.all([
           api.getItensPauta(delibAtual.id),
-          api.getAtaPorDeliberacao(delibAtual.id).catch(() => null),
+          api.getAtaPorDeliberacao(delibAtual.id, modo).catch(() => null),
           // Narrativa por sessão (art. 1.353): falhas não travam a ata
           api.getSessoes(delibAtual.id).catch(() => []),
           api.getCedulas(delibAtual.id).catch(() => []),
@@ -765,7 +776,11 @@ export const AtaAssembleiaPage: React.FC = () => {
           })
           .catch(() => setPrazoFimVotacaoEletronica(''))
 
-        const defaultTitulo = `ATA DA ASSEMBLEIA GERAL ORDINÁRIA/EXTRAORDINÁRIA — ${delibAtual.titulo}`
+        // Título default reflete o modo: a mesa nunca duvida de qual ata edita.
+        const defaultTitulo =
+          modo === 'encerramento'
+            ? `ATA DE ENCERRAMENTO DA ASSEMBLEIA GERAL — ${delibAtual.titulo}`
+            : `ATA DA ASSEMBLEIA GERAL ORDINÁRIA/EXTRAORDINÁRIA — ${delibAtual.titulo}`
 
         if (ataSalva) {
           setAtaDbId(ataSalva.id)
@@ -781,7 +796,12 @@ export const AtaAssembleiaPage: React.FC = () => {
 
           // Cabeçalho editável: registro gravado antes da migration (campo
           // ausente) continua com o cabeçalho padrão; '' gravado = linha apagada
-          setCabecalhoTag(ataSalva.cabecalho_tag ?? 'Ata de Assembleia e Deliberativa')
+          setCabecalhoTag(
+            ataSalva.cabecalho_tag ??
+              (modo === 'encerramento'
+                ? 'Ata de Encerramento'
+                : 'Ata de Assembleia e Deliberativa'),
+          )
           setCabecalhoCondominio(ataSalva.cabecalho_condominio ?? nomeCondominio)
           setCabecalhoSubtitulo(ataSalva.cabecalho_subtitulo ?? 'Assembleia Geral de Condôminos')
 
@@ -834,7 +854,9 @@ export const AtaAssembleiaPage: React.FC = () => {
           setTextoEntradaBruto('')
           setConteudoHtml('')
 
-          setCabecalhoTag('Ata de Assembleia e Deliberativa')
+          setCabecalhoTag(
+            modo === 'encerramento' ? 'Ata de Encerramento' : 'Ata de Assembleia e Deliberativa',
+          )
           setCabecalhoCondominio(nomeCondominio)
           setCabecalhoSubtitulo('Assembleia Geral de Condôminos')
 
@@ -889,6 +911,17 @@ export const AtaAssembleiaPage: React.FC = () => {
   useEffect(() => {
     carregarDados()
   }, [])
+
+  // Troca de modo (fatia 1): recarrega o registro da ata do tipo escolhido.
+  // O registro de encerramento é criado sob demanda, na primeira ação que
+  // precisar dele (salvamento/autosave/assinatura/ZapSign) — nunca ao só abrir.
+  const handleTrocarModo = (novoModo: 'padrao' | 'encerramento') => {
+    if (novoModo === modoAtaRef.current) return
+    setModoAta(novoModo)
+    modoAtaRef.current = novoModo
+    setAbaAtiva('editor')
+    carregarDados(deliberacaoAtiva?.id, novoModo)
+  }
 
   // Ação de Envio para Assinatura via ZapSign (ou fallback manual)
   const handleEnviarZapSign = async () => {
@@ -1066,6 +1099,10 @@ export const AtaAssembleiaPage: React.FC = () => {
         setAutosaveStatus('saving')
       }
 
+      // Capturar o modo no início: grava sempre no registro do modo corrente
+      // (encerramento é criado sob demanda aqui, via salvarAta com tipo).
+      const modoCorrente = modoAtaRef.current
+
       try {
         const conteudoSanitizado = sanitizeHtml(conteudoHtmlRef.current).trim()
         const tituloSanitizado = tituloAtaRef.current.trim() || `ATA — ${delib.titulo}`
@@ -1081,6 +1118,7 @@ export const AtaAssembleiaPage: React.FC = () => {
         }
 
         const payload: Partial<AtaAssembleiaRecord> = {
+          tipo: modoCorrente,
           titulo: tituloSanitizado,
           subtitulo: subtituloDocumentoRef.current.trim(),
           texto_entrada_bruto: textoEntradaBrutoRef.current,
@@ -1209,6 +1247,17 @@ export const AtaAssembleiaPage: React.FC = () => {
   // Ação de Geração com IA (Agente Skip Cloud)
   const handleGerarAtaIa = async () => {
     if (!deliberacaoAtiva) return
+
+    // Fatia 1: a narrativa específica da ata de encerramento (intervalo, Sessão 3,
+    // votos pós-20h, apuração final) vem na fatia 2 — aqui o modo é editor próprio.
+    if (modoAtaRef.current === 'encerramento') {
+      toast({
+        title: 'Geração por IA indisponível na ata de encerramento',
+        description:
+          'Nesta etapa a ata de encerramento funciona como editor próprio (rascunho, autosave e assinaturas). A narrativa gerada chega na próxima fatia.',
+      })
+      return
+    }
 
     // Se já houver conteúdo editado, pedir confirmação
     if (conteudoHtml.trim().length > 30 && !modalConfirmarRegeneracao) {
@@ -1491,6 +1540,11 @@ export const AtaAssembleiaPage: React.FC = () => {
     ],
   )
 
+  // Fatia 1: a narrativa por sessões alimenta SOMENTE a ata de continuação —
+  // escopo ateDataIso 16/11, dedupe por ORDEM, rodapés etc. exatamente como hoje.
+  // No modo encerramento o corpo vem do editor próprio (narrativa na fatia 2).
+  const narrativaSessoesHtmlModo = modoAta === 'padrao' ? narrativaSessoesHtml : ''
+
   // v0.0.402 — mesma separação do PDF e da impressão: corpo → narrativa por
   // sessão → (quadro criptográfico) → LOCAL E DATA → assinaturas, sem nada
   // entre o local/data e as assinaturas. O bloco gravado no fim do
@@ -1500,9 +1554,9 @@ export const AtaAssembleiaPage: React.FC = () => {
     () =>
       separarPartesCorpoAta(
         sanitizeHtml(conteudoHtml),
-        narrativaSessoesHtml ? sanitizeHtml(narrativaSessoesHtml) : undefined,
+        narrativaSessoesHtmlModo ? sanitizeHtml(narrativaSessoesHtmlModo) : undefined,
       ),
-    [conteudoHtml, narrativaSessoesHtml],
+    [conteudoHtml, narrativaSessoesHtmlModo],
   )
 
   // Dados para PDF / Impressão A4
@@ -1518,7 +1572,9 @@ export const AtaAssembleiaPage: React.FC = () => {
       recuoParagrafo,
       subtitulo: subtituloDocumento,
       conteudoHtml: sanitizeHtml(conteudoHtml),
-      narrativaSessoesHtml: narrativaSessoesHtml ? sanitizeHtml(narrativaSessoesHtml) : undefined,
+      narrativaSessoesHtml: narrativaSessoesHtmlModo
+        ? sanitizeHtml(narrativaSessoesHtmlModo)
+        : undefined,
       status: statusAta,
       hashAta,
       hashRaizUrna: hashRaizUrna || deliberacaoAtiva?.hash_raiz || null,
@@ -1620,13 +1676,55 @@ export const AtaAssembleiaPage: React.FC = () => {
             </Badge>
           </div>
           <h2 className="text-xl font-bold tracking-tight text-slate-900 flex items-center gap-2">
-            <FileText className="h-5 w-5 text-cyan-700" /> Ata da Assembleia com Inteligência
-            Artificial
+            <FileText className="h-5 w-5 text-cyan-700" />
+            {modoAta === 'encerramento'
+              ? 'Ata de Encerramento da Assembleia'
+              : 'Ata de Continuação da Assembleia'}
           </h2>
           <p className="text-xs text-slate-500">
             Geração assistida por IA, editor rich text Tiptap, salvamento contínuo e assinaturas
             eletrônicas da mesa.
           </p>
+        </div>
+
+        {/* Seletor de modo da ata (fatia 1): continuação vs encerramento */}
+        <div className="shrink-0">
+          <Label
+            className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1 block"
+            id="rotulo-modo-ata"
+          >
+            Modo da Ata
+          </Label>
+          <div
+            role="group"
+            aria-labelledby="rotulo-modo-ata"
+            className="flex rounded-lg border border-slate-300 overflow-hidden"
+          >
+            <Button
+              type="button"
+              aria-pressed={modoAta === 'padrao'}
+              onClick={() => handleTrocarModo('padrao')}
+              className={`h-9 rounded-none border-0 text-xs font-semibold ${
+                modoAta === 'padrao'
+                  ? 'bg-cyan-700 text-white hover:bg-cyan-800'
+                  : 'bg-white text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Ata de continuação
+            </Button>
+            <Button
+              type="button"
+              aria-pressed={modoAta === 'encerramento'}
+              onClick={() => handleTrocarModo('encerramento')}
+              className={`h-9 rounded-none border-0 text-xs font-semibold ${
+                modoAta === 'encerramento'
+                  ? 'bg-cyan-700 text-white hover:bg-cyan-800'
+                  : 'bg-white text-slate-600 hover:bg-slate-100'
+              }`}
+            >
+              Ata de encerramento
+            </Button>
+          </div>
         </div>
 
         {/* Seletor de Assembleia */}
