@@ -725,6 +725,36 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     return 'não houve votos registrados nesta sessão.'
   }
 
+  /**
+   * Linha DINÂMICA do item de sessão sem contagem: o item lógico foi APROVADO
+   * em sessão anterior desta assembleia? Verdadeiro quando existe bucket
+   * tipo='sessao' ANTERIOR à sessão atual (pela ordem do escopo) cuja contagem
+   * do item — direta ou vinda de id de ORIGEM do remapContagens (mesmo item
+   * lógico dedupado) — tem votos favoráveis > 0 (c.fisicoFav + favoráveis de
+   * cédulas) E o quórum do item é maioria simples. Derivado dos dados dos
+   * buckets, nunca lista estática de itens.
+   */
+  const aprovadoEmSessaoAnterior = (
+    item: ItemPautaNarravel,
+    sessaoAtual: SessaoAssembleiaRecord,
+  ): boolean => {
+    if (!ehQuorumMaioriaSimples(item.quorum_aplicavel)) return false
+    const bAtual = buckets.get(`sessao:${sessaoAtual.id}`)
+    if (!bAtual) return false
+    const favDe = (c?: ContagemItem): number => (c ? c.favoraveis + c.fisicoFav : 0)
+    const origens = [...remapContagens.entries()]
+      .filter(([, destino]) => destino === item.id)
+      .map(([origem]) => origem)
+    for (const b of bucketsOrdenados) {
+      if (b.tipo !== 'sessao' || b.ordem >= bAtual.ordem) continue
+      const favoraveis =
+        favDe(b.contagens.get(item.id)) +
+        origens.reduce((soma, o) => soma + favDe(b.contagens.get(o)), 0)
+      if (favoraveis > 0) return true
+    }
+    return false
+  }
+
   // ── HTML ──
   const temConteudo =
     ordenadas.length > 0 ||
@@ -819,6 +849,13 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
           .map(([origem]) => b.contagens.get(origem))
           .find((cc) => cc && totalVotosDe(cc) > 0)
         if (cRemap) return liItem(it.id, cRemap, s)
+        // Item aprovado em SESSÃO ANTERIOR (dinâmico — contagem favorável em
+        // bucket de sessão anterior + quórum de maioria simples): a linha não
+        // repete a votação nem diz "não houve votos" — registra a continuidade
+        // da aprovação. Mesmo destaque <strong> da declaração de aprovação.
+        if (aprovadoEmSessaoAnterior(it, s)) {
+          return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> <strong>Aprovado na sessão anterior por maioria simples.</strong></li>`
+        }
         const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
         return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
       })

@@ -205,16 +205,25 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     !blocoS1.includes('Item 1 aprovado nesta sessão'),
   )
 
-  // Sessão 2: mesmos dois itens, com frase de continuidade
+  // Sessão 2: Item 1 (2/3 — não maioria simples) mantém a frase de continuidade;
+  // Item 2 (maioria simples, com 17 favoráveis na Sessão 1) recebe a linha
+  // DINÂMICA de aprovação em sessão anterior.
   const blocoS2 = html.slice(html.indexOf('Sessão 2'), html.indexOf('Presença por sessão'))
   verificar(
-    'Sessão 2 — dois itens com frase de continuidade (sessão de 15/12 + coleta)',
-    (
-      blocoS2.match(
-        /não houve votos registrados nesta sessão; a assembleia foi suspensa e prosseguirá na sessão de 15 de dezembro de 2026, com coleta eletrônica até 15 de dezembro de 2026\./g,
-      ) || []
-    ).length === 2,
+    'Sessão 2 — Item 1 (2/3) com frase de continuidade (sessão de 15/12 + coleta)',
+    blocoS2.includes(
+      'não houve votos registrados nesta sessão; a assembleia foi suspensa e prosseguirá na sessão de 15 de dezembro de 2026, com coleta eletrônica até 15 de dezembro de 2026.',
+    ),
     blocoS2.slice(0, 400),
+  )
+  verificar(
+    'Sessão 2 — Item 2 mostra "Aprovado na sessão anterior por maioria simples."',
+    blocoS2.includes('Aprovado na sessão anterior por maioria simples.'),
+    blocoS2.slice(0, 400),
+  )
+  verificar(
+    'Sessão 2 — Item 2 NÃO traz a frase "não houve votos"',
+    !/Manutenção emergencial:[^<]*não houve votos/.test(blocoS2),
   )
 
   verificar('nenhum bloco de intervalo', !html.includes('Votos colhidos no intervalo'))
@@ -244,6 +253,80 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     'frases de continuidade nas 4 linhas (2 itens × 2 sessões)',
     (html.match(/não houve votos registrados nesta sessão; a assembleia foi suspensa/g) || [])
       .length === 4,
+  )
+}
+
+// Caso 2b: item aprovado em SESSÃO ANTERIOR → a sessão seguinte mostra a linha
+// "Aprovado na sessão anterior por maioria simples." (regra dinâmica); item SEM
+// aprovação anterior (quórum 2/3) continua com a frase de continuidade.
+{
+  const html = montarNarrativaSessoes({
+    ...base,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+  })
+
+  console.log('\nCaso 2b — aprovação em sessão anterior (dinâmica)')
+
+  const blocoS2 = html.slice(html.indexOf('Sessão 2'), html.indexOf('Presença por sessão'))
+  verificar(
+    'aprovado antes: Sessão 2 — Item 2 mostra "Aprovado na sessão anterior por maioria simples."',
+    blocoS2.includes(
+      'Item 2 - Manutenção emergencial:</strong> <strong>Aprovado na sessão anterior por maioria simples.</strong>',
+    ),
+    blocoS2.slice(0, 500),
+  )
+  verificar(
+    'não aprovado antes (2/3): Sessão 2 — Item 1 mantém frase de continuidade',
+    /Aprovação nova Convenção do Condomínio:[^<]*não houve votos registrados nesta sessão; a assembleia foi suspensa/.test(
+      blocoS2,
+    ),
+  )
+  verificar(
+    'Sessão 1 permanece com "Item 2 aprovado nesta sessão por maioria simples."',
+    html
+      .slice(0, html.indexOf('Sessão 2'))
+      .includes('Item 2 aprovado nesta sessão por maioria simples.'),
+  )
+}
+
+// Caso 2c: item de maioria simples SEM favoráveis em sessão anterior (votos só
+// contrários/abstenções, ou nenhuma contagem) → frase de continuidade, NUNCA a
+// linha de aprovação anterior.
+{
+  const html = montarNarrativaSessoes({
+    ...base,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      // 17 CONTRÁRIOS: contagem existe, mas sem favoráveis → não aprovado.
+      lancamentos: [
+        {
+          ...lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+          favoraveis: '0',
+          contrarios: '17',
+        },
+      ],
+    },
+  })
+
+  console.log('\nCaso 2c — sem favoráveis antes → continuidade (nunca aprovação retroativa)')
+
+  const blocoS2 = html.slice(html.indexOf('Sessão 2'), html.indexOf('Presença por sessão'))
+  verificar(
+    'sem favoráveis antes: Sessão 2 — Item 2 mantém frase de continuidade',
+    /Manutenção emergencial:[^<]*não houve votos registrados nesta sessão; a assembleia foi suspensa/.test(
+      blocoS2,
+    ),
+    blocoS2.slice(0, 500),
+  )
+  verificar(
+    'sem favoráveis antes: NENHUMA linha "Aprovado na sessão anterior"',
+    !blocoS2.includes('Aprovado na sessão anterior'),
   )
 }
 
