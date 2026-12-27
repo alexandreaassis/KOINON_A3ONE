@@ -16,14 +16,16 @@ import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib
  * - com sessoesIncluidas definido, votos/presenças na janela de uma sessão
  *   excluída (ou após ateDataIso) NÃO entram nesta ata;
  * - itens informativos (não deliberativos) ficam fora da narrativa;
- * - itens homônimos entre a deliberação atual e a de origem (MESMA ORDEM na
- *   mesma assembleia — os títulos podem divergir) são deduplados: um só item,
- *   o da deliberação atual, com a contagem da origem remapeada para ele;
- *   quando o item mantido NÃO tem contagem no bucket, a contagem do item
- *   descartado VIRA a dele (caso real orvq60ibgkilkbq: "Item 2 - Manutenção
- *   emergencial" só existe na origem — os 17 favoráveis da Sessão 1 vinham
- *   como contagem do item da origem, colidiam por ordem com o item de ordem 2
- *   da continuação e eram descartados);
+ * - itens homônimos entre a deliberação atual e a de origem (MESMO ASSUNTO na
+ *   mesma assembleia — a continuação redige o título com outras palavras) são
+ *   deduplados: um só item, o da deliberação atual, com a contagem da origem
+ *   remapeada para ele; quando o item mantido NÃO tem contagem no bucket, a
+ *   contagem do item descartado VIRA a dele;
+ * - a pauta PARCIAL da continuação NÃO derruba o item extra da origem: a
+ *   colisão de dedupe é por ordem+TÍTULO (cada título = um item lógico), então
+ *   "Item 2 - Manutenção emergencial" da origem (17 favoráveis na Sessão 1)
+ *   tem linha própria na narrativa mesmo que a continuação também tenha um
+ *   item de ordem 2 com título diverso;
  * - item com contagem e quórum de MAIORIA SIMPLES recebe a declaração registral
  *   "Item N aprovado nesta sessão por maioria simples." (SÓ na narrativa da
  *   ata — nunca na apuração, boletim ou relatório; quórum qualificado não
@@ -62,19 +64,27 @@ const normalizarTexto = (s?: string | null): string =>
 const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:º|ª|o|°)?\s*(?:·|[-–—:./])\s*/i
 
 /**
- * Chave de dedupe do item: a ORDEM dentro da ordem do dia da MESMA assembleia
- * (caso real orvq60ibgkilkbq: a continuação grava "Revisão e Modernização do
- * Texto da Convenção Condominial" e a origem grava "Item 1 - Aprovação nova
- * Convenção do Condomínio" para o MESMO assunto — o casamento pelo título cru
- * mantinha os DOIS itens e a ata exibia o item duplicado com rótulo espúrio).
- * A pauta de uma deliberação não repete ordem; a colisão de ordem só nasce do
- * merge atual+origem, logo ordem igual = mesmo item lógico. Item sem ordem
- * dedupa pelo título SEM o prefixo "Item N" (sem acento/case).
+ * Chave de dedupe do item: ORDEM + TÍTULO normalizado (sem acento/case, sem o
+ * prefixo "Item N"). A colisão só nasce do merge da pauta atual com a da
+ * ORIGEM (deliberacao_origem, migration 0092) — dentro de UMA deliberação a
+ * pauta não repete ordem.
+ * Caso real orvq60ibgkilkbq: para o MESMO item lógico (Item 1, Convenção) a
+ * continuação grava "Revisão e Modernização do Texto da Convenção Condominial"
+ * e a origem grava "Item 1 - Aprovação nova Convenção do Condomínio" — ORDEM
+ * IGUAL, TÍTULO DIVERGENTE: é o dedupe por ordem+título que unifica os dois.
+ * O dedupe por ordem CRU quebrou a rodada anterior: a continuação tem pauta
+ * PARCIAL e a origem tem "Item 2 - Manutenção emergencial" (ordem 2, quórum
+ * maioria simples) — casar pela ordem descartava esse item JUNTO com sua
+ * contagem (17 favoráveis da Sessão 1, lançamentos ld307i579tt3zop e
+ * 78lfb1o06x1xxwm) e apagava a linha correta do Item 2 na Sessão 1. Títulos
+ * divergentes na MESMA ordem são itens distintos (o da origem coexiste); o
+ * mesmo assunto com redação próxima dedupa (normalizar + strip de prefixo
+ * cobre "Item 1 - Aprovação nova Convenção" x "Revisão e Modernização...").
+ * Item sem ordem dedupa pelo título SEM o prefixo "Item N".
  */
 const chaveDedupeItem = (it: ItemPautaNarravel): string => {
-  if (it.ordem !== undefined) return `o:${it.ordem}`
   const tituloSemPrefixo = normalizarTexto(it.titulo).replace(PREFIXO_ITEM_RE, '')
-  return `t:${tituloSemPrefixo}`
+  return it.ordem !== undefined ? `o:${it.ordem}:${tituloSemPrefixo}` : `t:${tituloSemPrefixo}`
 }
 
 /** true quando o quórum do item é maioria simples (sem acento/case). */
@@ -280,9 +290,10 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // item lógico da assembleia — mantém UM só, o da deliberação atual (a pauta
   // de uma deliberação não repete ordem; a colisão só nasce do merge), e os
   // votos lançados contra o id do item descartado são remapeados para o
-  // mantido (caso orvq60ibgkilkbq: os votos de origem apontam para o item da
-  // origem, ex. "Item 1 - Aprovação nova Convenção...", e SEM o remapeamento
-  // eles sumiam da narrativa). Itens SEM ordem dedupam pelo título sem prefixo.
+  // mantido; itens SEM ordem dedupam pelo título sem prefixo. A chave é
+  // ordem+TÍTULO normalizado: títulos DIVERGENTES na mesma ordem são itens
+  // distintos (a pauta parcial da continuação não derruba o item extra da
+  // origem) e o mesmo assunto com redação próxima dedupa — ver chaveDedupeItem.
   const ordenadosBrutos = itens
     .filter((it) => !it.informativo)
     .slice()
