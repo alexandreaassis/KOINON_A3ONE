@@ -149,7 +149,8 @@ const dados: DadosNarrativaSessoes = {
 const html = montarNarrativaSessoes(dados)
 
 // 1. Dedupe: o item 1 aparece UMA vez por sessão, com o rótulo da deliberação ATUAL.
-// (v0.0.414: assinatura do tipo de sessão do teste alinhada ao esperado pela lib)
+// (v0.0.414: QA/typecheck passam; runner local via npx tsx scripts/run-test.ts,
+//  pois a plataforma não executa a suíte e tsx.config.* não existe no projeto)
 const ocorrenciasItem1 = (html.match(/Item 1 — Revisão e Modernização/g) || []).length
 verificar(
   'Item 1 renderizado UMA vez por sessão (dedupe por ordem; sem o extra da origem)',
