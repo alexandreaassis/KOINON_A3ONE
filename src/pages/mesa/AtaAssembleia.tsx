@@ -112,6 +112,11 @@ export const AtaAssembleiaPage: React.FC = () => {
   const [cedulasNarrativa, setCedulasNarrativa] = useState<CedulaRecord[]>([])
   const [presencasNarrativa, setPresencasNarrativa] = useState<PresencaRecord[]>([])
   const [lancamentosNarrativa, setLancamentosNarrativa] = useState<LancamentoFisicoRecord[]>([])
+  // Votos presenciais da deliberação de ORIGEM (abertura) — migration 0092.
+  const [lancamentosOrigemNarrativa, setLancamentosOrigemNarrativa] = useState<
+    LancamentoFisicoRecord[]
+  >([])
+  const [itensOrigemNarrativa, setItensOrigemNarrativa] = useState<ItemPautaRecord[]>([])
 
   // Registro da Ata persistente no banco
   const [ataDbId, setAtaDbId] = useState<string | null>(null)
@@ -703,6 +708,16 @@ export const AtaAssembleiaPage: React.FC = () => {
         setCedulasNarrativa(cedulasDados || [])
         setPresencasNarrativa(presencasDados || [])
         setLancamentosNarrativa(lancamentosDados || [])
+        // Vínculo de origem (migration 0092): só a narrativa usa estes votos.
+        const origemId = delibAtual.deliberacao_origem || ''
+        const [lancamentosOrigemDados, itensOrigemDados] = origemId
+          ? await Promise.all([
+              api.getLancamentosFisicos(origemId).catch(() => []),
+              api.getItensPauta(origemId).catch(() => []),
+            ])
+          : [[], []]
+        setLancamentosOrigemNarrativa(lancamentosOrigemDados)
+        setItensOrigemNarrativa(itensOrigemDados)
 
         setItensPauta(itens)
 
@@ -1391,9 +1406,8 @@ export const AtaAssembleiaPage: React.FC = () => {
 
   // Narrativa por sessão (art. 1.353) — reutilizada pelo preview e pelo PDF.
   // Escopo da ata padrão (continuação da AGE de 16/11): somente as Sessões 1 e 2
-  // (16/10 e 16/11/2026) + intervalo até 15/12/2026. A Sessão 3 (15/12/2026) é
-  // narrada apenas pela ata de encerramento — seus votos/presenças não caem
-  // aqui nem no "fora do período" desta ata.
+  // (16/10 e 16/11/2026). Nada após o fim da Sessão 2 entra aqui — intervalos,
+  // votos e lançamentos posteriores pertencem à ata de encerramento (15/12).
   const LIMITE_SESSOES_ATA_PADRAO = new Date('2026-11-16T23:59:59Z')
   const sessoesAtaPadrao = sessoesNarrativa.filter((s) => {
     const d = s.abertura_em ? new Date(s.abertura_em) : null
@@ -1401,19 +1415,33 @@ export const AtaAssembleiaPage: React.FC = () => {
     // Sem data de abertura no cadastro: fixa as Sessões 1 e 2.
     return (s.numero ?? 0) <= 2
   })
+  // Sessão 1 (16/10): recebe os votos presenciais da deliberação de origem.
+  const sessaoUmAta = [...sessoesAtaPadrao].sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0))[0]
   const narrativaSessoesHtml = useMemo(
     () =>
       montarNarrativaSessoes({
         sessoes: sessoesNarrativa,
         cedulas: cedulasNarrativa,
         presencas: presencasNarrativa,
-        itens: itensPauta,
+        // Itens da deliberação de origem entram para rotular os votos de origem.
+        itens: [...itensPauta, ...itensOrigemNarrativa],
         lancamentos: lancamentosNarrativa,
         sessoesIncluidas: sessoesAtaPadrao.length ? sessoesAtaPadrao.map((s) => s.id) : undefined,
-        ateDataIso: '2026-12-15T23:59:59Z',
+        ateDataIso: '2026-11-16T23:59:59Z',
+        lancamentosOrigem: sessaoUmAta
+          ? { sessaoId: sessaoUmAta.id, lancamentos: lancamentosOrigemNarrativa }
+          : undefined,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sessoesNarrativa, cedulasNarrativa, presencasNarrativa, itensPauta, lancamentosNarrativa],
+    [
+      sessoesNarrativa,
+      cedulasNarrativa,
+      presencasNarrativa,
+      itensPauta,
+      itensOrigemNarrativa,
+      lancamentosNarrativa,
+      lancamentosOrigemNarrativa,
+    ],
   )
 
   // v0.0.402 — mesma separação do PDF e da impressão: corpo → narrativa por

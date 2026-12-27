@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-27T02:00:32.981Z",
+  "generatedAt": "2026-12-27T15:06:00.986Z",
   "collections": [
     {
       "name": "users",
@@ -372,6 +372,13 @@
           "type": "number",
           "required": false,
           "system": false
+        },
+        {
+          "name": "deliberacao_origem",
+          "type": "relation",
+          "required": false,
+          "system": false,
+          "collectionRef": "deliberacoes"
         }
       ],
       "indexes": ["CREATE INDEX idx_deliberacoes_status ON deliberacoes (status)"]

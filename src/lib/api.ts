@@ -155,6 +155,11 @@ export interface DeliberacaoRecord extends RecordModel {
   mesa_secretario_nome?: string
   mesa_secretario_cpf?: string
   mesa_eleita_em?: string
+  /**
+   * Migration 0092 — continuação → deliberação de abertura da mesma assembleia.
+   * Vazio = deliberação sem origem (ata de abertura ou legado).
+   */
+  deliberacao_origem?: string
   proprietario_nao_participa_unidades?: string[] | string
   /**
    * Modalidade do voto presencial desta deliberação (migration 0053):

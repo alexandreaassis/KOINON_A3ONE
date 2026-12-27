@@ -51,6 +51,13 @@ export interface DadosNarrativaSessoes {
    * (votos/presenças após o ato de encerramento pertencem à ata seguinte).
    */
   ateDataIso?: string
+  /**
+   * Votos presenciais lançados na deliberação de ORIGEM (abertura) da
+   * continuação. Atribuídos explicitamente à sessão `sessaoId` (a primeira
+   * sessão da assembleia), sem janela de tempo: são lançamentos retroativos
+   * (registrados depois da sessão). Só na narrativa — nunca na apuração.
+   */
+  lancamentosOrigem?: { sessaoId: string; lancamentos: LancamentoFisicoNarravel[] }
 }
 
 /**
@@ -380,20 +387,46 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     c.fisicoAbs += abs
   }
 
+  // ── Votos presenciais da deliberação de origem (abertura) ──
+  // Vão direto para a sessão indicada (vínculo explícito, sem janela de tempo).
+  const origemLanc = dados?.lancamentosOrigem
+  const bucketOrigem = origemLanc ? buckets.get(`sessao:${origemLanc.sessaoId}`) : undefined
+  if (origemLanc && bucketOrigem) {
+    for (const l of origemLanc.lancamentos) {
+      if (!l.item || itensInformativos.has(l.item)) continue
+      const fav = inteiro(l.favoraveis)
+      const cont = inteiro(l.contrarios)
+      const abs = inteiro(l.abstencoes)
+      if (fav + cont + abs === 0) continue
+      let c = bucketOrigem.contagens.get(l.item)
+      if (!c) {
+        c = contagemVazia()
+        bucketOrigem.contagens.set(l.item, c)
+      }
+      c.fisicoFav += fav
+      c.fisicoCont += cont
+      c.fisicoAbs += abs
+    }
+  }
+
   // ── Presenças por sessão ──
   // Escopo: presença marcada com a sessão EXCLUÍDA pertence à outra ata.
   // (presencasSemVinculo = presença sem sessão E fora de toda janela — hoje
   // é o voto eletrônico reconhecido pela mesa, ver rodapé.)
+  // Presença com vínculo direto a uma sessão incluída conta por esse vínculo,
+  // ignorando data_hora (caso real: data editada para fora da sessão); só a
+  // presença SEM sessão é atribuída pela janela de tempo.
   let presencasSemVinculo = 0
   for (const p of presencas) {
     if (p.tipo === 'remota_intervalo_removida') continue
     if (p.sessao && permitidas && !permitidas.has(p.sessao)) continue
-    if (ateFim !== null) {
+    const vinculoDireto = !!p.sessao && buckets.has(`sessao:${p.sessao}`)
+    if (!vinculoDireto && ateFim !== null) {
       const ts = paraData(p.data_hora || p.entrada_em || p.created)?.getTime()
       if (ts !== undefined && ts > ateFim) continue
     }
     let b: Bucket | null = null
-    if (p.sessao) b = buckets.get(`sessao:${p.sessao}`) || null
+    if (vinculoDireto) b = buckets.get(`sessao:${p.sessao}`) || null
     if (!b) b = bucketPorJanela(p.data_hora || p.entrada_em)
     if (!b) {
       // BUG (Sessão 2 do caso orvq60ibgkilkbq): presenças com sessao apontando
