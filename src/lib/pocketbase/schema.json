@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-26T23:44:33.919Z",
+  "generatedAt": "2026-12-27T00:21:49.499Z",
   "collections": [
     {
       "name": "users",
@@ -2500,11 +2500,18 @@
           "type": "text",
           "required": false,
           "system": false
+        },
+        {
+          "name": "tipo",
+          "type": "select",
+          "required": false,
+          "system": false,
+          "selectValues": ["padrao", "encerramento"]
         }
       ],
       "indexes": [
-        "CREATE UNIQUE INDEX idx_atas_deliberacao ON atas_assembleia (deliberacao)",
-        "CREATE INDEX idx_atas_status ON atas_assembleia (status)"
+        "CREATE INDEX idx_atas_status ON atas_assembleia (status)",
+        "CREATE UNIQUE INDEX `idx_atas_deliberacao_tipo` ON `atas_assembleia` (deliberacao, COALESCE(tipo, 'padrao'))"
       ]
     },
     {

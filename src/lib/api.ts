@@ -806,6 +806,10 @@ export interface AtaAssembleiaRecord extends RecordModel {
   conteudo_html?: string
   status: StatusAtaAssembleia
 
+  // Tipo da ata (migration 0090): a deliberação pode ter a ata padrão (continuação)
+  // E a ata de encerramento. Ata antiga sem campo = padrao.
+  tipo?: 'padrao' | 'encerramento'
+
   // Cabeçalho editável do PDF da ata (migration 0044)
   cabecalho_tag?: string
   cabecalho_condominio?: string
@@ -2656,9 +2660,16 @@ export const api = {
   },
 
   // 13. Módulo de Ata da Assembleia (Fase 2)
-  async getAtaPorDeliberacao(deliberacaoId: string) {
+  // tipo: 'padrao' (continuação) | 'encerramento'. Atas antigas sem campo =
+  // 'padrao' (a base nunca gravou outro valor antes da migration 0090).
+  async getAtaPorDeliberacao(deliberacaoId: string, tipo: 'padrao' | 'encerramento' = 'padrao') {
     const list = await pb.collection('atas_assembleia').getList<AtaAssembleiaRecord>(1, 1, {
-      filter: pb.filter('deliberacao = {:delib}', { delib: deliberacaoId }),
+      filter:
+        tipo === 'encerramento'
+          ? pb.filter('deliberacao = {:delib} && tipo = "encerramento"', { delib: deliberacaoId })
+          : pb.filter('deliberacao = {:delib} && (tipo = "padrao" || tipo = "")', {
+              delib: deliberacaoId,
+            }),
       sort: '-created',
       expand: 'deliberacao',
     })
@@ -2676,7 +2687,11 @@ export const api = {
     dados: Partial<AtaAssembleiaRecord>,
     idExistente?: string,
   ) {
+    const tipo: 'padrao' | 'encerramento' = dados.tipo || 'padrao'
     const payload = {
+      // Atas antigas (pré-0090) gravam 'padrao' explicitamente na primeira
+      // regravação — mesmo valor que o app já assume ao ler ausência.
+      tipo: tipo === 'encerramento' ? 'encerramento' : 'padrao',
       ...dados,
       deliberacao: deliberacaoId,
     }
@@ -2691,7 +2706,7 @@ export const api = {
       }
 
       try {
-        const existente = await this.getAtaPorDeliberacao(deliberacaoId)
+        const existente = await this.getAtaPorDeliberacao(deliberacaoId, tipo)
         if (existente) {
           return await pb
             .collection('atas_assembleia')
