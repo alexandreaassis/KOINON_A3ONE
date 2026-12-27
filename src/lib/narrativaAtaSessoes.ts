@@ -44,6 +44,8 @@ export interface DadosNarrativaSessoes {
    * ata narra. Quando definido, as demais sessões existem no banco mas ficam
    * FORA do documento — votos/presenças dentro da janela delas são descartados
    * (pertencem à outra ata da mesma assembleia), não vão para "fora do período".
+   * TODAS as sessões continuam chegando aqui: as fora do escopo servem de
+   * referência de continuidade ("a assembleia prosseguirá na sessão de …").
    */
   sessoesIncluidas?: string[]
   /**
@@ -58,6 +60,12 @@ export interface DadosNarrativaSessoes {
    * (registrados depois da sessão). Só na narrativa — nunca na apuração.
    */
   lancamentosOrigem?: { sessaoId: string; lancamentos: LancamentoFisicoNarravel[] }
+  /**
+   * Prazo de encerramento da coleta eletrônica (campo prazo_fim_votacao_eletronica
+   * do edital da deliberação). Alimenta a frase de continuidade do item sem votos
+   * na sessão ("a coleta eletrônica prosseguirá no intervalo até …").
+   */
+  prazoFimVotacaoEletronica?: string
 }
 
 /**
@@ -91,6 +99,31 @@ const paraData = (iso?: string | null): Date | null => {
 const fmtData = (iso?: string | null): string => {
   const d = paraData(iso)
   return d ? d.toLocaleDateString('pt-BR') : ''
+}
+
+/** Data por extenso pt-BR: "16 de novembro de 2026" */
+const fmtDataExtenso = (d: Date): string =>
+  d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'long', year: 'numeric' })
+
+/**
+ * Data a partir do texto do prazo de coleta do edital (migration 0079), gravado
+ * em formato pt-BR — ex. "15/12/2026 às 20h00", "30/11/2026", "15/12/2026 20h".
+ * ISO também é aceito. null quando não reconhece data.
+ */
+const paraDataPrazo = (texto?: string | null): Date | null => {
+  if (!texto) return null
+  const iso = paraData(texto)
+  if (iso) return iso
+  const m = texto.match(/(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s*(?:às|,)?\s*(\d{1,2})h(\d{2})?)?/i)
+  if (!m) return null
+  const dia = parseInt(m[1], 10)
+  const mes = parseInt(m[2], 10) - 1
+  let ano = parseInt(m[3], 10)
+  if (ano < 100) ano += 2000
+  const hora = m[4] !== undefined ? parseInt(m[4], 10) : 23
+  const min = m[5] !== undefined ? parseInt(m[5], 10) : 59
+  const d = new Date(ano, mes, dia, hora, min)
+  return Number.isNaN(d.getTime()) ? null : d
 }
 
 const fmtHora = (iso?: string | null): string => {
@@ -191,6 +224,13 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   const itensPorId = new Map<string, ItemPautaNarravel>()
   itens.forEach((it) => itensPorId.set(it.id, it))
   const itensInformativos = new Set(itens.filter((it) => it.informativo).map((it) => it.id))
+
+  // Itens deliberativos da pauta, pela ordem — a linha de cada um é renderizada
+  // em TODO bucket de sessão (mesmo sem contagem nele; ver frase de continuidade).
+  const itensDeliberativos = itens
+    .filter((it) => !it.informativo)
+    .slice()
+    .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
 
   const todasOrdenadas = [...sessoes].sort((a, b) => {
     const da = paraData(a.abertura_em)?.getTime() ?? 0
@@ -447,6 +487,54 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     else b.remoto += 1
   }
 
+  // ── Frase de continuidade para item de sessão SEM contagem nesta ata ──
+  // Derivada dos dados, nunca fixa, nesta ordem de prioridade:
+  // (1) existe sessão posterior cadastrada na MESMA deliberação (fora do
+  //     escopo desta ata) → "a assembleia foi suspensa e prosseguirá na
+  //     sessão de {data por extenso}.";
+  // (2) há prazo de coleta eletrônica posterior à data da sessão → "a coleta
+  //     eletrônica prosseguirá no intervalo até {data por extenso}.";
+  // (3) ambos → combinação das duas frases;
+  // (4) nenhum → apenas "não houve votos registrados nesta sessão."
+  const fraseContinuidade = (
+    sessao: SessaoAssembleiaRecord,
+    prazoFimVotacaoEletronica?: string,
+  ): string => {
+    const dSessao = paraData(sessao.abertura_em)
+    const dataSessao = dSessao?.getTime()
+
+    const proxima = todasOrdenadas.find((s) => {
+      const d = paraData(s.abertura_em)?.getTime()
+      return (
+        dataSessao !== undefined &&
+        d !== undefined &&
+        d > dataSessao &&
+        (!permitidas || !permitidas.has(s.id))
+      )
+    })
+
+    const dPrazo = paraDataPrazo(prazoFimVotacaoEletronica)
+    const prazoTs = dPrazo?.getTime()
+    const coletaValida = prazoTs !== undefined && (dataSessao === undefined || prazoTs > dataSessao)
+
+    if (proxima && coletaValida) {
+      return `não houve votos registrados nesta sessão; a assembleia foi suspensa e prosseguirá na sessão de ${fmtDataExtenso(
+        paraData(proxima.abertura_em) as Date,
+      )}, com coleta eletrônica até ${fmtDataExtenso(dPrazo as Date)}.`
+    }
+    if (proxima) {
+      return `não houve votos registrados nesta sessão; a assembleia foi suspensa e prosseguirá na sessão de ${fmtDataExtenso(
+        paraData(proxima.abertura_em) as Date,
+      )}.`
+    }
+    if (coletaValida) {
+      return `não houve votos registrados nesta sessão; a coleta eletrônica prosseguirá no intervalo até ${fmtDataExtenso(
+        dPrazo as Date,
+      )}.`
+    }
+    return 'não houve votos registrados nesta sessão.'
+  }
+
   // ── HTML ──
   const temConteudo =
     ordenadas.length > 0 ||
@@ -501,27 +589,42 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   }
 
   const secaoVotos = (b: Bucket): string => {
-    const linhas = [...b.contagens.keys()].map((id) =>
-      liItem(id, b.contagens.get(id) as ContagemItem),
-    )
     const titulo =
       b.tipo === 'sessao'
         ? escapeHtml(b.rotulo)
         : b.tipo === 'intervalo'
           ? `Votos colhidos no intervalo ${escapeHtml(b.rotulo)}`
           : escapeHtml(b.rotulo)
-    // Sessões/intervalos SEM votos nesta deliberação ficam SÓ com o cabeçalho:
-    // a frase negativa "Não houve votos registrados nesta sessão." foi removida
-    // porque esta ata (continuação) não enxerga os votos da ata de abertura
-    // (deliberações distintas, sem vínculo no banco — caso orvq60ibgkilkbq),
-    // e a declaração negativa contradizia a ata da sessão de abertura.
+
+    if (b.tipo === 'sessao') {
+      const s = todasOrdenadas.find((x) => `sessao:${x.id}` === b.chave)
+      if (!s) return `<h4>${titulo}</h4>`
+      // Itera TODOS os itens deliberativos da pauta (pela ordem): quando o
+      // item não tem contagem naquele bucket, o corpo da linha é a frase de
+      // continuidade derivada dos dados (próxima sessão / prazo de coleta).
+      const linhas = itensDeliberativos.map((it) => {
+        const c = b.contagens.get(it.id)
+        if (c) return liItem(it.id, c)
+        const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
+        return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
+      })
+      return `<h4>${titulo}</h4><ul>${linhas.join('')}</ul>`
+    }
+
+    // Intervalos/fora: buckets de votos — só entram quando têm contagem
+    // (o filtro de saída já descarta os vazios; nunca geram frase negativa).
+    const linhas = [...b.contagens.keys()].map((id) =>
+      liItem(id, b.contagens.get(id) as ContagemItem),
+    )
     const corpo = linhas.length ? `<ul>${linhas.join('')}</ul>` : ''
     return `<h4>${titulo}</h4>${corpo}`
   }
 
   const ordenadosParaSaida = bucketsOrdenados
     // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
-    // de intervalo vazio seria ruído no documento).
+    // de intervalo vazio seria ruído no documento). Buckets de SESSÃO sempre
+    // entram: agora todo bucket de sessão tem conteúdo — a linha de cada item
+    // da pauta (com contagem ou com a frase de continuidade).
     .filter((b) => b.tipo === 'sessao' || b.contagens.size > 0)
     .sort((a, b) => a.ordem - b.ordem)
 
@@ -562,4 +665,12 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
     rodapePresenca
   )
+}
+
+/** Rótulo do item de pauta, sem antepor "Item N" quando o título já traz. */
+const rotuloItem = (it: ItemPautaNarravel): string => {
+  const ordem = it?.ordem ? `${it.ordem}º` : ''
+  const titulo = (it?.titulo || '').trim().replace(PONTUACAO_FINAL_RE, '')
+  if (titulo && PREFIXO_ITEM_RE.test(titulo)) return titulo
+  return `Item ${ordem}${titulo ? ` — ${titulo}` : ''}`.trim()
 }

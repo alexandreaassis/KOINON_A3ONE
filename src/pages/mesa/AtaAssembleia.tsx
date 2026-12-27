@@ -117,6 +117,9 @@ export const AtaAssembleiaPage: React.FC = () => {
     LancamentoFisicoRecord[]
   >([])
   const [itensOrigemNarrativa, setItensOrigemNarrativa] = useState<ItemPautaRecord[]>([])
+  // Prazo de fim da coleta eletrônica (edital da deliberação) — alimenta a
+  // frase de continuidade dos itens sem votos na sessão da narrativa.
+  const [prazoFimVotacaoEletronica, setPrazoFimVotacaoEletronica] = useState('')
 
   // Registro da Ata persistente no banco
   const [ataDbId, setAtaDbId] = useState<string | null>(null)
@@ -718,6 +721,24 @@ export const AtaAssembleiaPage: React.FC = () => {
           : [[], []]
         setLancamentosOrigemNarrativa(lancamentosOrigemDados)
         setItensOrigemNarrativa(itensOrigemDados)
+
+        // Prazo de fim da coleta eletrônica — frase de continuidade da
+        // narrativa (edital da própria deliberação, não o da origem). Pode
+        // morar no edital principal OU no complementar (migration 0079);
+        // falha de leitura degrada para vazio (frase só com a próxima sessão).
+        Promise.all([
+          api.getEditalPorDeliberacao(delibAtual.id).catch(() => null),
+          api.listarEditaisComplementares(delibAtual.id).catch(() => []),
+        ])
+          .then(([principal, complementares]) => {
+            const prazo =
+              principal?.prazo_fim_votacao_eletronica ||
+              complementares.find((c) => c.prazo_fim_votacao_eletronica)
+                ?.prazo_fim_votacao_eletronica ||
+              ''
+            setPrazoFimVotacaoEletronica(prazo)
+          })
+          .catch(() => setPrazoFimVotacaoEletronica(''))
 
         setItensPauta(itens)
 
@@ -1428,6 +1449,7 @@ export const AtaAssembleiaPage: React.FC = () => {
         lancamentos: lancamentosNarrativa,
         sessoesIncluidas: sessoesAtaPadrao.length ? sessoesAtaPadrao.map((s) => s.id) : undefined,
         ateDataIso: '2026-11-16T23:59:59Z',
+        prazoFimVotacaoEletronica: prazoFimVotacaoEletronica,
         lancamentosOrigem: sessaoUmAta
           ? { sessaoId: sessaoUmAta.id, lancamentos: lancamentosOrigemNarrativa }
           : undefined,
@@ -1441,6 +1463,7 @@ export const AtaAssembleiaPage: React.FC = () => {
       itensOrigemNarrativa,
       lancamentosNarrativa,
       lancamentosOrigemNarrativa,
+      prazoFimVotacaoEletronica,
     ],
   )
 
