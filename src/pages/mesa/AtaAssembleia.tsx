@@ -737,12 +737,14 @@ export const AtaAssembleiaPage: React.FC = () => {
         setLancamentosOrigemNarrativa(lancamentosOrigemDados)
         setItensOrigemNarrativa(itensOrigemDados)
         // Pauta completa = itens da deliberação atual + itens da origem
-        // (dedupe na lib por ordem; itens distintos coexistem). Com a pauta da
-        // origem, o Item 2 ("Manutenção emergencial", maioria simples) ganha
-        // linha na Sessão 1 e na Sessão 2 da continuação — e, quando o item da
-        // ORIGEM é o descartado no dedupe (a continuação também tem um item de
-        // ordem 2), os votos dele (17 favoráveis da Sessão 1, lançamentos
-        // ld307i579tt3zop e 78lfb1o06x1xxwm) são HERDADOS pelo item mantido.
+        // (dedupe na lib pela ORDEM: continuação é pauta parcial da mesma
+        // assembleia — mesma ordem = mesmo item, mesmo com títulos divergentes;
+        // o item mantido é o que tem contagem). Assim o Item 2 ("Manutenção
+        // emergencial", maioria simples) ganha linha na Sessão 1 e na Sessão 2
+        // da continuação, e o item de ordem 1 da continuação ("Revisão e
+        // Modernização…", SEM contagem) é descartado em favor do da origem
+        // ("Item 1 - Aprovação nova Convenção", com os 17 favoráveis da
+        // Sessão 1) — a linha extra não aparece em lugar nenhum da ata.
         setItensPauta([...itens, ...(itensOrigemPauta || [])])
 
         // Prazo de fim da coleta eletrônica — frase de continuidade da

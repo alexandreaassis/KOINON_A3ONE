@@ -22,10 +22,11 @@ import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib
  *   remapeada para ele; quando o item mantido NÃO tem contagem no bucket, a
  *   contagem do item descartado VIRA a dele;
  * - a pauta PARCIAL da continuação NÃO derruba o item extra da origem: a
- *   colisão de dedupe é por ordem+TÍTULO (cada título = um item lógico), então
- *   "Item 2 - Manutenção emergencial" da origem (17 favoráveis na Sessão 1)
- *   tem linha própria na narrativa mesmo que a continuação também tenha um
- *   item de ordem 2 com título diverso;
+ *   colisão de dedupe é pela ORDEM (a continuação é pauta parcial da MESMA
+ *   assembleia — mesma ordem = mesmo item lógico, mesmo com redação diversa),
+ *   então "Item 2 - Manutenção emergencial" da origem (17 favoráveis na
+ *   Sessão 1) tem linha própria na narrativa mesmo que a continuação também
+ *   tenha um item de ordem 2 com título diverso;
  * - item com contagem e quórum de MAIORIA SIMPLES recebe a declaração registral
  *   "Item N aprovado nesta sessão por maioria simples." (SÓ na narrativa da
  *   ata — nunca na apuração, boletim ou relatório; quórum qualificado não
@@ -64,27 +65,26 @@ const normalizarTexto = (s?: string | null): string =>
 const PREFIXO_ITEM_RE = /^item\s*\d+\s*(?:º|ª|o|°)?\s*(?:·|[-–—:./])\s*/i
 
 /**
- * Chave de dedupe do item: ORDEM + TÍTULO normalizado (sem acento/case, sem o
- * prefixo "Item N"). A colisão só nasce do merge da pauta atual com a da
- * ORIGEM (deliberacao_origem, migration 0092) — dentro de UMA deliberação a
- * pauta não repete ordem.
+ * Chave de dedupe do item: a ORDEM (a colisão só nasce do merge da pauta atual
+ * com a da ORIGEM — deliberacao_origem, migration 0092; dentro de UMA
+ * deliberação a pauta não repete ordem).
  * Caso real orvq60ibgkilkbq: para o MESMO item lógico (Item 1, Convenção) a
  * continuação grava "Revisão e Modernização do Texto da Convenção Condominial"
  * e a origem grava "Item 1 - Aprovação nova Convenção do Condomínio" — ORDEM
- * IGUAL, TÍTULO DIVERGENTE: é o dedupe por ordem+título que unifica os dois.
- * O dedupe por ordem CRU quebrou a rodada anterior: a continuação tem pauta
- * PARCIAL e a origem tem "Item 2 - Manutenção emergencial" (ordem 2, quórum
- * maioria simples) — casar pela ordem descartava esse item JUNTO com sua
- * contagem (17 favoráveis da Sessão 1, lançamentos ld307i579tt3zop e
- * 78lfb1o06x1xxwm) e apagava a linha correta do Item 2 na Sessão 1. Títulos
- * divergentes na MESMA ordem são itens distintos (o da origem coexiste); o
- * mesmo assunto com redação próxima dedupa (normalizar + strip de prefixo
- * cobre "Item 1 - Aprovação nova Convenção" x "Revisão e Modernização...").
- * Item sem ordem dedupa pelo título SEM o prefixo "Item N".
+ * IGUAL, TÍTULO COMPLETAMENTE DIVERGENTE. O dedupe anterior casava por
+ * ordem+TÍTULO normalizado, falhava nesse par e a ata exibia DUAS linhas de
+ * Item 1 ("Revisão e Modernização…" + "Aprovação nova Convenção…"). A
+ * continuação é pauta parcial da MESMA assembleia: mesma ordem = mesmo item
+ * lógico, INDEPENDENTE do título. Itens de ordem que só existem em UMA das
+ * pautas (ex. "Item 2 - Manutenção emergencial", ordem 2, quórum maioria
+ * simples, 17 favoráveis na Sessão 1) entram normalmente — a pauta parcial da
+ * continuação não derruba o item extra da origem. Item SEM ordem dedupa pelo
+ * título SEM o prefixo "Item N".
  */
 const chaveDedupeItem = (it: ItemPautaNarravel): string => {
+  if (it.ordem !== undefined) return `o:${it.ordem}`
   const tituloSemPrefixo = normalizarTexto(it.titulo).replace(PREFIXO_ITEM_RE, '')
-  return it.ordem !== undefined ? `o:${it.ordem}:${tituloSemPrefixo}` : `t:${tituloSemPrefixo}`
+  return `t:${tituloSemPrefixo}`
 }
 
 /** true quando o quórum do item é maioria simples (sem acento/case). */
@@ -287,31 +287,47 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // em TODO bucket de sessão (mesmo sem contagem nele; ver frase de continuidade).
   // A página passa itens da deliberação atual E da de origem (para rotular os
   // votos de origem); quando duas pautas trazem itens da MESMA ORDEM é o mesmo
-  // item lógico da assembleia — mantém UM só, o da deliberação atual (a pauta
-  // de uma deliberação não repete ordem; a colisão só nasce do merge), e os
-  // votos lançados contra o id do item descartado são remapeados para o
-  // mantido; itens SEM ordem dedupam pelo título sem prefixo. A chave é
-  // ordem+TÍTULO normalizado: títulos DIVERGENTES na mesma ordem são itens
-  // distintos (a pauta parcial da continuação não derruba o item extra da
-  // origem) e o mesmo assunto com redação próxima dedupa — ver chaveDedupeItem.
+  // item lógico da assembleia — mantém UM só (ver chaveDedupeItem), e os votos
+  // lançados contra o id do item descartado são remapeados para o mantido;
+  // itens SEM ordem dedupam pelo título sem prefixo. O item MANTIDO é o que
+  // TEM contagem em algum bucket (caso real: o da origem, com os 17 favoráveis
+  // da Sessão 1); quando nenhum tem contagem, fica o da deliberação atual.
+  // Ids duplicados no merge NÃO são colisão (mesmo registro passado 2x — a
+  // página concatena itens atuais + origem e o memo soma itensOrigem de novo).
   const ordenadosBrutos = itens
     .filter((it) => !it.informativo)
     .slice()
     .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
   const itensFinais: ItemPautaNarravel[] = []
-  const vistos = new Map<string, ItemPautaNarravel>()
   // remapContagens: id do item DESCARTADO → id do item MANTIDO (mesmo item lógico).
   const remapContagens = new Map<string, string>()
+  // Fase 1 do dedupe: agrupa colisões pela chave (mesma ordem = mesmo item
+  // lógico). A escolha do item MANTIDO depende de quem TEM contagem nos
+  // buckets — que só existem após a fase de contagem —, então a resolução
+  // acontece em resolverDedupeComContagem() (fase 2, mais abaixo).
+  const gruposColisao = new Map<string, ItemPautaNarravel[]>()
+  // Ids repetidos no merge (a página concatena itens atuais + itens de origem;
+  // um id repetido NÃO é colisão de dedupe — é o MESMO registro passado 2x):
+  // a 2ª ocorrência é ignorada para o remap nunca dobrar contagem no alvo.
+  const idsVistos = new Set<string>()
   for (const it of ordenadosBrutos) {
+    if (idsVistos.has(it.id)) continue
+    idsVistos.add(it.id)
     const chave = chaveDedupeItem(it)
-    const anterior = vistos.get(chave)
-    if (!anterior) {
-      vistos.set(chave, it)
+    const grupo = gruposColisao.get(chave)
+    if (!grupo) {
+      gruposColisao.set(chave, [it])
       itensFinais.push(it)
-      continue
+    } else {
+      grupo.push(it)
     }
-    remapContagens.set(it.id, anterior.id)
   }
+  /**
+   * Contagens de votos de um item: cédulas de urna + lançamentos físicos.
+   * Usada pelo dedupe (fase 2) para escolher o item MANTIDO de cada colisão.
+   */
+  const totalVotosDe = (c?: ContagemItem): number =>
+    c ? c.cedulas + c.fisicoFav + c.fisicoCont + c.fisicoAbs : 0
   const itensDeliberativosFinais = itensFinais
   const aplicarRemapContagens = () => {
     if (!remapContagens.size) return
@@ -576,6 +592,29 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     }
   }
 
+  // Fase 2 do dedupe: resolve o vencedor de cada colisão — o item MANTIDO é o
+  // que TEM contagem em algum bucket (caso real orvq60ibgkilkbq: "Item 1 -
+  // Aprovação nova Convenção", da origem, com os 17 favoráveis da Sessão 1
+  // vence o "Revisão e Modernização…" da continuação, que não tem votos).
+  // Quando nenhum tem contagem, fica o 1º (o da deliberação atual).
+  if (gruposColisao.size) {
+    const temContagem = (id: string): boolean =>
+      [...buckets.values()].some((b) => totalVotosDe(b.contagens.get(id)) > 0)
+    gruposColisao.forEach((grupo, _chave) => {
+      const primeiro = grupo[0]
+      const vencedor = grupo.find((g) => temContagem(g.id)) || primeiro
+      if (vencedor.id !== primeiro.id) {
+        // Substitui o 1º (sem contagem) pelo vencedor na lista final e remapeia
+        // as contagens do descartado para o vencedor.
+        const pos = itensFinais.indexOf(primeiro)
+        if (pos >= 0) itensFinais[pos] = vencedor
+        remapContagens.set(primeiro.id, vencedor.id)
+      }
+      for (const g of grupo) {
+        if (g.id !== vencedor.id) remapContagens.set(g.id, vencedor.id)
+      }
+    })
+  }
   // Contagens apuradas: votos lançados contra o item descartado da origem (mesma
   // ordem) remapeiam para o item mantido — um só rótulo, uma só linha por item.
   aplicarRemapContagens()
@@ -751,6 +790,15 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       const linhas = itensDeliberativosFinais.map((it) => {
         const c = b.contagens.get(it.id)
         if (c) return liItem(it.id, c, s)
+        // Defensivo: contagem sob id REMAPEADO (descartado → mantido) que a
+        // aplicarRemapContagens não moveu (impossível no fluxo atual) NUNCA
+        // vira frase de continuidade — mostraria "não houve votos" sobre uma
+        // votação que existiu. Totaliza a contagem do próprio item mantido.
+        const cRemap = [...remapContagens.entries()]
+          .filter(([, destino]) => destino === it.id)
+          .map(([origem]) => b.contagens.get(origem))
+          .find((cc) => cc && totalVotosDe(cc) > 0)
+        if (cRemap) return liItem(it.id, cRemap, s)
         const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
         return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
       })
