@@ -227,10 +227,62 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
   // Itens deliberativos da pauta, pela ordem — a linha de cada um é renderizada
   // em TODO bucket de sessão (mesmo sem contagem nele; ver frase de continuidade).
-  const itensDeliberativos = itens
+  // A página passa itens da deliberação atual E da de origem (para rotular os
+  // votos de origem); quando duas pautas trazem itens na MESMA ordem é o mesmo
+  // assunto deliberado — mantém UM só, priorizando o item que tem contagem em
+  // algum bucket (o rótulo do voto vence) e, sem contagem, o da deliberação
+  // atual (primeiro da lista recebida). Evita "Item 1" duplicado na sessão.
+  const comContagem = new Set<string>()
+  const marcarContados = (m: Map<string, ContagemItem>) => m.forEach((_v, k) => comContagem.add(k))
+  const ordenadosBrutos = itens
     .filter((it) => !it.informativo)
     .slice()
     .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+  const itensDeliberativos: ItemPautaNarravel[] = []
+  const vistosPorOrdem = new Map<number, ItemPautaNarravel>()
+  for (const it of ordenadosBrutos) {
+    const chave = it.ordem ?? -1
+    const anterior = chave >= 0 ? vistosPorOrdem.get(chave) : undefined
+    if (!anterior) {
+      vistosPorOrdem.set(chave, it)
+      itensDeliberativos.push(it)
+      continue
+    }
+    const anteriorContado = comContagem.has(anterior.id)
+    const atualContado = comContagem.has(it.id)
+    if (anteriorContado === atualContado) continue // mantém o primeiro (delib. atual)
+    if (atualContado) {
+      const idx = itensDeliberativos.indexOf(anterior)
+      if (idx >= 0) itensDeliberativos.splice(idx, 1)
+      vistosPorOrdem.set(chave, it)
+      itensDeliberativos.push(it)
+    }
+  }
+  // NOTA: comContagem é preenchido depois (abaixo, após a apuração) — a dedupe
+  // final é reavaliada em reordenarItensDeliberativos antes do HTML.
+  const reordenarItensDeliberativos = (): ItemPautaNarravel[] => {
+    const final: ItemPautaNarravel[] = []
+    const vistos = new Map<number, ItemPautaNarravel>()
+    for (const it of ordenadosBrutos) {
+      const chave = it.ordem ?? -1
+      const anterior = chave >= 0 ? vistos.get(chave) : undefined
+      if (!anterior) {
+        vistos.set(chave, it)
+        final.push(it)
+        continue
+      }
+      const anteriorContado = comContagem.has(anterior.id)
+      const atualContado = comContagem.has(it.id)
+      if (anteriorContado === atualContado) continue
+      if (atualContado) {
+        const idx = final.indexOf(anterior)
+        if (idx >= 0) final.splice(idx, 1)
+        vistos.set(chave, it)
+        final.push(it)
+      }
+    }
+    return final
+  }
 
   const todasOrdenadas = [...sessoes].sort((a, b) => {
     const da = paraData(a.abertura_em)?.getTime() ?? 0
@@ -449,6 +501,10 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     }
   }
 
+  // Contagens apuradas: alimenta a dedupe de itens por ordem (o item com votos
+  // nesta ata vence o homônimo da outra deliberação).
+  buckets.forEach((b) => marcarContados(b.contagens))
+
   // ── Presenças por sessão ──
   // Escopo: presença marcada com a sessão EXCLUÍDA pertence à outra ata.
   // (presencasSemVinculo = presença sem sessão E fora de toda janela — hoje
@@ -602,13 +658,21 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       // Itera TODOS os itens deliberativos da pauta (pela ordem): quando o
       // item não tem contagem naquele bucket, o corpo da linha é a frase de
       // continuidade derivada dos dados (próxima sessão / prazo de coleta).
-      const linhas = itensDeliberativos.map((it) => {
+      // Defensivo: item COM contagem que ficou fora da lista deduplada (item
+      // renomeado etc.) entra no fim, para nunca perder votos da narrativa.
+      const naLista = new Set(itensDeliberativosFinais.map((it) => it.id))
+      const extrasContados: string[] = []
+      const linhas = itensDeliberativosFinais.map((it) => {
         const c = b.contagens.get(it.id)
         if (c) return liItem(it.id, c)
         const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
         return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
       })
-      return `<h4>${titulo}</h4><ul>${linhas.join('')}</ul>`
+      b.contagens.forEach((_c, itemId) => {
+        if (!naLista.has(itemId))
+          extrasContados.push(liItem(itemId, b.contagens.get(itemId) as ContagemItem))
+      })
+      return `<h4>${titulo}</h4><ul>${[...linhas, ...extrasContados].join('')}</ul>`
     }
 
     // Intervalos/fora: buckets de votos — só entram quando têm contagem
@@ -619,6 +683,8 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     const corpo = linhas.length ? `<ul>${linhas.join('')}</ul>` : ''
     return `<h4>${titulo}</h4>${corpo}`
   }
+
+  const itensDeliberativosFinais = reordenarItensDeliberativos()
 
   const ordenadosParaSaida = bucketsOrdenados
     // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
