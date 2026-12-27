@@ -149,6 +149,7 @@ const dados: DadosNarrativaSessoes = {
 const html = montarNarrativaSessoes(dados)
 
 // 1. Dedupe: o item 1 aparece UMA vez por sessão, com o rótulo da deliberação ATUAL.
+// (v0.0.414: assinatura do tipo de sessão do teste alinhada ao esperado pela lib)
 const ocorrenciasItem1 = (html.match(/Item 1 — Revisão e Modernização/g) || []).length
 verificar(
   'Item 1 renderizado UMA vez por sessão (dedupe por ordem; sem o extra da origem)',
