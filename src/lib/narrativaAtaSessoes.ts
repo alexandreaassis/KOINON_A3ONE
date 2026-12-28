@@ -1,5 +1,6 @@
 import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
 import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
+import { montarFechamentoRegistralEncerramento } from '@/lib/encerramentoAta'
 
 /**
  * Narrativa da ata por sessão (assembleia em sessão permanente — art. 1.353 CC).
@@ -32,6 +33,16 @@ import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
  *   "Item N aprovado nesta sessão por maioria simples." (SÓ na narrativa da
  *   ata — nunca na apuração, boletim ou relatório; quórum qualificado não
  *   recebe declaração automática).
+ * - MODO ENCERRAMENTO (fatia 2b, caso orvq60ibgkilkbq): a Sessão 3 do edital de
+ *   encerramento (15/12/2026) NÃO teve votação presencial — serviu só para
+ *   ENCERRAR a coleta eletrônica às 20h e HOMOLOGAR o resultado. É narrada como
+ *   SESSÃO DE ENCERRAMENTO (depois do bloco do intervalo), listando apenas as
+ *   presenças com vínculo direto a ela (nada inventado), SEM frase de
+ *   continuidade nos itens (não existe próxima sessão — é a última ata) e com
+ *   o FECHAMENTO REGISTRAL (encerramentoAta.ts) antes do local/data e das
+ *   assinaturas. Os 18 votos da urna do intervalo (inclui GEY63MJD 17h56 e
+ *   FWETY2L4 18h00 de Brasília) são TODOS válidos — nunca narrar validação/
+ *   anulação.
  */
 
 export interface ItemPautaNarravel {
@@ -143,6 +154,22 @@ export interface DadosNarrativaSessoes {
    * O modo padrão (continuação, tipo='padrao') NÃO muda em nada.
    */
   modoEncerramento?: boolean
+  /**
+   * Fatia 2b — SESSÃO DE ENCERRAMENTO da assembleia (Sessão 3 de 15/12/2026 no
+   * caso real): reuniu a mesa apenas para ENCERRAR a coleta eletrônica no
+   * prazo do edital e HOMOLOGAR o resultado — sem votação presencial. O id vem
+   * das sessões agendadas da deliberação (assembleias_sessoes). Opcional:
+   * quando ausente, o bloco da sessão de encerramento não é gerado.
+   */
+  sessaoEncerramentoId?: string
+  /**
+   * Fatia 2b — FECHAMENTO REGISTRAL do modo encerramento: data-hora ISO em que
+   * a assembleia foi ENCERRADA (encerramento_em da sessão de encerramento —
+   * 15/12/2026 20h no caso real). Alimenta o parágrafo de encerramento
+   * registral (cláusula final) da ata, renderizado antes do local/data e das
+   * assinaturas. Opcional: sem ele a fórmula sai sem a data por extenso.
+   */
+  encerramentoAssembleiaIso?: string
   /**
    * Início do intervalo narrado no modo encerramento — instante de suspensão
    * da última sessão do escopo (caso real: fim da Sessão 2, 16/11/2026).
@@ -293,7 +320,7 @@ const inteiro = (v: string | number | undefined | null): number => {
 }
 
 /**
- * Monta o HTML da narrativa por sessão/intervalo/presença.
+ * Monta o HTML da narrativa por sessão/intervalo/presença (com anexos de modo).
  * Retorna '' quando a assembleia não tem sessões nem votos fora de sessão
  * (atas antigas continuam como estão).
  */
@@ -421,6 +448,36 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   const permitidas = dados?.sessoesIncluidas?.length ? new Set(dados.sessoesIncluidas) : null
   const ateFim = dados?.ateDataIso ? (paraData(dados.ateDataIso)?.getTime() ?? null) : null
   const ordenadas = permitidas ? todasOrdenadas.filter((s) => permitidas.has(s.id)) : todasOrdenadas
+  // Fatia 2b — no modo encerramento, a SESSÃO DE ENCERRAMENTO (Sessão 3) fica
+  // FORA dos buckets de sessão: ela não teve votação presencial e é narrada no
+  // bloco dedicado (blocoSessaoEncerramento, adiante). Presenças com vínculo
+  // direto a ela são contadas aqui dos registros crus (nunca inventadas).
+  const modoEncerramento = !!dados?.modoEncerramento
+  const idSessaoEnc = dados?.sessaoEncerramentoId || ''
+  const sessaoEncerramento = idSessaoEnc
+    ? todasOrdenadas.find((s) => s.id === idSessaoEnc) || null
+    : null
+  const contagemPresencasEncerramento = { presencial: 0, remoto: 0, procuracao: 0 }
+  if (modoEncerramento && idSessaoEnc) {
+    for (const p of presencas) {
+      if (p.tipo === 'remota_intervalo_removida') continue
+      if (p.sessao === idSessaoEnc) {
+        if (p.tipo === 'presencial') contagemPresencasEncerramento.presencial += 1
+        else if (p.tipo === 'procuracao') contagemPresencasEncerramento.procuracao += 1
+        else contagemPresencasEncerramento.remoto += 1
+      }
+    }
+  }
+  const permitidasSemEncerramento =
+    modoEncerramento && idSessaoEnc
+      ? new Set(
+          [...(permitidas ? [...permitidas] : ordenadas.map((s) => s.id))].filter(
+            (id) => id !== idSessaoEnc,
+          ),
+        )
+      : permitidas
+  const ordenadasSemEncerramento =
+    modoEncerramento && idSessaoEnc ? ordenadas.filter((s) => s.id !== idSessaoEnc) : ordenadas
 
   const buckets = new Map<string, Bucket>()
   const bucketsOrdenados: Bucket[] = []
@@ -739,7 +796,7 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     const dPrazo = paraDataPrazo(prazoFimVotacaoEletronica)
     const prazoTs = dPrazo?.getTime()
     const coletaValida = prazoTs !== undefined && (dataSessao === undefined || prazoTs > dataSessao)
-
+    if (modoEncerramento) return 'não houve votos registrados nesta sessão.'
     if (proxima && coletaValida) {
       return `não houve votos registrados nesta sessão; a assembleia foi suspensa e prosseguirá na sessão de ${fmtDataExtenso(
         paraData(proxima.abertura_em) as Date,
@@ -889,7 +946,11 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         if (aprovadoEmSessaoAnterior(it, s)) {
           return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> <strong>Aprovado na sessão anterior por maioria simples.</strong></li>`
         }
-        const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
+        const frase = fraseContinuidade(
+          s,
+          dados?.prazoFimVotacaoEletronica,
+          dados?.modoEncerramento,
+        )
         return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
       })
       b.contagens.forEach((_c, itemId) => {
@@ -1069,12 +1130,62 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     }
   }
 
+  // ── Fatia 2b (MODO ENCERRAMENTO): SESSÃO DE ENCERRAMENTO da assembleia ──
+  // Caso real orvq60ibgkilkbq: a Sessão 3 de 15/12/2026 NÃO teve votação
+  // presencial — reuniu a mesa apenas para encerrar a coleta eletrônica no
+  // prazo do edital (20h) e homologar o resultado. Nada é inventado: votos
+  // presenciais/presenças só entram quando a base tem registros VINCULADOS a
+  // essa sessão (vínculo direto no bucket dela — o mesmo critério das sessões).
+  // NUNCA narra validação/anulação: os 18 votos da urna do intervalo são todos
+  // válidos (o bloco do intervalo já os conta com essa regra).
+  let blocoSessaoEncerramento = ''
+  if (dados?.modoEncerramento && dados?.sessaoEncerramentoId) {
+    const sEnc = todasOrdenadas.find((s) => s.id === dados.sessaoEncerramentoId)
+    if (sEnc) {
+      const bEnc = buckets.get(`sessao:${sEnc.id}`)
+      const totPres = bEnc ? bEnc.presencial + bEnc.remoto + bEnc.procuracao : 0
+      const itensVinculados: string[] = []
+      bEnc?.contagens.forEach((c, itemId) => {
+        if (totalVotosDe(c) > 0) itensVinculados.push(liItem(itemId, c, sEnc))
+      })
+      const horaEncColeta = extrairHoraFimPrazo(dados.prazoFimVotacaoEletronica)
+      const fraseEncerramento = horaEncColeta
+        ? `Em ${fmtDataExtenso(paraData(sEnc.abertura_em) || sEnc)}, reuniu-se a mesa para encerramento da coleta eletrônica de votos, encerrada às ${horaEncColeta} (horário de Brasília), e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
+        : `Em ${fmtDataExtenso(paraData(sEnc.abertura_em) || sEnc)}, reuniu-se a mesa para encerramento da coleta eletrônica de votos e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
+      const partesSessao: string[] = [`<p>${fraseEncerramento}</p>`]
+      if (itensVinculados.length) {
+        partesSessao.push(
+          `<p>Votos presenciais lançados nesta sessão pela mesa diretora:</p><ul>${itensVinculados.join('')}</ul>`,
+        )
+      }
+      const frasePresencas =
+        totPres > 0
+          ? `<p>Registram-se nesta sessão ${totPres} presença(s)${bEnc && bEnc.presencial ? `, sendo ${bEnc.presencial} presencial(is)` : ''}${bEnc && bEnc.remoto ? `${bEnc.presencial ? ' e ' : ', sendo '}${bEnc.remoto} remota(s)` : ''}${bEnc && bEnc.procuracao ? `${bEnc.presencial || bEnc.remoto ? ' e ' : ', sendo '}${bEnc.procuracao} por procuração` : ''}.</p>`
+          : ''
+      partesSessao.push(frasePresencas)
+      blocoSessaoEncerramento =
+        `<h4>Sessão de encerramento — ${escapeHtml(rotuloSessaoBase(sEnc))}</h4>` +
+        partesSessao.filter(Boolean).join('')
+    }
+  }
+
+  // ── Fatia 2b (MODO ENCERRAMENTO): FECHAMENTO REGISTRAL ──
+  // Cláusula final de encerramento da assembleia (encerramentoAta.ts) — entra
+  // DEPOIS da narrativa de votos e presenças e ANTES do local/data e das
+  // assinaturas (que continuam imediatamente antes das assinaturas). O modo
+  // padrão (continuação) NÃO gera fechamento registral aqui.
+  const fechamentoRegistral = dados?.modoEncerramento
+    ? montarFechamentoRegistralEncerramento(dados.encerramentoAssembleiaIso)
+    : ''
+
   return (
     `<h3>Votações e presenças por sessão — assembleia em sessão permanente (art. 1.353 do Código Civil)</h3>` +
     blocoIntervalo +
     secoesVotos +
+    blocoSessaoEncerramento +
     `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
-    rodapePresenca
+    rodapePresenca +
+    fechamentoRegistral
   )
 }
 
