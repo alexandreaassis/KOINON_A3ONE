@@ -383,6 +383,121 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   )
 }
 
+// Caso 5 — MODO ENCERRAMENTO (fatia 2b): Sessão 3 de 15/12/2026 SEM votação
+// presencial, fechamento registral com a hora no fuso de Brasília e NENHUMA
+// frase de continuidade ("prosseguirá" não pode aparecer — é a última ata).
+{
+  const SESSAO_3 = 'enc-sessao3'
+  const sessoesEnc: SessaoAssembleiaRecord[] = [
+    ...sessoes,
+    {
+      id: SESSAO_3,
+      collectionId: 'assembleias_sessoes',
+      collectionName: 'assembleias_sessoes',
+      deliberacao: 'orvq60ibgkilkbq',
+      numero: 3,
+      titulo: 'Sessão 3 — encerramento',
+      abertura_em: '2026-12-15T22:00:00.000Z', // 20h de Brasília
+      encerramento_em: '2026-12-15T22:30:00.000Z',
+      status: 'encerrada',
+    },
+  ]
+  // 18 cédulas da urna no intervalo 16/11 → 15/12 (20h BRT), todas válidas.
+  const cedulasIntervalo: DadosNarrativaSessoes['cedulas'] = Array.from({ length: 18 }, (_, i) => ({
+    id: `ced-iv-${i}`,
+    collectionId: 'cedulas',
+    collectionName: 'cedulas',
+    deliberacao: 'orvq60ibgkilkbq',
+    item: ITEM_ORIGEM_1.id,
+    unidade_hash: `unh-${i}`,
+    opcao: 'favoravel',
+    timestamp: `2026-11-25T${String(10 + (i % 9)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+    hash_anterior: '',
+    hash_cedula: '',
+    recibo_codigo: `rc-${i}`,
+  }))
+  const html = montarNarrativaSessoes({
+    ...base,
+    sessoes: sessoesEnc,
+    cedulas: cedulasIntervalo,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+    modoEncerramento: true,
+    sessaoEncerramentoId: SESSAO_3,
+    encerramentoAssembleiaIso: '2026-12-15T22:00:00Z', // = 15/12/2026 20h00 BRT
+    intervaloInicioIso: '2026-11-16T23:59:59Z',
+  })
+
+  console.log('\nCaso 5 — modo ENCERRAMENTO: fechamento registral + sem continuidade')
+
+  verificar(
+    'fechamento registral presente (h4 "Do encerramento da assembleia")',
+    html.includes('Do encerramento da assembleia e da homologação do resultado'),
+  )
+  verificar(
+    'coleta encerrada às 20h00, horário de Brasília (fuso America/Sao_Paulo)',
+    html.includes('às 20h00, horário de Brasília') && html.includes('15 de dezembro de 2026'),
+    html.match(/A coleta eletrônica[^<]*/)?.[0],
+  )
+  verificar(
+    'sessão de encerramento sem votação presencial',
+    html.includes('não teve votação presencial'),
+  )
+  verificar(
+    'votos do intervalo todos válidos, sem anulação',
+    /todos válidos, dentro do prazo, sem qualquer anulação/.test(html),
+  )
+  verificar(
+    'bloco de intervalo presente no modo encerramento (18 votos)',
+    html.includes('Do intervalo e da coleta eletrônica') && html.includes('18 voto(s)'),
+  )
+  verificar('bloco "Sessão de encerramento" presente', html.includes('Sessão de encerramento'))
+  verificar(
+    'fechamento vem DEPOIS do rodapé de presenças',
+    html.indexOf('Do encerramento da assembleia') > html.indexOf('Presença por sessão'),
+  )
+  verificar(
+    'fechamento vem ANTES do local/data (nada entre eles e as assinaturas)',
+    html.indexOf('Do encerramento da assembleia') < html.lastIndexOf('Nada mais havendo'),
+  )
+}
+
+// Caso 6 — MODO CONTINUAÇÃO (padrão) NÃO muda: sem fechamento registral e sem
+// bloco de intervalo; Sessões 1 e 2 exatamente como estavam.
+{
+  const html = montarNarrativaSessoes({
+    ...base,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+  })
+
+  console.log('\nCaso 6 — modo CONTINUAÇÃO intacto (sem fechamento, sem intervalo)')
+
+  verificar(
+    'sem fechamento registral (h4 ausente)',
+    !html.includes('Do encerramento da assembleia e da homologação do resultado'),
+  )
+  verificar('sem bloco de intervalo', !html.includes('Do intervalo e da coleta eletrônica'))
+  verificar(
+    'frase de continuidade PRESERVADA na Sessão 2 (Item 1, 2/3)',
+    html.includes('a assembleia foi suspensa e prosseguirá na sessão de 15 de dezembro de 2026'),
+  )
+  verificar(
+    'Sessões 1 e 2 presentes',
+    html.includes('Sessão 1') && html.includes('Sessão 2') && !html.includes('Sessão 3'),
+  )
+}
+
 console.log(
   falhas === 0 ? '\nTODOS os testes passaram ✓\n' : `\n${falhas} verificação(ões) FALHARAM ✗\n`,
 )

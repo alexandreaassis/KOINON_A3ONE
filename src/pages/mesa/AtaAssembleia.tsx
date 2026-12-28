@@ -1561,6 +1561,16 @@ export const AtaAssembleiaPage: React.FC = () => {
           ? { sessaoId: sessaoUmAta.id, lancamentos: lancamentosOrigemNarrativa }
           : undefined,
         modoEncerramento: true,
+        // Fatia 2b — SESSÃO DE ENCERRAMENTO: a última sessão do escopo
+        // (Sessão 3 de 15/12/2026 no caso real) — id alimenta o bloco
+        // "Sessão de encerramento" e encerramento_em alimenta o fechamento
+        // registral (cláusula final, antes do local/data e das assinaturas).
+        sessaoEncerramentoId: sessoesNarrativa.length
+          ? sessoesNarrativa[sessoesNarrativa.length - 1].id
+          : undefined,
+        encerramentoAssembleiaIso: sessoesNarrativa.length
+          ? sessoesNarrativa[sessoesNarrativa.length - 1].encerramento_em || undefined
+          : undefined,
         // Início do intervalo = instante da suspensão na última sessão do
         // escopo (Sessão 2, 16/11/2026). Cédulas/presenças posteriores
         // (até o prazo de coleta) entram no bloco do intervalo.

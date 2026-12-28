@@ -946,11 +946,7 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         if (aprovadoEmSessaoAnterior(it, s)) {
           return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> <strong>Aprovado na sessão anterior por maioria simples.</strong></li>`
         }
-        const frase = fraseContinuidade(
-          s,
-          dados?.prazoFimVotacaoEletronica,
-          dados?.modoEncerramento,
-        )
+        const frase = fraseContinuidade(s, dados?.prazoFimVotacaoEletronica)
         return `<li><strong>${escapeHtml(rotuloItem(it))}:</strong> ${frase}</li>`
       })
       b.contagens.forEach((_c, itemId) => {
@@ -1149,9 +1145,10 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         if (totalVotosDe(c) > 0) itensVinculados.push(liItem(itemId, c, sEnc))
       })
       const horaEncColeta = extrairHoraFimPrazo(dados.prazoFimVotacaoEletronica)
+      const dAberturaEnc = paraData(sEnc.abertura_em)
       const fraseEncerramento = horaEncColeta
-        ? `Em ${fmtDataExtenso(paraData(sEnc.abertura_em) || sEnc)}, reuniu-se a mesa para encerramento da coleta eletrônica de votos, encerrada às ${horaEncColeta} (horário de Brasília), e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
-        : `Em ${fmtDataExtenso(paraData(sEnc.abertura_em) || sEnc)}, reuniu-se a mesa para encerramento da coleta eletrônica de votos e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
+        ? `Em ${dAberturaEnc ? fmtDataExtenso(dAberturaEnc) : 'data não registrada'}, reuniu-se a mesa para encerramento da coleta eletrônica de votos, encerrada às ${horaEncColeta} (horário de Brasília), e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
+        : `Em ${dAberturaEnc ? fmtDataExtenso(dAberturaEnc) : 'data não registrada'}, reuniu-se a mesa para encerramento da coleta eletrônica de votos e homologação do resultado da votação. Não houve votação presencial nesta sessão.`
       const partesSessao: string[] = [`<p>${fraseEncerramento}</p>`]
       if (itensVinculados.length) {
         partesSessao.push(

@@ -22,6 +22,8 @@
  * A função é somente leitura do HTML: não altera dados gravados na base.
  */
 
+import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
+
 export interface CorpoAtaPartes {
   /** Corpo da ata sem a narrativa e sem o bloco de encerramento. */
   corpo: string
@@ -158,4 +160,51 @@ export function separarPartesCorpoAta(
   }
 
   return { corpo, narrativa, encerramento }
+}
+
+/**
+ * Fatia 2b — FECHAMENTO REGISTRAL do MODO ENCERRAMENTO da ata (registro
+ * atas_assembleia com tipo='encerramento', caso real orvq60ibgkilkbq).
+ *
+ * Cláusula FINAL do documento, concatena DEPOIS do rodapé de presenças da
+ * narrativa e ANTES do local/data e das assinaturas (a chamada vive em
+ * narrativaAtaSessoes.ts ~1177 — NÃO alterá-la). Narra, derivado SEMPRE do ISO
+ * recebido (nunca data fixa em código):
+ *   (a) coleta eletrônica encerrada na data/hora do encerramento da assembleia
+ *       (encerramento_em da sessão de encerramento), formatada no fuso
+ *       America/Sao_Paulo (FUSO_BRASILIA — correção de fuso é só de exibição);
+ *   (b) a sessão de encerramento não teve votação presencial — serviu
+ *       exclusivamente ao encerramento da coleta e à homologação do resultado;
+ *   (c) os votos colhidos pela urna no intervalo são TODOS válidos, dentro do
+ *       prazo, sem qualquer anulação (total derivado do parâmetro — a chamada
+ *       atual não o passa, então o texto fica neutro quanto à quantidade);
+ *   (d) NENHUMA frase de continuidade, sessão futura ou prazo a abrir — é a
+ *       última ata da assembleia.
+ *
+ * Somente leitura: não altera dados gravados. '' quando o ISO não chega (nada
+ * de data vazia narrada).
+ */
+export function montarFechamentoRegistralEncerramento(
+  encerramentoAssembleiaIso?: string | null,
+): string {
+  if (!encerramentoAssembleiaIso) return ''
+  const d = new Date(encerramentoAssembleiaIso)
+  if (Number.isNaN(d.getTime())) return ''
+
+  const dataExtenso = d.toLocaleDateString('pt-BR', {
+    timeZone: FUSO_BRASILIA,
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+  const hora = d
+    .toLocaleTimeString('pt-BR', { timeZone: FUSO_BRASILIA, hour: '2-digit', minute: '2-digit' })
+    .replace(':', 'h')
+
+  return (
+    `<h4>Do encerramento da assembleia e da homologação do resultado</h4>` +
+    `<p>A coleta eletrônica de votos foi encerrada em ${dataExtenso}, às ${hora}, horário de Brasília, no prazo estabelecido no edital de convocação.</p>` +
+    `<p>A sessão de encerramento não teve votação presencial — reuniu-se a mesa diretora exclusivamente para o encerramento da coleta eletrônica e a homologação do resultado da votação.</p>` +
+    `<p>Os votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
+  )
 }
