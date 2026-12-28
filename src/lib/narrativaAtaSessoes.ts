@@ -1004,6 +1004,18 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
   }
 
+  // MODO ENCERRAMENTO: o bucket da sessão de encerramento (criado acima para o
+  // vínculo direto das presenças) NÃO vira seção de votos — a Sessão 3 não teve
+  // votação presencial e é narrada no bloco dedicado (blocoSessaoEncerramento).
+  // A remoção acontece ANTES de derivar ordenadosParaSaida: o array derivado é
+  // filter/sort sobre bucketsOrdenados, e retirar o bucket depois não o tira
+  // da saída — a Sessão 3 renderizava uma seção de votos duplicada com o bloco
+  // dedicado (correção v0.0.435, splice antes da derivação).
+  const idxEnc = idSessaoEnc
+    ? bucketsOrdenados.findIndex((b) => b.chave === `sessao:${idSessaoEnc}`)
+    : -1
+  if (idxEnc >= 0) bucketsOrdenados.splice(idxEnc, 1)
+
   const ordenadosParaSaida = bucketsOrdenados
     // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
     // de intervalo vazio seria ruído no documento). Buckets de SESSÃO sempre
@@ -1017,13 +1029,6 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       b.tipo === 'sessao' ? true : dados?.modoEncerramento ? false : b.contagens.size > 0,
     )
     .sort((a, b) => a.ordem - b.ordem)
-  // MODO ENCERRAMENTO: o bucket da sessão de encerramento (criado acima para o
-  // vínculo direto das presenças) NÃO vira seção de votos — a Sessão 3 não teve
-  // votação presencial e é narrada no bloco dedicado (blocoSessaoEncerramento).
-  const idxEnc = idSessaoEnc
-    ? bucketsOrdenados.findIndex((b) => b.chave === `sessao:${idSessaoEnc}`)
-    : -1
-  if (idxEnc >= 0) bucketsOrdenados.splice(idxEnc, 1)
 
   const secoesVotos = ordenadosParaSaida
     .filter((b) => b.tipo !== 'fora' || b.contagens.size > 0)
