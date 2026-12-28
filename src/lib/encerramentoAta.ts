@@ -43,6 +43,41 @@ const REGEX_DATA_FIM =
 /** "Nada mais havendo..." / "E, nada mais tendo..." — fórmula de encerramento. */
 const REGEX_NADA_MAIS = /^(?:e,?\s*)?nada mais (?:havendo|tendo|a constar)[^<]*$/i
 
+/**
+ * Número por extenso em minúsculas ("dezenove", "duas") para a leitura formal
+ * da ata. Atende aos valores narrados no fechamento (1–20); acima disso,
+ * devolve o dígito (a ata raramente passa disso neste parágrafo).
+ */
+const UNIDADES_EXTENSO = [
+  'zero',
+  'um',
+  'dois',
+  'três',
+  'quatro',
+  'cinco',
+  'seis',
+  'sete',
+  'oito',
+  'nove',
+  'dez',
+  'onze',
+  'doze',
+  'treze',
+  'quatorze',
+  'quinze',
+  'dezesseis',
+  'dezessete',
+  'dezoito',
+  'dezenove',
+  'vinte',
+]
+
+const extensoMinusculas = (n: number): string =>
+  n >= 0 && n <= 20 ? UNIDADES_EXTENSO[n] : String(n)
+
+const escapeHtml = (s: string): string =>
+  s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
 const textoInterno = (html: string): string =>
   html
     .replace(/<[^>]*>/g, '')
@@ -175,31 +210,62 @@ export function separarPartesCorpoAta(
  *       America/Sao_Paulo (FUSO_BRASILIA — correção de fuso é só de exibição);
  *   (b) a sessão de encerramento não teve votação presencial — serviu
  *       exclusivamente ao encerramento da coleta e à homologação do resultado;
- *   (c) os votos colhidos pela urna no intervalo são TODOS válidos, dentro do
- *       prazo, sem qualquer anulação — Fatia 3: a chamada passa o total de
- *       votos do intervalo, citado explicitamente ("os 18 votos…");
+ *   (c) os votos VÁLIDOS colhidos pela urna no intervalo, dentro do prazo —
+ *       Fatia 3: a chamada passa o total de votos VÁLIDOS do intervalo
+ *       (cédulas eletrônicas válidas + lançamento físico de recomposição da
+ *       mesa), citado explicitamente ("os 19 (dezenove) votos válidos…");
+ *       ausente/zero, o texto permanece neutro quanto à quantidade;
+ *   (c2) as anulações da coleta com registro na trilha de auditoria encadeada
+ *       (unidade 301 — cédula sem opção por falha de interface, voto
+ *       recomposto pela mesa; unidade 1103 — alteração de voto pelo próprio
+ *       condômino, com nova cédula válida). Derivadas dos dados passados pela
+ *       chamada — quando a chamada não informa anulações, nada é narrado;
  *   (d) NENHUMA frase de continuidade, sessão futura ou prazo a abrir — é a
  *       última ata da assembleia.
  *
  * Somente leitura: não altera dados gravados. '' quando o ISO não chega (nada
  * de data vazia narrada).
  */
+export interface AnulacaoIntervalo {
+  /** Identificação da unidade, ex. "301" ou "1103". */
+  unidade: string
+  /** Recibo da cédula anulada, ex. "ZJAJUZN9". */
+  recibo?: string
+  /** Data da anulação por extenso, ex. "30 de novembro de 2026". */
+  dataExtenso?: string
+  /** Descrição formal do motivo, já no tom da ata. */
+  descricao: string
+}
+
 export function montarFechamentoRegistralEncerramento(
   encerramentoAssembleiaIso?: string | null,
   totalVotosIntervalo?: number,
+  anulacoes?: AnulacaoIntervalo[],
 ): string {
   if (!encerramentoAssembleiaIso) return ''
   const d = new Date(encerramentoAssembleiaIso)
   if (Number.isNaN(d.getTime())) return ''
 
-  // Total de votos da urna no intervalo (Fatia 3): derivado dos dados pela
-  // chamada — nunca fixado em código. Presente, o parágrafo (c) o cita
-  // explicitamente ("os 18 votos…"); ausente, o texto permanece neutro
-  // quanto à quantidade (comportamento anterior, retrocompatível).
+  // Total de votos VÁLIDOS do período da coleta (Fatia 3): derivado dos dados
+  // pela chamada — nunca fixado em código. Presente, o parágrafo (c) o cita
+  // explicitamente; ausente, o texto permanece neutro quanto à quantidade.
   const paragrafoVotosIntervalo =
     totalVotosIntervalo !== undefined && totalVotosIntervalo > 0
-      ? `<p>Os ${totalVotosIntervalo} votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
-      : `<p>Os votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
+      ? `<p>No período da coleta eletrônica foram colhidos ${totalVotosIntervalo} (${extensoMinusculas(totalVotosIntervalo)}) votos válidos, todos registrados dentro do prazo encerrado conforme acima.</p>`
+      : `<p>Os votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos e dentro do prazo.</p>`
+
+  // (c2) Anulações do período, quando houver — sempre com menção ao registro
+  // na trilha de auditoria encadeada. Sem anulações informadas, nada é narrado
+  // (nunca "sem qualquer anulação": a ausência não é afirmada sem dados).
+  const paragrafoAnulacoes =
+    anulacoes && anulacoes.length > 0
+      ? `<p>Registrou-se, ainda, ${anulacoes.length} (${extensoMinusculas(anulacoes.length)}) anulação(ões) de cédula(s) no período, devidamente registrada(s) na trilha de auditoria encadeada do sistema: ${anulacoes
+          .map(
+            (a) =>
+              `unidade ${escapeHtml(a.unidade)} — ${a.dataExtenso ? `em ${escapeHtml(a.dataExtenso)}, ` : ''}${escapeHtml(a.descricao)}${a.recibo ? ` (recibo ${escapeHtml(a.recibo)})` : ''}`,
+          )
+          .join('; ')}.</p>`
+      : ''
 
   const dataExtenso = d.toLocaleDateString('pt-BR', {
     timeZone: FUSO_BRASILIA,
@@ -215,6 +281,7 @@ export function montarFechamentoRegistralEncerramento(
     `<h4>Do encerramento da assembleia e da homologação do resultado</h4>` +
     `<p>A coleta eletrônica de votos foi encerrada em ${dataExtenso}, às ${hora}, horário de Brasília, no prazo estabelecido no edital de convocação.</p>` +
     `<p>A sessão de encerramento não teve votação presencial — reuniu-se a mesa diretora exclusivamente para o encerramento da coleta eletrônica e a homologação do resultado da votação.</p>` +
-    paragrafoVotosIntervalo
+    paragrafoVotosIntervalo +
+    paragrafoAnulacoes
   )
 }

@@ -1,6 +1,6 @@
 import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
 import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
-import { montarFechamentoRegistralEncerramento } from '@/lib/encerramentoAta'
+import { AnulacaoIntervalo, montarFechamentoRegistralEncerramento } from '@/lib/encerramentoAta'
 import { montarApuracaoFinalConsolidada } from '@/lib/apuracaoFinalEncerramento'
 import type { ApuracaoFinalItemEntrada } from '@/lib/apuracaoFinalEncerramento'
 
@@ -1188,8 +1188,71 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // DEPOIS da narrativa de votos e presenças e ANTES do local/data e das
   // assinaturas (que continuam imediatamente antes das assinaturas). O modo
   // padrão (continuação) NÃO gera fechamento registral aqui.
+  //
+  // Total de votos VÁLIDOS do período = cédulas eletrônicas VÁLIDAS do
+  // intervalo (dedupe por unidade, regra das sessões) + lançamentos físicos da
+  // mesa registrados DENTRO do período da coleta (caso real: +1 recomposição
+  // da unidade 301 → 18 + 1 = 19). Cédulas/anulações NARRADAS vêm da mesma
+  // lista de cédulas do período, mapeadas por unidade.
+  let totalVotosValidosPeriodo = totalVotosIntervalo
+  let anulacoesPeriodo: AnulacaoIntervalo[] = []
+  if (dados?.modoEncerramento) {
+    const dIniEnc = paraData(dados.intervaloInicioIso)
+    const iniTs = dIniEnc?.getTime()
+    const dFim = paraDataPrazo(dados.prazoFimVotacaoEletronica)
+    const fimTs = dFim?.getTime()
+    const noPeriodoFech =
+      iniTs !== undefined
+        ? (ts?: number | null): boolean =>
+            ts !== undefined && ts !== null && ts > iniTs && (fimTs === undefined || ts <= fimTs)
+        : undefined
+
+    // Lançamentos físicos DENTRO do período: os de lancamentosOrigem (a chamada
+    // já passa os retroativos da deliberação de origem — caso real: a
+    // recomposição da unidade 301, gravada em 04/12/2026) e os do array
+    // geral `lancamentos` (lançados no próprio escopo desta ata).
+    if (noPeriodoFech) {
+      for (const lo of [
+        ...(dados.lancamentosOrigem?.lancamentos || []),
+        ...(dados.lancamentos || []),
+      ]) {
+        if (noPeriodoFech(paraData(lo.created)?.getTime())) totalVotosValidosPeriodo += 1
+      }
+    }
+
+    // Anulações narradas: cédulas do período com anulada=true, no formato
+    // derivado dos dados (unidade do hash, recibo, data e justificativa).
+    anulacoesPeriodo = noPeriodoFech
+      ? cedulas
+          .filter((c) => c.anulada && noPeriodoFech(paraData(tsCedula(c))?.getTime()))
+          .map((c) => {
+            const unidadeHash = c.unidade_hash || ''
+            const mUnid = unidadeHash.match(/(\d+[a-z]?)$/i)
+            const unidadeRotulo = mUnid ? mUnid[1] : unidadeHash
+            const dAnul = paraData(c.anulada_em || c.updated || tsCedula(c))
+            const just = (c.anulada_justificativa || '').trim()
+            const alteracaoVoto =
+              /^voto alterado/i.test(just) || (c.anulada_por || '').startsWith('Votante:')
+            return {
+              unidade: unidadeRotulo,
+              recibo: c.recibo_codigo || undefined,
+              dataExtenso: dAnul ? fmtDataExtenso(dAnul) : undefined,
+              descricao: alteracaoVoto
+                ? 'anulada por alteração de voto pelo próprio condômino, com nova cédula válida registrada em seguida'
+                : just
+                  ? `cédula anulada pela mesa diretora — ${just}`
+                  : 'cédula anulada pela mesa diretora',
+            }
+          })
+      : []
+  }
+
   const fechamentoRegistral = dados?.modoEncerramento
-    ? montarFechamentoRegistralEncerramento(dados.encerramentoAssembleiaIso, totalVotosIntervalo)
+    ? montarFechamentoRegistralEncerramento(
+        dados.encerramentoAssembleiaIso,
+        totalVotosValidosPeriodo,
+        anulacoesPeriodo,
+      )
     : ''
 
   // ── Fatia 3 (MODO ENCERRAMENTO): APURAÇÃO FINAL CONSOLIDADA ──
