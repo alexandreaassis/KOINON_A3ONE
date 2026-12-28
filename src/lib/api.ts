@@ -3216,27 +3216,6 @@ export const api = {
     }
   },
 
-  /**
-   * Fatia 3 — CÉDULAS DA URNA do intervalo (origem='intervalo', migration 0092)
-   * da deliberação de ORIGEM: o caso real orvq60ibgkilkbq gravou os 18 votos da
-   * urna (16/11→15/12) na deliberação pai, não na continuação. Falha/404 degrada
-   * para [] (a narrativa segue só com a deliberação atual — nunca trava a ata).
-   */
-  async getCedulasIntervaloOrigem(deliberacaoOrigemId: string): Promise<CedulaRecord[]> {
-    if (!deliberacaoOrigemId) return []
-    try {
-      const list = await pb.collection('cedulas').getFullList<CedulaRecord>({
-        filter: pb.filter("deliberacao = {:d} && origem = 'intervalo'", {
-          d: deliberacaoOrigemId,
-        }),
-        sort: 'created',
-      })
-      return list
-    } catch {
-      return []
-    }
-  },
-
   async salvarLancamentoFisico(payload: {
     deliberacaoId: string
     itemId: string

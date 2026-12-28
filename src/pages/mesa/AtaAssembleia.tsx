@@ -739,18 +739,14 @@ export const AtaAssembleiaPage: React.FC = () => {
         setCedulasNarrativa(cedulasDados || [])
         setPresencasNarrativa(presencasDados || [])
         setLancamentosNarrativa(lancamentosDados || [])
-        const [lancamentosOrigemDados, itensOrigemDados, cedulasIntervaloOrigemDados] = origemId
+        const [lancamentosOrigemDados, itensOrigemDados] = origemId
           ? await Promise.all([
               api.getLancamentosFisicos(origemId).catch(() => []),
               api.getItensPauta(origemId).catch(() => []),
-              modo === 'encerramento'
-                ? api.getCedulasIntervaloOrigem(origemId).catch(() => [])
-                : Promise.resolve([] as CedulaRecord[]),
             ])
-          : [[], [], []]
+          : [[], []]
         setLancamentosOrigemNarrativa(lancamentosOrigemDados)
         setItensOrigemNarrativa(itensOrigemDados)
-        setCedulasNarrativa([...(cedulasDados || []), ...(cedulasIntervaloOrigemDados || [])])
         // Pauta completa = itens da deliberação atual + itens da origem
         // (dedupe na lib pela ORDEM: continuação é pauta parcial da mesma
         // assembleia — mesma ordem = mesmo item, mesmo com títulos divergentes;
