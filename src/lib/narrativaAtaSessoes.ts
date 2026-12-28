@@ -466,27 +466,6 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   const sessaoEncerramento = idSessaoEnc
     ? todasOrdenadas.find((s) => s.id === idSessaoEnc) || null
     : null
-  const contagemPresencasEncerramento = { presencial: 0, remoto: 0, procuracao: 0 }
-  if (modoEncerramento && idSessaoEnc) {
-    for (const p of presencas) {
-      if (p.tipo === 'remota_intervalo_removida') continue
-      if (p.sessao === idSessaoEnc) {
-        if (p.tipo === 'presencial') contagemPresencasEncerramento.presencial += 1
-        else if (p.tipo === 'procuracao') contagemPresencasEncerramento.procuracao += 1
-        else contagemPresencasEncerramento.remoto += 1
-      }
-    }
-  }
-  const permitidasSemEncerramento =
-    modoEncerramento && idSessaoEnc
-      ? new Set(
-          [...(permitidas ? [...permitidas] : ordenadas.map((s) => s.id))].filter(
-            (id) => id !== idSessaoEnc,
-          ),
-        )
-      : permitidas
-  const ordenadasSemEncerramento =
-    modoEncerramento && idSessaoEnc ? ordenadas.filter((s) => s.id !== idSessaoEnc) : ordenadas
 
   const buckets = new Map<string, Bucket>()
   const bucketsOrdenados: Bucket[] = []
@@ -505,6 +484,28 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     buckets.set(b.chave, b)
     bucketsOrdenados.push(b)
   })
+
+  // MODO ENCERRAMENTO: bucket da SESSÃO DE ENCERRAMENTO criado FORA do escopo
+  // impresso (não entra em bucketsOrdenados → não vira seção de votos, nem é
+  // alcançado por bucketPorJanela) apenas para receber, por VÍNCULO DIRETO
+  // (p.sessao = sessão de encerramento), as presenças do credenciamento dela —
+  // caso real: 2 presenciais + 1 por procuração na Sessão 3 de 15/12/2026,
+  // antes exibidas como acessos remotos do bloco do intervalo.
+  if (modoEncerramento && idSessaoEnc && !buckets.has(`sessao:${idSessaoEnc}`)) {
+    const sEncB = todasOrdenadas.find((s) => s.id === idSessaoEnc)
+    if (sEncB) {
+      buckets.set(`sessao:${idSessaoEnc}`, {
+        tipo: 'sessao',
+        chave: `sessao:${idSessaoEnc}`,
+        rotulo: janelaSessaoTexto(sEncB),
+        ordem: Number.MAX_SAFE_INTEGER,
+        contagens: new Map(),
+        presencial: 0,
+        remoto: 0,
+        procuracao: 0,
+      })
+    }
+  }
 
   // Primeiro bucket de sessão no escopo — destino dos lançamentos físicos SEM
   // sessao e fora de toda janela (nunca descartar voto; ver loop abaixo).
@@ -748,7 +749,16 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   let presencasSemVinculo = 0
   for (const p of presencas) {
     if (p.tipo === 'remota_intervalo_removida') continue
-    if (p.sessao && permitidas && !permitidas.has(p.sessao)) continue
+    // Presença da SESSÃO DE ENCERRAMENTO (fora de sessoesIncluidas) entra por
+    // vínculo direto — é credenciamento da sessão de encerramento, não acesso
+    // do intervalo (pedido do usuário: as 3 presenças na Sessão 3).
+    if (
+      p.sessao &&
+      permitidas &&
+      !permitidas.has(p.sessao) &&
+      !(modoEncerramento && p.sessao === idSessaoEnc)
+    )
+      continue
     const vinculoDireto = !!p.sessao && buckets.has(`sessao:${p.sessao}`)
     if (!vinculoDireto && ateFim !== null) {
       const ts = paraData(p.data_hora || p.entrada_em || p.created)?.getTime()
@@ -976,6 +986,24 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     return `<h4>${titulo}</h4>${corpo}`
   }
 
+  /**
+   * Linha do tópico "Presença por sessão" para uma sessão (mesma fórmula das
+   * demais sessões — rótulo de janela + desglose por tipo). Extraída para a
+   * chamada dupla (linhas das sessões deliberativas + linha da sessão de
+   * encerramento injetada adiante, no modo encerramento).
+   */
+  const montarLinhaPresencaSessao = (b: Bucket | null, s: SessaoAssembleiaRecord): string => {
+    const total = b ? b.presencial + b.remoto + b.procuracao : 0
+    if (!b || total === 0) {
+      return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> nenhuma presença registrada.</li>`
+    }
+    const partes: string[] = []
+    if (b.presencial) partes.push(`${b.presencial} presencial(is)`)
+    if (b.remoto) partes.push(`${b.remoto} remota(s)`)
+    if (b.procuracao) partes.push(`${b.procuracao} por procuração`)
+    return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
+  }
+
   const ordenadosParaSaida = bucketsOrdenados
     // Intervalo só entra quando tem votos (sem o aviso negativo, um cabeçalho
     // de intervalo vazio seria ruído no documento). Buckets de SESSÃO sempre
@@ -989,6 +1017,13 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       b.tipo === 'sessao' ? true : dados?.modoEncerramento ? false : b.contagens.size > 0,
     )
     .sort((a, b) => a.ordem - b.ordem)
+  // MODO ENCERRAMENTO: o bucket da sessão de encerramento (criado acima para o
+  // vínculo direto das presenças) NÃO vira seção de votos — a Sessão 3 não teve
+  // votação presencial e é narrada no bloco dedicado (blocoSessaoEncerramento).
+  const idxEnc = idSessaoEnc
+    ? bucketsOrdenados.findIndex((b) => b.chave === `sessao:${idSessaoEnc}`)
+    : -1
+  if (idxEnc >= 0) bucketsOrdenados.splice(idxEnc, 1)
 
   const secoesVotos = ordenadosParaSaida
     .filter((b) => b.tipo !== 'fora' || b.contagens.size > 0)
@@ -996,18 +1031,20 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     .join('')
 
   // Presença por sessão (só as sessões no escopo desta ata)
-  const linhasPresenca = ordenadas.map((s) => {
-    const b = buckets.get(`sessao:${s.id}`)
-    const total = b ? b.presencial + b.remoto + b.procuracao : 0
-    if (!b || total === 0) {
-      return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> nenhuma presença registrada.</li>`
-    }
-    const partes: string[] = []
-    if (b.presencial) partes.push(`${b.presencial} presencial(is)`)
-    if (b.remoto) partes.push(`${b.remoto} remota(s)`)
-    if (b.procuracao) partes.push(`${b.procuracao} por procuração`)
-    return `<li><strong>${escapeHtml(janelaSessaoTexto(s))}:</strong> ${total} presença(s), sendo ${partes.join(', ')}.</li>`
-  })
+  const linhasPresenca = ordenadas.map((s) =>
+    montarLinhaPresencaSessao(buckets.get(`sessao:${s.id}`) || null, s),
+  )
+  // MODO ENCERRAMENTO: a sessão de encerramento entra no tópico "Presença por
+  // sessão" com as presenças dela (caso real: as 3 presenças que estavam no
+  // bloco do intervalo — 2 presenciais + 1 por procuração, credenciamento para
+  // a Sessão 3 de 15/12/2026).
+  const linhaPresencaEncerramento =
+    modoEncerramento && sessaoEncerramento
+      ? montarLinhaPresencaSessao(
+          idSessaoEnc ? buckets.get(`sessao:${idSessaoEnc}`) || null : null,
+          sessaoEncerramento,
+        )
+      : ''
 
   // Redação registral (pedido do usuário, rodada atual): o contador cobre
   // presenças SEM vínculo de sessão (fora de toda janela) — o voto eletrônico
@@ -1048,11 +1085,16 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
       // Presenças do intervalo, por tipo. 'remota_intervalo_removida' é registro
       // de controle e fica fora (mesma regra do loop de presenças por sessão).
+      // Correção (pedido do usuário): as presenças VINCULADAS à sessão de
+      // encerramento (credenciamento para a Sessão 3 do caso real — 2
+      // presenciais + 1 procuração) NÃO são acessos do intervalo: saem deste
+      // bloco e contam no tópico "Presença por sessão" (Sessão de encerramento).
       let presPresencial = 0
       let presRemota = 0
       let presProcuracao = 0
       for (const p of presencas) {
         if (p.tipo === 'remota_intervalo_removida') continue
+        if (p.sessao === idSessaoEnc) continue
         if (!noPeriodo(paraData(p.data_hora || p.entrada_em || p.created)?.getTime())) continue
         if (p.tipo === 'presencial') presPresencial += 1
         else if (p.tipo === 'procuracao') presProcuracao += 1
@@ -1263,6 +1305,15 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // MESMA remapContagens do dedupe (caso real: os 17 favoráveis da Sessão 1
   // chegam no id do item da ORIGEM — k16ps8p31gqj8s0 — e remapeiam para o
   // item mantido pela ordem). O HASH DA URNA fecha o bloco (dados.hashUrna).
+  // ── MODO ENCERRAMENTO — POSIÇÃO DO BLOCO DO INTERVALO ──
+  // Ordem cronológica no documento: Sessões deliberativas (S1 → S2) → bloco
+  // "Do intervalo e da coleta eletrônica" → Sessão de encerramento (S3). O
+  // bloco sai do TOPO da narrativa (onde era renderizado até v0.0.432) e passa
+  // a ficar ENTRE as sessões deliberativas e a sessão de encerramento: a Sessão
+  // 2 (16/11) suspendeu os trabalhos e o intervalo narrado começa ali; a
+  // Sessão 3 (15/12) encerrou a coleta. A posição é fixada na concatenação
+  // final (secoesVotos → blocoIntervalo → blocoSessaoEncerramento).
+
   const apuracaoFinal = dados?.modoEncerramento
     ? montarApuracaoFinalConsolidada({
         hashUrna: dados.hashUrna,
@@ -1367,10 +1418,10 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
   return (
     `<h3>Votações e presenças por sessão — assembleia em sessão permanente (art. 1.353 do Código Civil)</h3>` +
-    blocoIntervalo +
     secoesVotos +
+    blocoIntervalo +
     blocoSessaoEncerramento +
-    `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
+    `<h4>Presença por sessão</h4><ul>${[...linhasPresenca, linhaPresencaEncerramento].filter(Boolean).join('')}</ul>` +
     rodapePresenca +
     apuracaoFinal +
     fechamentoRegistral
