@@ -1541,11 +1541,12 @@ export const AtaAssembleiaPage: React.FC = () => {
   )
 
   // Fatia 2a: narrativa do MODO ENCERRAMENTO — mesmos dados, parâmetros
-  // aditivos (modoEncerramento + intervaloInicioIso = fim da Sessão 2,
-  // 16/11/2026). O intervalo 16/11 → prazo_fim_votacao_eletronica (15/12 20h)
-  // é narrado no bloco "Do intervalo e da coleta eletrônica", que entra
-  // ANTES das sessões. A continuação (modoAta='padrao') permanece EXATAMENTE
-  // como validada (v0.0.412–v0.0.424): mesmos parâmetros, sem bloco novo.
+  // aditivos (modoEncerramento + intervaloInicioIso = INSTALAÇÃO da assembleia
+  // em sessão permanente, Sessão 1 de 16/10/2026 19h30 BRT). O intervalo
+  // 16/10 → prazo_fim_votacao_eletronica (15/12 20h) é narrado no bloco
+  // "Do intervalo e da coleta eletrônica", que entra ANTES das sessões.
+  // A continuação (modoAta='padrao') permanece EXATAMENTE como validada
+  // (v0.0.412–v0.0.424): mesmos parâmetros, sem bloco novo.
   const narrativaSessoesHtmlEncerramento = useMemo(
     () =>
       montarNarrativaSessoes({
@@ -1571,10 +1572,12 @@ export const AtaAssembleiaPage: React.FC = () => {
         encerramentoAssembleiaIso: sessoesNarrativa.length
           ? sessoesNarrativa[sessoesNarrativa.length - 1].encerramento_em || undefined
           : undefined,
-        // Início do intervalo = instante da suspensão na última sessão do
-        // escopo (Sessão 2, 16/11/2026). Cédulas/presenças posteriores
-        // (até o prazo de coleta) entram no bloco do intervalo.
-        intervaloInicioIso: '2026-11-16T23:59:59Z',
+        // Fatia 2a — INÍCIO DA COLETA: a assembleia em sessão permanente começa
+        // na INSTALAÇÃO (Sessão 1, 16/10/2026 19h30) — o sistema de votação
+        // remota está aberto desde lá; a data da Sessão 2 (16/11) só marca a
+        // suspensão. BRT = UTC-3 em ambas as datas (sem DST em 2026) — o
+        // instante 16/10 19h30 BRT é 2026-10-16T22:30Z.
+        intervaloInicioIso: '2026-10-16T22:30:00Z',
         // Fatia 3 — HASH DE INTEGRIDADE DA URNA no bloco "Da apuração final
         // consolidada do resultado" (mesmo hash do boletim/quadro da ata).
         hashUrna: hashRaizUrna || deliberacaoAtiva?.hash_raiz || undefined,

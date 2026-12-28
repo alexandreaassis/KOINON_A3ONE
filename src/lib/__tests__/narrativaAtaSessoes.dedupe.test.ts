@@ -402,7 +402,10 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
       status: 'encerrada',
     },
   ]
-  // 18 cédulas da urna no intervalo 16/11 → 15/12 (20h BRT), todas válidas.
+  // 18 cédulas da urna no intervalo (início da coleta 16/10 → 15/12, 20h BRT),
+  // todas válidas. Presenças da Sessão 1 (base) têm data_hora 16/10/2026 —
+  // dentro do novo período; a narrativa as conta nas SESSÕES (não no intervalo),
+  // então os totais do caso permanecem os mesmos.
   const cedulasIntervalo: DadosNarrativaSessoes['cedulas'] = Array.from({ length: 18 }, (_, i) => ({
     id: `ced-iv-${i}`,
     collectionId: 'cedulas',
@@ -430,7 +433,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     modoEncerramento: true,
     sessaoEncerramentoId: SESSAO_3,
     encerramentoAssembleiaIso: '2026-12-15T22:00:00Z', // = 15/12/2026 20h00 BRT
-    intervaloInicioIso: '2026-11-16T23:59:59Z',
+    intervaloInicioIso: '2026-10-16T22:30:00Z',
   })
 
   console.log('\nCaso 5 — modo ENCERRAMENTO: fechamento registral + sem continuidade')
@@ -460,6 +463,16 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   verificar(
     'fechamento vem DEPOIS do rodapé de presenças',
     html.indexOf('Do encerramento da assembleia') > html.indexOf('Presença por sessão'),
+  )
+  verificar(
+    'cabeçalho do intervalo — período começa na INSTALAÇÃO (16 de outubro de 2026)',
+    html.includes(
+      'Do intervalo e da coleta eletrônica (16 de outubro de 2026 a 15 de dezembro de 2026)',
+    ),
+  )
+  verificar(
+    'cabeçalho do intervalo — NÃO citam mais a data da Sessão 2 (16 de novembro)',
+    !html.includes('Do intervalo e da coleta eletrônica (16 de novembro'),
   )
   verificar(
     'fechamento vem ANTES do local/data (nada entre eles e as assinaturas)',
@@ -551,7 +564,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     modoEncerramento: true,
     sessaoEncerramentoId: SESSAO_3,
     encerramentoAssembleiaIso: '2026-12-15T22:00:00Z',
-    intervaloInicioIso: '2026-11-16T23:59:59Z',
+    intervaloInicioIso: '2026-10-16T22:30:00Z',
     hashUrna: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
   })
 
@@ -680,7 +693,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     modoEncerramento: true,
     sessaoEncerramentoId: SESSAO_3,
     encerramentoAssembleiaIso: '2026-12-15T22:00:00Z',
-    intervaloInicioIso: '2026-11-16T23:59:59Z',
+    intervaloInicioIso: '2026-10-16T22:30:00Z',
   })
 
   console.log('\nCaso 9 — fechamento registral neutro (sem votos no intervalo)')
