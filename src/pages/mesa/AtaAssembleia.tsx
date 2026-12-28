@@ -1540,10 +1540,47 @@ export const AtaAssembleiaPage: React.FC = () => {
     ],
   )
 
-  // Fatia 1: a narrativa por sessões alimenta SOMENTE a ata de continuação —
-  // escopo ateDataIso 16/11, dedupe por ORDEM, rodapés etc. exatamente como hoje.
-  // No modo encerramento o corpo vem do editor próprio (narrativa na fatia 2).
-  const narrativaSessoesHtmlModo = modoAta === 'padrao' ? narrativaSessoesHtml : ''
+  // Fatia 2a: narrativa do MODO ENCERRAMENTO — mesmos dados, parâmetros
+  // aditivos (modoEncerramento + intervaloInicioIso = fim da Sessão 2,
+  // 16/11/2026). O intervalo 16/11 → prazo_fim_votacao_eletronica (15/12 20h)
+  // é narrado no bloco "Do intervalo e da coleta eletrônica", que entra
+  // ANTES das sessões. A continuação (modoAta='padrao') permanece EXATAMENTE
+  // como validada (v0.0.412–v0.0.424): mesmos parâmetros, sem bloco novo.
+  const narrativaSessoesHtmlEncerramento = useMemo(
+    () =>
+      montarNarrativaSessoes({
+        sessoes: sessoesNarrativa,
+        cedulas: cedulasNarrativa,
+        presencas: presencasNarrativa,
+        itens: [...itensPauta, ...itensOrigemNarrativa],
+        lancamentos: lancamentosNarrativa,
+        sessoesIncluidas: sessoesAtaPadrao.length ? sessoesAtaPadrao.map((s) => s.id) : undefined,
+        ateDataIso: '2026-11-16T23:59:59Z',
+        prazoFimVotacaoEletronica: prazoFimVotacaoEletronica,
+        lancamentosOrigem: sessaoUmAta
+          ? { sessaoId: sessaoUmAta.id, lancamentos: lancamentosOrigemNarrativa }
+          : undefined,
+        modoEncerramento: true,
+        // Início do intervalo = instante da suspensão na última sessão do
+        // escopo (Sessão 2, 16/11/2026). Cédulas/presenças posteriores
+        // (até o prazo de coleta) entram no bloco do intervalo.
+        intervaloInicioIso: '2026-11-16T23:59:59Z',
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [
+      sessoesNarrativa,
+      cedulasNarrativa,
+      presencasNarrativa,
+      itensPauta,
+      itensOrigemNarrativa,
+      lancamentosNarrativa,
+      lancamentosOrigemNarrativa,
+      prazoFimVotacaoEletronica,
+    ],
+  )
+
+  const narrativaSessoesHtmlModo =
+    modoAta === 'padrao' ? narrativaSessoesHtml : narrativaSessoesHtmlEncerramento
 
   // v0.0.402 — mesma separação do PDF e da impressão: corpo → narrativa por
   // sessão → (quadro criptográfico) → LOCAL E DATA → assinaturas, sem nada
@@ -1575,6 +1612,8 @@ export const AtaAssembleiaPage: React.FC = () => {
       narrativaSessoesHtml: narrativaSessoesHtmlModo
         ? sanitizeHtml(narrativaSessoesHtmlModo)
         : undefined,
+      // Fatia 2a: narrativaSessoesHtmlModo já cobre os dois modos (continuação
+      // usa narrativaSessoesHtml; encerramento usa narrativaSessoesHtmlEncerramento).
       status: statusAta,
       hashAta,
       hashRaizUrna: hashRaizUrna || deliberacaoAtiva?.hash_raiz || null,
@@ -1608,6 +1647,7 @@ export const AtaAssembleiaPage: React.FC = () => {
       recuoParagrafo,
       conteudoHtml,
       narrativaSessoesHtml,
+      narrativaSessoesHtmlEncerramento,
       statusAta,
       // narrativa é derivada de fonte somente leitura; incluir no memo
       sessoesNarrativa,

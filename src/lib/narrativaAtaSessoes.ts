@@ -1,4 +1,5 @@
 import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
+import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
 
 /**
  * Narrativa da ata por sessão (assembleia em sessão permanente — art. 1.353 CC).
@@ -134,6 +135,21 @@ export interface DadosNarrativaSessoes {
    * na sessão ("a coleta eletrônica prosseguirá no intervalo até …").
    */
   prazoFimVotacaoEletronica?: string
+  /**
+   * Fatia 2a — MODO ENCERRAMENTO da ata (registro atas_assembleia com
+   * tipo='encerramento'). Quando true, o gerador acrescenta o bloco
+   * "Do intervalo e da coleta eletrônica" ANTES das sessões e SUPRIME os
+   * buckets de intervalo/fora (o bloco dedicado narra o período inteiro).
+   * O modo padrão (continuação, tipo='padrao') NÃO muda em nada.
+   */
+  modoEncerramento?: boolean
+  /**
+   * Início do intervalo narrado no modo encerramento — instante de suspensão
+   * da última sessão do escopo (caso real: fim da Sessão 2, 16/11/2026).
+   * Cédulas e presenças DEPOIS deste instante (e até prazoFimVotacaoEletronica)
+   * entram no bloco do intervalo. Opcional: sem ele o bloco não é gerado.
+   */
+  intervaloInicioIso?: string
 }
 
 /**
@@ -190,6 +206,23 @@ const fmtHora = (iso?: string | null): string => {
   const d = paraData(iso)
   if (!d) return ''
   return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h')
+}
+
+/**
+ * Hora de EXIBIÇÃO do prazo de coleta ("15/12/2026 às 20h00" → "20h00").
+ * O texto pt-BR do edital (migration 0079) já está no horário local de
+ * Brasília, então a hora sai do próprio texto; ISO em UTC é formatado no fuso
+ * America/Sao_Paulo (FUSO_BRASILIA — correção de fuso é só de exibição).
+ */
+const extrairHoraFimPrazo = (texto?: string | null): string => {
+  if (!texto) return ''
+  const m = String(texto).match(/(\d{1,2})\s*h\s*(\d{2})?/i)
+  if (m) return `${parseInt(m[1], 10)}h${(m[2] || '00').padStart(2, '0')}`
+  const d = paraData(texto)
+  if (!d || Number.isNaN(d.getTime())) return ''
+  return d
+    .toLocaleTimeString('pt-BR', { timeZone: FUSO_BRASILIA, hour: '2-digit', minute: '2-digit' })
+    .replace(':', 'h')
 }
 
 const tsCedula = (c: CedulaRecord): string => c.timestamp || c.created || ''
@@ -882,7 +915,13 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     // de intervalo vazio seria ruído no documento). Buckets de SESSÃO sempre
     // entram: agora todo bucket de sessão tem conteúdo — a linha de cada item
     // da pauta (com contagem ou com a frase de continuidade).
-    .filter((b) => b.tipo === 'sessao' || b.contagens.size > 0)
+    // MODO ENCERRAMENTO (fatia 2a): intervalo/fora NÃO entram como buckets —
+    // o bloco dedicado "Do intervalo e da coleta eletrônica" narra o período
+    // inteiro (votos por item + presenças remotas) antes das sessões; deixar
+    // os buckets também sairia em duplicidade.
+    .filter((b) =>
+      b.tipo === 'sessao' ? true : dados?.modoEncerramento ? false : b.contagens.size > 0,
+    )
     .sort((a, b) => a.ordem - b.ordem)
 
   const secoesVotos = ordenadosParaSaida
@@ -916,8 +955,123 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         }.</p>`
       : ''
 
+  // ── Fatia 2a (MODO ENCERRAMENTO): bloco "Do intervalo e da coleta eletrônica" ──
+  // Narra o período ENTRE a suspensão na última sessão do escopo (caso real:
+  // Sessão 2 de 16/11/2026) e o encerramento da coleta eletrônica (prazo do
+  // edital, migration 0079 — 15/12/2026 às 20h00): presenças remotas
+  // registradas no intervalo e cédulas da urna do período, com total POR ITEM
+  // derivado dos dados (nunca número fixado no código). Cédulas anuladas ficam
+  // fora da apuração (citadas quando existem); dedupe por unidade/item vale o
+  // ÚLTIMO voto — mesma regra das sessões. Em padrão (continuação) o bloco é
+  // '' e nada muda.
+  let blocoIntervalo = ''
+  if (dados?.modoEncerramento) {
+    const dIni = paraData(dados.intervaloInicioIso)
+    if (dIni) {
+      const iniTs = dIni.getTime()
+      const dFim = paraDataPrazo(dados.prazoFimVotacaoEletronica)
+      const fimTs = dFim?.getTime()
+      const noPeriodo = (ts?: number | null): boolean =>
+        ts !== undefined && ts !== null && ts > iniTs && (fimTs === undefined || ts <= fimTs)
+
+      // Presenças do intervalo, por tipo. 'remota_intervalo_removida' é registro
+      // de controle e fica fora (mesma regra do loop de presenças por sessão).
+      let presPresencial = 0
+      let presRemota = 0
+      let presProcuracao = 0
+      for (const p of presencas) {
+        if (p.tipo === 'remota_intervalo_removida') continue
+        if (!noPeriodo(paraData(p.data_hora || p.entrada_em || p.created)?.getTime())) continue
+        if (p.tipo === 'presencial') presPresencial += 1
+        else if (p.tipo === 'procuracao') presProcuracao += 1
+        else presRemota += 1
+      }
+      const totalPresencas = presPresencial + presRemota + presProcuracao
+
+      // Cédulas da urna no período: todas, para citar anuladas; as válidas
+      // dedupam por unidade/item (vale o ÚLTIMO voto — regra das sessões).
+      const cedulasPeriodo = cedulas.filter((c) => noPeriodo(paraData(tsCedula(c))?.getTime()))
+      const anuladasPeriodo = cedulasPeriodo.filter((c) => c.anulada).length
+      const validasPeriodo = cedulasPeriodo
+        .filter((c) => !c.anulada && !!c.opcao && !itensInformativos.has(c.item))
+        .slice()
+        .sort((a, b) => tsCedula(a).localeCompare(tsCedula(b)))
+      const ultimaPorUnidadeIntervalo = new Map<string, CedulaRecord>()
+      for (const c of validasPeriodo) {
+        const unidadeKey = c.expand?.unidade?.id || c.unidade_hash || c.recibo_codigo || c.id
+        ultimaPorUnidadeIntervalo.set(`${c.item}::${unidadeKey}`, c)
+      }
+      const contagensIntervalo = new Map<string, ContagemItem>()
+      for (const c of ultimaPorUnidadeIntervalo.values()) {
+        let cont = contagensIntervalo.get(c.item)
+        if (!cont) {
+          cont = contagemVazia()
+          contagensIntervalo.set(c.item, cont)
+        }
+        cont.cedulas += 1
+        if (c.opcao === 'favoravel') cont.favoraveis += 1
+        else if (c.opcao === 'contrario') cont.contrarios += 1
+        else if (c.opcao === 'abstencao') cont.abstencoes += 1
+        else if (c.opcao === 'nulo') cont.nulos += 1
+        else if (c.opcao === 'branco') cont.brancos += 1
+        else if (String(c.opcao).indexOf('candidato:') === 0) cont.candidatos += 1
+      }
+      const totalVotos = [...contagensIntervalo.values()].reduce((s, c) => s + c.cedulas, 0)
+
+      // Sessão da suspensão: a ÚLTIMA do escopo desta ata.
+      const ultima = ordenadas.length ? ordenadas[ordenadas.length - 1] : null
+
+      const partesPresenca: string[] = []
+      if (presRemota) partesPresenca.push(`${presRemota} remota(s)`)
+      if (presPresencial) partesPresenca.push(`${presPresencial} presencial(is)`)
+      if (presProcuracao) partesPresenca.push(`${presProcuracao} por procuração`)
+
+      const periodo =
+        dFim && fimTs !== undefined && fimTs > iniTs
+          ? `${fmtDataExtenso(dIni)} a ${fmtDataExtenso(dFim)}`
+          : `após ${fmtDataExtenso(dIni)}`
+      const horaFim = extrairHoraFimPrazo(dados.prazoFimVotacaoEletronica)
+      const atePrazo = dFim
+        ? `até ${fmtDataExtenso(dFim)}${horaFim ? `, às ${horaFim}` : ''}`
+        : 'até o encerramento da coleta eletrônica'
+
+      const pSuspensao = ultima
+        ? `A assembleia foi suspensa na ${escapeHtml(rotuloSessaoBase(ultima))} (${fmtData(ultima.abertura_em)}) e os trabalhos ficaram em intervalo.`
+        : 'A assembleia foi suspensa e os trabalhos ficaram em intervalo.'
+      const pColeta = `A coleta eletrônica de votos prosseguiu no intervalo ${atePrazo}, com o sistema de votação remota permanecendo aberto aos condôminos.`
+
+      const notaVotos =
+        totalVotos > 0
+          ? `No período do intervalo foram colhidos ${totalVotos} voto(s) pela urna eletrônica${
+              anuladasPeriodo > 0
+                ? `, dos quais ${anuladasPeriodo} anulada(s) pela mesa diretora e excluído(s) da apuração`
+                : ', todos válidos'
+            }:`
+          : 'No período do intervalo não foram colhidos votos pela urna eletrônica.'
+      const linhasItens = [...contagensIntervalo.entries()]
+        .sort(
+          (a, b) => (itensPorId.get(a[0])?.ordem ?? 9999) - (itensPorId.get(b[0])?.ordem ?? 9999),
+        )
+        .map(
+          ([itemId, cont]) =>
+            `<li><strong>${escapeHtml(rotuloItem(itensPorId.get(itemId) || { id: itemId }))}:</strong> ${cont.cedulas} voto(s) pela urna eletrônica — ${escapeHtml(listaOpcoes(cont))}.</li>`,
+        )
+      const frasePresenca = totalPresencas
+        ? `Registram-se ainda ${totalPresencas} presença(s) no período do intervalo (${partesPresenca.join(', ')}), correspondente(s) ao acesso ao sistema de votação remota.`
+        : ''
+
+      blocoIntervalo =
+        `<h4>Do intervalo e da coleta eletrônica (${escapeHtml(periodo)})</h4>` +
+        `<p>${pSuspensao} ${pColeta}</p>` +
+        `<p>${notaVotos}</p>` +
+        (linhasItens.length ? `<ul>${linhasItens.join('')}</ul>` : '') +
+        (frasePresenca ? `<p>${frasePresenca}</p>` : '')
+    }
+  }
+
   return (
     `<h3>Votações e presenças por sessão — assembleia em sessão permanente (art. 1.353 do Código Civil)</h3>` +
+    blocoIntervalo +
     secoesVotos +
     `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
     rodapePresenca
