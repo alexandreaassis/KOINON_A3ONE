@@ -1,6 +1,8 @@
 import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
 import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
 import { montarFechamentoRegistralEncerramento } from '@/lib/encerramentoAta'
+import { montarApuracaoFinalConsolidada } from '@/lib/apuracaoFinalEncerramento'
+import type { ApuracaoFinalItemEntrada } from '@/lib/apuracaoFinalEncerramento'
 
 /**
  * Narrativa da ata por sessão (assembleia em sessão permanente — art. 1.353 CC).
@@ -177,6 +179,13 @@ export interface DadosNarrativaSessoes {
    * entram no bloco do intervalo. Opcional: sem ele o bloco não é gerado.
    */
   intervaloInicioIso?: string
+  /**
+   * Fatia 3 — hash de INTEGRIDADE da urna (hash raiz / última cédula, o mesmo
+   * exibido pelo boletim e pelo quadro criptográfico da ata). Alimenta o
+   * parágrafo final do bloco "Da apuração final consolidada do resultado"
+   * (só no modo encerramento). Opcional: sem ele o parágrafo de integridade sai.
+   */
+  hashUrna?: string
 }
 
 /**
@@ -1022,6 +1031,12 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // ÚLTIMO voto — mesma regra das sessões. Em padrão (continuação) o bloco é
   // '' e nada muda.
   let blocoIntervalo = ''
+  // Fatia 3: total de votos da urna no intervalo — alimenta o fechamento
+  // registral ("os 18 votos…") e a apuração final consolidada, sempre derivado
+  // dos dados (nunca fixo). A contagem POR ITEM do intervalo também fica
+  // exposta aqui para a consolidação (apuracaoFinalEncerramento.ts).
+  let totalVotosIntervalo = 0
+  let contagensIntervaloEnc: Map<string, ContagemItem> | null = null
   if (dados?.modoEncerramento) {
     const dIni = paraData(dados.intervaloInicioIso)
     if (dIni) {
@@ -1074,6 +1089,8 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         else if (String(c.opcao).indexOf('candidato:') === 0) cont.candidatos += 1
       }
       const totalVotos = [...contagensIntervalo.values()].reduce((s, c) => s + c.cedulas, 0)
+      totalVotosIntervalo = totalVotos
+      contagensIntervaloEnc = contagensIntervalo
 
       // Sessão da suspensão: a ÚLTIMA do escopo desta ata.
       const ultima = ordenadas.length ? ordenadas[ordenadas.length - 1] : null
@@ -1172,7 +1189,117 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // assinaturas (que continuam imediatamente antes das assinaturas). O modo
   // padrão (continuação) NÃO gera fechamento registral aqui.
   const fechamentoRegistral = dados?.modoEncerramento
-    ? montarFechamentoRegistralEncerramento(dados.encerramentoAssembleiaIso)
+    ? montarFechamentoRegistralEncerramento(dados.encerramentoAssembleiaIso, totalVotosIntervalo)
+    : ''
+
+  // ── Fatia 3 (MODO ENCERRAMENTO): APURAÇÃO FINAL CONSOLIDADA ──
+  // Para cada item deliberativo da pauta, o total SOMANDO TODAS as fontes —
+  // votos presenciais das sessões (físico da mesa + cédulas da urna nas
+  // janelas de sessão) + votos da urna no intervalo da coleta. Reusa os
+  // MESMOS buckets/contagens da narrativa (nada recalculado por fora) e a
+  // MESMA remapContagens do dedupe (caso real: os 17 favoráveis da Sessão 1
+  // chegam no id do item da ORIGEM — k16ps8p31gqj8s0 — e remapeiam para o
+  // item mantido pela ordem). O HASH DA URNA fecha o bloco (dados.hashUrna).
+  const apuracaoFinal = dados?.modoEncerramento
+    ? montarApuracaoFinalConsolidada({
+        hashUrna: dados.hashUrna,
+        itens: itensDeliberativosFinais
+          .slice()
+          .sort((a, b) => (a.ordem ?? 0) - (b.ordem ?? 0))
+          .map((it) => {
+            type CampoContagem =
+              | 'cedulas'
+              | 'favoraveis'
+              | 'contrarios'
+              | 'abstencoes'
+              | 'nulos'
+              | 'brancos'
+              | 'fisicoFav'
+              | 'fisicoCont'
+              | 'fisicoAbs'
+            const somaRemap = (itemId: string, campo: CampoContagem): number => {
+              let soma = 0
+              buckets.forEach((b) => {
+                if (b.tipo !== 'sessao') return
+                const c = b.contagens.get(itemId)
+                soma += c ? c[campo] : 0
+                remapContagens.forEach((destino, origem) => {
+                  if (destino !== itemId) return
+                  const cO = b.contagens.get(origem)
+                  // Contagem do descartado: quando não remapeada para o
+                  // mantido no bucket, soma aqui (uma única vez).
+                  if (cO && !b.contagens.get(destino)) soma += cO[campo]
+                })
+              })
+              return soma
+            }
+            const origensItem = [...remapContagens.entries()]
+              .filter(([, destino]) => destino === it.id)
+              .map(([origem]) => origem)
+            const contDo = (
+              b: Bucket,
+              campo: 'favoraveis' | 'contrarios' | 'abstencoes' | 'fisicoFav',
+            ): number => {
+              const atual = b.contagens.get(it.id)
+              let soma = atual ? atual[campo] : 0
+              for (const o of origensItem) {
+                const cO = b.contagens.get(o)
+                if (cO && !atual) soma += cO[campo]
+              }
+              return soma
+            }
+            // Urna nas SESSÕES deliberativas: soma dos buckets de sessão
+            // (bucket de intervalo/fora não conta — o intervalo tem entrada
+            // própria; 'fora' é raro e citado pela narrativa por sessão).
+            const urnaSessao = {
+              favoraveis: somaRemap(it.id, 'favoraveis'),
+              contrarios: somaRemap(it.id, 'contrarios'),
+              abstencoes: somaRemap(it.id, 'abstencoes'),
+              nulos: somaRemap(it.id, 'nulos'),
+              brancos: somaRemap(it.id, 'brancos'),
+            }
+            // Físico por sessão: mesma contagem, campos fisico*.
+            const fisico = {
+              favoraveis: somaRemap(it.id, 'fisicoFav'),
+              contrarios: somaRemap(it.id, 'fisicoCont'),
+              abstencoes: somaRemap(it.id, 'fisicoAbs'),
+            }
+            // Sessões deliberativas com favoráveis > 0 (números para a
+            // declaração de aprovação por maioria simples) — URNA + FÍSICO
+            // (a aprovação do Item 2 do caso real foi lançamento físico da S1).
+            const sessoesComFavoraveis: number[] = []
+            bucketsOrdenados.forEach((b) => {
+              if (b.tipo !== 'sessao') return
+              if (contDo(b, 'favoraveis') > 0 || contDo(b, 'fisicoFav') > 0) {
+                const s = todasOrdenadas.find((x) => `sessao:${x.id}` === b.chave)
+                if (s?.numero !== undefined) sessoesComFavoraveis.push(s.numero)
+              }
+            })
+            // Intervalo: contagem POR ITEM do bloco dedicado do encerramento
+            // (mesma dedupe/validação de fatia 2a) — null quando não há.
+            const contIntervaloMap = contagensIntervaloEnc
+            const cInt = contIntervaloMap
+              ? contIntervaloMap.get(it.id) || contIntervaloMap.get(origensItem[0] || '')
+              : undefined
+            const intervalo = {
+              favoraveis: cInt?.favoraveis || 0,
+              contrarios: cInt?.contrarios || 0,
+              abstencoes: cInt?.abstencoes || 0,
+              nulos: cInt?.nulos || 0,
+              brancos: cInt?.brancos || 0,
+            }
+            return {
+              id: it.id,
+              ordem: it.ordem,
+              titulo: it.titulo,
+              quorum: it.quorum_aplicavel,
+              urnaSessao,
+              fisico,
+              intervalo,
+              sessoesComFavoraveis,
+            }
+          }),
+      })
     : ''
 
   return (
@@ -1182,6 +1309,7 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     blocoSessaoEncerramento +
     `<h4>Presença por sessão</h4><ul>${linhasPresenca.join('')}</ul>` +
     rodapePresenca +
+    apuracaoFinal +
     fechamentoRegistral
   )
 }

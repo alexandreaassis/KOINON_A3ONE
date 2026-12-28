@@ -739,14 +739,18 @@ export const AtaAssembleiaPage: React.FC = () => {
         setCedulasNarrativa(cedulasDados || [])
         setPresencasNarrativa(presencasDados || [])
         setLancamentosNarrativa(lancamentosDados || [])
-        const [lancamentosOrigemDados, itensOrigemDados] = origemId
+        const [lancamentosOrigemDados, itensOrigemDados, cedulasIntervaloOrigemDados] = origemId
           ? await Promise.all([
               api.getLancamentosFisicos(origemId).catch(() => []),
               api.getItensPauta(origemId).catch(() => []),
+              modo === 'encerramento'
+                ? api.getCedulasIntervaloOrigem(origemId).catch(() => [])
+                : Promise.resolve([] as CedulaRecord[]),
             ])
-          : [[], []]
+          : [[], [], []]
         setLancamentosOrigemNarrativa(lancamentosOrigemDados)
         setItensOrigemNarrativa(itensOrigemDados)
+        setCedulasNarrativa([...(cedulasDados || []), ...(cedulasIntervaloOrigemDados || [])])
         // Pauta completa = itens da deliberação atual + itens da origem
         // (dedupe na lib pela ORDEM: continuação é pauta parcial da mesma
         // assembleia — mesma ordem = mesmo item, mesmo com títulos divergentes;
@@ -1575,6 +1579,9 @@ export const AtaAssembleiaPage: React.FC = () => {
         // escopo (Sessão 2, 16/11/2026). Cédulas/presenças posteriores
         // (até o prazo de coleta) entram no bloco do intervalo.
         intervaloInicioIso: '2026-11-16T23:59:59Z',
+        // Fatia 3 — HASH DE INTEGRIDADE DA URNA no bloco "Da apuração final
+        // consolidada do resultado" (mesmo hash do boletim/quadro da ata).
+        hashUrna: hashRaizUrna || deliberacaoAtiva?.hash_raiz || undefined,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -1586,6 +1593,8 @@ export const AtaAssembleiaPage: React.FC = () => {
       lancamentosNarrativa,
       lancamentosOrigemNarrativa,
       prazoFimVotacaoEletronica,
+      hashRaizUrna,
+      deliberacaoAtiva?.hash_raiz,
     ],
   )
 

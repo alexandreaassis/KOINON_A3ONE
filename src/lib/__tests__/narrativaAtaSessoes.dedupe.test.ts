@@ -498,6 +498,214 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   )
 }
 
+// Caso 7 — FATIA 3 (APURAÇÃO FINAL CONSOLIDADA, modo encerramento): mesmo
+// cenário do Caso 5 (17 favoráveis físicos na Sessão 1 + 18 votos da urna no
+// intervalo, todos no Item 1) + hash da urna. Regras:
+//   - Item 1: 17 (físico S1) + 18 (intervalo) = 35 votos no total, com o
+//     quórum 2/3 narrado e SEM declaração automática de aprovação;
+//   - Item 2: nenhum voto em nenhuma fonte — a narrativa por sessão já o
+//     declara aprovado na S1 (maioria simples); na consolidação ele NÃO recebe
+//     declaração (favoráveis = 0), mantendo os totais honestos;
+//   - hash da urna presente no bloco;
+//   - fechamento registral citando explicitamente os 18 votos.
+{
+  const SESSAO_3 = 'enc-sessao3'
+  const sessoesEnc: SessaoAssembleiaRecord[] = [
+    ...sessoes,
+    {
+      id: SESSAO_3,
+      collectionId: 'assembleias_sessoes',
+      collectionName: 'assembleias_sessoes',
+      deliberacao: 'orvq60ibgkilkbq',
+      numero: 3,
+      titulo: 'Sessão 3 — encerramento',
+      abertura_em: '2026-12-15T22:00:00.000Z',
+      encerramento_em: '2026-12-15T22:30:00.000Z',
+      status: 'encerrada',
+    },
+  ]
+  const cedulasIntervalo: DadosNarrativaSessoes['cedulas'] = Array.from({ length: 18 }, (_, i) => ({
+    id: `ced-iv-${i}`,
+    collectionId: 'cedulas',
+    collectionName: 'cedulas',
+    deliberacao: 'orvq60ibgkilkbq',
+    item: ITEM_ORIGEM_1.id,
+    unidade_hash: `unh-${i}`,
+    opcao: 'favoravel',
+    timestamp: `2026-11-25T${String(10 + (i % 9)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+    hash_anterior: '',
+    hash_cedula: '',
+    recibo_codigo: `rc-${i}`,
+  }))
+  const html = montarNarrativaSessoes({
+    ...base,
+    sessoes: sessoesEnc,
+    cedulas: cedulasIntervalo,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+    modoEncerramento: true,
+    sessaoEncerramentoId: SESSAO_3,
+    encerramentoAssembleiaIso: '2026-12-15T22:00:00Z',
+    intervaloInicioIso: '2026-11-16T23:59:59Z',
+    hashUrna: 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90',
+  })
+
+  console.log('\nCaso 7 — Fatia 3: apuração final consolidada (17+18=35) + hash da urna')
+
+  verificar(
+    'bloco "Da apuração final consolidada do resultado" presente',
+    html.includes('Da apuração final consolidada do resultado'),
+    html.slice(html.indexOf('Presença por sessão'), html.indexOf('Presença por sessão') + 600),
+  )
+  verificar(
+    'apuração vem DEPOIS do bloco de intervalo e ANTES do fechamento registral',
+    html.indexOf('Da apuração final consolidada') >
+      html.indexOf('Do intervalo e da coleta eletrônica') &&
+      html.indexOf('Da apuração final consolidada') < html.indexOf('Do encerramento da assembleia'),
+  )
+  verificar(
+    'Item 1 — 35 voto(s) no total (17 físico + 18 intervalo)',
+    /Aprovação nova Convenção do Condomínio<\/strong>: 35 voto\(s\) no total/.test(html),
+    html.match(/Aprovação nova Convenção do Condomínio<\/strong>:[^<]*/)?.[0],
+  )
+  verificar(
+    'Item 1 — desglose "17 voto(s) presencial(is)... (17 favorável(is))"',
+    /17 voto\(s\) presencial\(is\) lançado\(s\) pela mesa diretora nas sessões deliberativas \(17 favorável\(is\)\)/.test(
+      html,
+    ),
+  )
+  verificar(
+    'Item 1 — desglose "18 voto(s) pela urna eletrônica no intervalo"',
+    /18 voto\(s\) pela urna eletrônica no intervalo da coleta eletrônica \(18 favorável\(is\)\)/.test(
+      html,
+    ),
+  )
+  verificar(
+    'Item 1 — quórum 2/3 narrado',
+    /Aprovação nova Convenção do Condomínio<\/strong>:[^<]*35 voto\(s\) no total[^<]*\. Quórum de aprovação: 2\/3 dos proprietários\./.test(
+      html,
+    ),
+  )
+  verificar(
+    'Item 1 — SEM declaração automática de aprovação (quórum qualificado)',
+    !/Aprovação nova Convenção[^<]*Aprovado por maioria simples/.test(html),
+  )
+  verificar(
+    'Item 2 — 17 voto(s) no total (físico da Sessão 1), aprovado por maioria simples na Sessão 1',
+    /Manutenção emergencial<\/strong>: 17 voto\(s\) no total[^<]*17 favorável\(is\)[^<]*\. Quórum de aprovação: Maioria simples dos presentes\. <strong>Aprovado por maioria simples na Sessão 1\.<\/strong>/.test(
+      html,
+    ),
+    html.match(/Manutenção emergencial<\/strong>:[^<]*/)?.[0],
+  )
+  verificar(
+    'Item 2 — consolidação NÃO cita aprovação em sessão anterior ("Aprovado na sessão anterior" é da narrativa por sessão)',
+    !/Manutenção emergencial<\/strong>:[^<]*Aprovado na sessão anterior/.test(html),
+  )
+  verificar(
+    'hash da urna presente no bloco (integridade SHA-256)',
+    html.includes('hash de integridade (SHA-256)') && html.includes('a1b2c3d4e5f60718293a'),
+  )
+  verificar(
+    'fechamento registral cita explicitamente os 18 votos do intervalo',
+    html.includes('Os 18 votos colhidos pela urna eletrônica no intervalo'),
+  )
+  verificar(
+    'local/data permanece após o fechamento (ordem de vias preservada)',
+    html.indexOf('Os 18 votos colhidos pela urna') < html.lastIndexOf('Nada mais havendo'),
+  )
+}
+
+// Caso 8 — MODO CONTINUAÇÃO (regressão proibida): NENHUMA das novidades da
+// fatia 3 pode vazar para o modo padrão — sem apuração final, sem hash, e o
+// fechamento continua neutro quanto à quantidade (sem "Os 18 votos...").
+{
+  const html = montarNarrativaSessoes({
+    ...base,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+  })
+
+  console.log('\nCaso 8 — modo CONTINUAÇÃO: sem apuração final consolidada, sem hash')
+
+  verificar(
+    'sem bloco "Da apuração final consolidada do resultado"',
+    !html.includes('Da apuração final consolidada do resultado'),
+  )
+  verificar('sem parágrafo de hash da urna', !html.includes('hash de integridade (SHA-256)'))
+  verificar(
+    'sem fechamento registral (modo padrão intocado)',
+    !html.includes('Do encerramento da assembleia e da homologação do resultado'),
+  )
+}
+
+// Caso 9 — fechamento registral NEUTRO quando o total do intervalo não chega
+// (retrocompatível com o comportamento da fatia 2b).
+{
+  const SESSAO_3 = 'enc-sessao3'
+  const sessoesEnc: SessaoAssembleiaRecord[] = [
+    ...sessoes,
+    {
+      id: SESSAO_3,
+      collectionId: 'assembleias_sessoes',
+      collectionName: 'assembleias_sessoes',
+      deliberacao: 'orvq60ibgkilkbq',
+      numero: 3,
+      titulo: 'Sessão 3 — encerramento',
+      abertura_em: '2026-12-15T22:00:00.000Z',
+      encerramento_em: '2026-12-15T22:30:00.000Z',
+      status: 'encerrada',
+    },
+  ]
+  const html = montarNarrativaSessoes({
+    ...base,
+    sessoes: sessoesEnc,
+    cedulas: [],
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [
+        lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
+        lancamentoOrigem('78lfb1o06x1xxwm', ITEM_ORIGEM_2.id),
+      ],
+    },
+    modoEncerramento: true,
+    sessaoEncerramentoId: SESSAO_3,
+    encerramentoAssembleiaIso: '2026-12-15T22:00:00Z',
+    intervaloInicioIso: '2026-11-16T23:59:59Z',
+  })
+
+  console.log('\nCaso 9 — fechamento registral neutro (sem votos no intervalo)')
+
+  verificar(
+    'sem "Os N votos" quando o intervalo não tem votos',
+    !html.includes('Os 0 votos') && !/Os \d+ votos colhidos pela urna/.test(html),
+    html.match(/Os votos colhidos pela urna[^<]*/)?.[0],
+  )
+  verificar(
+    'apuração final consolidada presente mas sem linhas de voto para o Item 1 (nenhum voto registrado)',
+    html.includes('Da apuração final consolidada do resultado') &&
+      /Aprovação nova Convenção do Condomínio<\/strong>: 0 voto\(s\) no total, nenhum voto registrado/.test(
+        html,
+      ),
+  )
+  verificar(
+    'Item 2 — declaração de aprovação por maioria simples na Sessão 1 (físico)',
+    /Manutenção emergencial<\/strong>: 17 voto\(s\) no total[^<]*Aprovado por maioria simples na Sessão 1\./.test(
+      html,
+    ),
+    html.match(/Manutenção emergencial<\/strong>:[^<]*/)?.[0],
+  )
+}
+
 console.log(
   falhas === 0 ? '\nTODOS os testes passaram ✓\n' : `\n${falhas} verificação(ões) FALHARAM ✗\n`,
 )

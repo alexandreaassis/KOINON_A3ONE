@@ -176,8 +176,8 @@ export function separarPartesCorpoAta(
  *   (b) a sessão de encerramento não teve votação presencial — serviu
  *       exclusivamente ao encerramento da coleta e à homologação do resultado;
  *   (c) os votos colhidos pela urna no intervalo são TODOS válidos, dentro do
- *       prazo, sem qualquer anulação (total derivado do parâmetro — a chamada
- *       atual não o passa, então o texto fica neutro quanto à quantidade);
+ *       prazo, sem qualquer anulação — Fatia 3: a chamada passa o total de
+ *       votos do intervalo, citado explicitamente ("os 18 votos…");
  *   (d) NENHUMA frase de continuidade, sessão futura ou prazo a abrir — é a
  *       última ata da assembleia.
  *
@@ -186,10 +186,20 @@ export function separarPartesCorpoAta(
  */
 export function montarFechamentoRegistralEncerramento(
   encerramentoAssembleiaIso?: string | null,
+  totalVotosIntervalo?: number,
 ): string {
   if (!encerramentoAssembleiaIso) return ''
   const d = new Date(encerramentoAssembleiaIso)
   if (Number.isNaN(d.getTime())) return ''
+
+  // Total de votos da urna no intervalo (Fatia 3): derivado dos dados pela
+  // chamada — nunca fixado em código. Presente, o parágrafo (c) o cita
+  // explicitamente ("os 18 votos…"); ausente, o texto permanece neutro
+  // quanto à quantidade (comportamento anterior, retrocompatível).
+  const paragrafoVotosIntervalo =
+    totalVotosIntervalo !== undefined && totalVotosIntervalo > 0
+      ? `<p>Os ${totalVotosIntervalo} votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
+      : `<p>Os votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
 
   const dataExtenso = d.toLocaleDateString('pt-BR', {
     timeZone: FUSO_BRASILIA,
@@ -205,6 +215,6 @@ export function montarFechamentoRegistralEncerramento(
     `<h4>Do encerramento da assembleia e da homologação do resultado</h4>` +
     `<p>A coleta eletrônica de votos foi encerrada em ${dataExtenso}, às ${hora}, horário de Brasília, no prazo estabelecido no edital de convocação.</p>` +
     `<p>A sessão de encerramento não teve votação presencial — reuniu-se a mesa diretora exclusivamente para o encerramento da coleta eletrônica e a homologação do resultado da votação.</p>` +
-    `<p>Os votos colhidos pela urna eletrônica no intervalo entre a última sessão deliberativa e o encerramento da coleta são todos válidos, dentro do prazo, sem qualquer anulação.</p>`
+    paragrafoVotosIntervalo
   )
 }
