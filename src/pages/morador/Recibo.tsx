@@ -31,6 +31,7 @@ import {
 } from 'lucide-react'
 import { AvisoSemUnidadeVinculada } from '@/pages/morador/AvisoSemUnidadeVinculada'
 import { DetalhesMobile } from '@/components/morador/DetalhesMobile'
+import { formatarDataHoraBrasilia } from '@/lib/dataHoraBrasilia'
 
 export const ReciboPage: React.FC = () => {
   const { unidadeSelecionada } = useAuth()
@@ -231,7 +232,8 @@ export const ReciboPage: React.FC = () => {
           </CardHeader>
           <CardContent className="text-xs space-y-1.5 text-slate-700">
             <p>
-              <strong>Data e Hora do Registro:</strong> {comprovanteBuscado.data_hora}
+              <strong>Data e Hora do Registro:</strong>{' '}
+              {formatarDataHoraBrasilia(comprovanteBuscado.data_hora)}
             </p>
             <p className="hidden sm:block">
               <strong>Hash da Cédula (SHA-256):</strong>{' '}
@@ -328,7 +330,9 @@ export const ReciboPage: React.FC = () => {
                       <span className="flex items-center gap-1.5 text-slate-500">
                         <Calendar className="h-3.5 w-3.5" /> Data/Hora:
                       </span>
-                      <strong className="text-slate-900">{comp.data_hora}</strong>
+                      <strong className="text-slate-900">
+                        {formatarDataHoraBrasilia(comp.data_hora)}
+                      </strong>
                     </div>
 
                     <div className="flex items-center justify-between hidden sm:flex">
