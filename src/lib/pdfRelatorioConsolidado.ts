@@ -12,6 +12,7 @@ import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import { itemEhInformativo } from '@/lib/api'
 import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
+import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
 
 export interface DadosRelatorioConsolidadoPdf {
   nomeCondominio: string
@@ -51,6 +52,9 @@ function formatarDataHora(isoDate?: string): string {
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
+      // Somente EXIBIÇÃO: os timestamps gravados estão em UTC — exibir no
+      // fuso de Brasília (mesmo padrão das telas corrigidas em v0.0.422/423).
+      timeZone: FUSO_BRASILIA,
     })
   } catch {
     return escapeHtml(isoDate)
@@ -59,8 +63,12 @@ function formatarDataHora(isoDate?: string): string {
 
 export function gerarHtmlRelatorioConsolidado(dados: DadosRelatorioConsolidadoPdf): string {
   const agora = new Date()
-  const dataHoje = agora.toLocaleDateString('pt-BR')
-  const horaHoje = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const dataHoje = agora.toLocaleDateString('pt-BR', { timeZone: FUSO_BRASILIA })
+  const horaHoje = agora.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: FUSO_BRASILIA,
+  })
 
   const rotulo = dados.rotuloUnidade || 'Unidade'
   const totalElegiveis =

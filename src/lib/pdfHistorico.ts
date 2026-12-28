@@ -1,5 +1,6 @@
 import logoA3OneOficial from '@/assets/a3one-solucoes-integradas-2-5349d.png'
 import { HistoricoAlteracaoRecord, HistoricoAcao, CampoAlteradoDiff } from '@/lib/api'
+import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
 
 export interface FiltrosRelatorioHistorico {
   entidade?: string
@@ -45,6 +46,9 @@ function formatarDataHoraRelatorio(iso?: string): string {
       hour: '2-digit',
       minute: '2-digit',
       second: '2-digit',
+      // Somente EXIBIÇÃO: os timestamps gravados estão em UTC — exibir no
+      // fuso de Brasília (mesmo padrão das telas corrigidas em v0.0.422/423).
+      timeZone: FUSO_BRASILIA,
     })
   } catch {
     return escapeHtml(iso)
@@ -111,8 +115,12 @@ const ROTULOS_CAMPOS_AUDITORIA: Record<string, string> = {
 
 export function gerarHtmlRelatorioHistorico(dados: DadosRelatorioHistoricoPdf): string {
   const agora = new Date()
-  const dataHoje = agora.toLocaleDateString('pt-BR')
-  const horaHoje = agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+  const dataHoje = agora.toLocaleDateString('pt-BR', { timeZone: FUSO_BRASILIA })
+  const horaHoje = agora.toLocaleTimeString('pt-BR', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: FUSO_BRASILIA,
+  })
 
   // Círculo Comum Koinon em SVG vetorial (Manual da Marca Koinon)
   // Anel Marinho #002B5E, ponto central Azul #0066FF (em fundo claro)
