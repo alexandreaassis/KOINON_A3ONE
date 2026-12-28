@@ -268,7 +268,9 @@ export const AuditoriaPage: React.FC = () => {
   const formatarDataHora = (isoDate?: string, comSegundos?: boolean) => {
     if (!isoDate) return 'Não informada'
     try {
+      // PocketBase grava timestamps em UTC — exibir sempre no fuso de Brasília
       return new Date(isoDate).toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -986,7 +988,9 @@ export const AuditoriaPage: React.FC = () => {
                         </div>
                         <span className="text-slate-500 text-[11px]">
                           {ev.data_hora
-                            ? new Date(ev.data_hora).toLocaleString('pt-BR')
+                            ? new Date(ev.data_hora).toLocaleString('pt-BR', {
+                                timeZone: 'America/Sao_Paulo',
+                              })
                             : ev.created}
                         </span>
                       </div>
@@ -1088,7 +1092,10 @@ export const AuditoriaPage: React.FC = () => {
                       </span>
                       {ata.zapsign_assinado_em && (
                         <span className="text-[10px] text-slate-500">
-                          Assinado em {new Date(ata.zapsign_assinado_em).toLocaleString('pt-BR')}
+                          Assinado em{' '}
+                          {new Date(ata.zapsign_assinado_em).toLocaleString('pt-BR', {
+                            timeZone: 'America/Sao_Paulo',
+                          })}
                         </span>
                       )}
                     </div>

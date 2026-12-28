@@ -47,7 +47,9 @@ export const dataHoraPtBr = (iso?: string | null): string => {
   if (!iso) return '—'
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleString('pt-BR')
+  // PocketBase grava timestamp em UTC — exibir sempre no fuso de Brasília
+  // (Intl com timeZone explícito, independente do fuso do dispositivo).
+  return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 }
 
 /**

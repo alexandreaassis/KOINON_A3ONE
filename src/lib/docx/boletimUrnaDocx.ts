@@ -145,10 +145,15 @@ export interface DadosBoletimDocx {
   dataEmissao: Date
 }
 
+// PocketBase grava timestamps em UTC — exibir sempre no fuso de Brasília
+// (Intl com timeZone explícito, independente do fuso do dispositivo).
+const TZ_BRASILIA = 'America/Sao_Paulo'
+
 function formatarDataHoraDocx(isoDate?: string): string {
   if (!isoDate) return 'Não informada'
   try {
     return new Date(isoDate).toLocaleString('pt-BR', {
+      timeZone: TZ_BRASILIA,
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
@@ -227,7 +232,7 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   )
   partes.push(
     pTexto(
-      `Emissão: ${dataEmissao.toLocaleDateString('pt-BR')} às ${dataEmissao.toLocaleTimeString('pt-BR')}`,
+      `Emissão: ${dataEmissao.toLocaleDateString('pt-BR', { timeZone: TZ_BRASILIA })} às ${dataEmissao.toLocaleTimeString('pt-BR', { timeZone: TZ_BRASILIA })}`,
       { tamanho: 14, cor: COR_CINZA, fonte: FONTE_SANS, alinhamento: 'center', espacoDepois: 120 },
     ),
   )
@@ -867,7 +872,7 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
   )
   partes.push(
     pTexto(
-      `Documento emitido digitalmente em ${dataEmissao.toLocaleString('pt-BR')} • Código Identificador da Urna: ${boletim.deliberacao.id}`,
+      `Documento emitido digitalmente em ${dataEmissao.toLocaleString('pt-BR', { timeZone: TZ_BRASILIA })} • Código Identificador da Urna: ${boletim.deliberacao.id}`,
       { tamanho: 13, fonte: FONTE_SANS, cor: '94A3B8', alinhamento: 'center', espacoDepois: 40 },
     ),
   )

@@ -17,6 +17,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { toast } from '@/hooks/use-toast'
 import { Save, RotateCcw, Loader2, PenLine, History, ArchiveRestore } from 'lucide-react'
+import { dataHoraPtBr } from '@/components/mesa/relatoriosSessoes'
 
 interface TotaisItem {
   favoraveis: string
@@ -350,7 +351,7 @@ export const PainelLancamentoFisico: React.FC<Props> = ({ deliberacao, itens, on
                   {l ? (
                     <span className="text-[11px] text-slate-500 flex items-center gap-1">
                       <History className="h-3 w-3" />
-                      Último lançamento por {l.lancado_por || 'mesa'} — {l.created || ''}
+                      Último lançamento por {l.lancado_por || 'mesa'} — {dataHoraPtBr(l.created)}
                       {l.retroativo && (
                         <Badge
                           variant="outline"

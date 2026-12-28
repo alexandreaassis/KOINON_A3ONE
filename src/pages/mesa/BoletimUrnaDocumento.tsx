@@ -376,11 +376,14 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     }
   }
 
+  // PocketBase grava timestamps em UTC — exibir sempre no fuso de Brasília
+  // (Intl com timeZone explícito, independente do fuso do dispositivo).
   const formatarDataHora = (isoDate?: string, comSegundos?: boolean) => {
     if (!isoDate) return 'Não informada'
     try {
       const d = new Date(isoDate)
       return d.toLocaleString('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
         day: '2-digit',
         month: '2-digit',
         year: 'numeric',
@@ -529,8 +532,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                   VIA OFICIAL DE ATA
                 </span>
                 <p className="text-[10px] text-slate-600 mt-1">
-                  Emissão: {dataEmissao.toLocaleDateString('pt-BR')} às{' '}
+                  Emissão:{' '}
+                  {dataEmissao.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })} às{' '}
                   {dataEmissao.toLocaleTimeString('pt-BR', {
+                    timeZone: 'America/Sao_Paulo',
                     hour: '2-digit',
                     minute: '2-digit',
                     second: '2-digit',
@@ -1457,7 +1462,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 Proteção de Dados (LGPD - Lei nº 13.709/2018).
               </p>
               <p className="text-[9px] text-slate-400">
-                Documento emitido digitalmente em {dataEmissao.toLocaleString('pt-BR')} • Código
+                Documento emitido digitalmente em{' '}
+                {dataEmissao.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} • Código
                 Identificador da Urna: {deliberacao?.id || boletim.deliberacao.id}
               </p>
               <div className="pt-2">

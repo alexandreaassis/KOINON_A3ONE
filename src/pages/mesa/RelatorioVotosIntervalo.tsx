@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/select'
 import { useToast } from '@/hooks/use-toast'
 import { cn } from '@/lib/utils'
+import { dataHoraPtBr } from '@/components/mesa/relatoriosSessoes'
 
 /**
  * Relatório (b) — Votos do Intervalo (rodada 3, art. 1.353 CC)
@@ -214,7 +215,7 @@ export const RelatorioVotosIntervaloPage: React.FC = () => {
                         </td>
                         <td className="px-3 py-2 border border-slate-200">{rotuloIntervalo(c)}</td>
                         <td className="px-3 py-2 border border-slate-200">
-                          {c.timestamp ? new Date(c.timestamp).toLocaleString('pt-BR') : '—'}
+                          {dataHoraPtBr(c.timestamp)}
                         </td>
                         <td className="px-3 py-2 border border-slate-200 font-mono text-xs">
                           {c.recibo_codigo || '—'}
