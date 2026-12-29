@@ -25,12 +25,12 @@ import type { CedulaRecord } from '@/lib/api'
 import { apuracaoExibidaBoletim, apurarItensPorSessao } from '@/lib/apuracaoPorSessao'
 import { lancamentosDaSessao } from '@/lib/escopoSessaoVotos'
 import {
-  contarPresencasSessao,
+  janelaDaSessao,
   janelaSessaoTextoCurto,
+  presencaNaSessao,
   SESSAO_FILTRO_TODAS,
   tituloCurtoSessao,
   type PresencasPorSessao,
-  type PresencaQualquer,
 } from '@/lib/listaPresencaSessoes'
 import type { SessaoAssembleiaRecord } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -99,8 +99,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // Seletor de sessão do boletim (v0.0.443): com o motor apuracaoPorSessao
   // (v0.0.447) a escolha ESCOPA A APURAÇÃO (cédulas da urna + lançamentos
   // físicos recalcados no cliente, dedupe/escrutínio espelhando o hook
-  // apuracao_boletim.js). O quadro 2 de quórum (presenças) NÃO muda —
-  // presenças reais por sessão desde a v0.0.442.
+  // apuracao_boletim.js) e, desde a v0.0.448, TAMBÉM o quadro 2 de quórum
+  // (presenças reais por sessão, v0.0.442).
   const [sessaoBoletim, setSessaoBoletim] = useState<string>(SESSAO_FILTRO_TODAS)
   const sessaoSelecionada = useMemo(
     () =>
@@ -237,12 +237,27 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // v0.0.442 — Quadro 2 usa as PRESENÇAS REAIS do escopo (mesma fonte do
   // "Presença por sessão" da ata: presencaNaSessao, com dedupe de
   // remota_intervalo_removida) — nunca comparecimentos/credenciados gerais.
+  // v0.0.448 — a sessão selecionada no seletor ESCOPA TAMBÉM o quadro 2:
+  // S1=17, S2=10, S3=3 presenças (mesmo critério da ata). A presença avulsa
+  // sem vínculo de sessão (presencial lançada fora de reunião) fica FORA de
+  // todos os quadros — inclusive em "Todas as sessões" (30, não 31):
+  // presencaNaSessao só aceita sem-vínculo quando há janela de sessão para
+  // classificar, e aqui cada registro entra apenas na SUA sessão (vínculo
+  // explícito decidindo sozinho) — nada é contado duas vezes nem reclassificado.
   const quadroQuorum = useMemo<PresencasPorSessao>(() => {
-    const presencas = presencasEscopo.map((p) => {
-      const s = sessoes.find((sx) => sx.id === p.sessao)
-      return { ...p, sessao: s || p.sessao }
-    }) as PresencaQualquer[]
-    return contarPresencasSessao(presencas)
+    let presencial = 0
+    let remoto = 0
+    for (const sessao of sessoes) {
+      const j = janelaDaSessao(sessao)
+      if (!j.abertura) continue
+      for (const p of presencasEscopo) {
+        if (!presencaNaSessao(p, sessao)) continue
+        const tipo = 'forma' in p ? p.forma : p.tipo
+        if (tipo === 'presencial' || tipo === 'procuracao') presencial++
+        else remoto++
+      }
+    }
+    return { presencial, remoto, total: presencial + remoto }
   }, [presencasEscopo, sessoes])
 
   const totalParticipantes = quadroQuorum.total
