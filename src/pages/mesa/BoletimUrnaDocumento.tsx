@@ -23,11 +23,21 @@ import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
 import {
   contarPresencasSessao,
+  janelaSessaoTextoCurto,
+  SESSAO_FILTRO_TODAS,
+  tituloCurtoSessao,
   type PresencasPorSessao,
   type PresencaQualquer,
 } from '@/lib/listaPresencaSessoes'
 import type { SessaoAssembleiaRecord } from '@/lib/api'
 import { Button } from '@/components/ui/button'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { toast } from '@/hooks/use-toast'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
 import { ModalAssinaturaEletronica } from '@/components/assinatura/ModalAssinaturaEletronica'
@@ -77,6 +87,26 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // Presenças do escopo (quadro 2 do boletim, v0.0.442) + sessões (art. 1.353)
   const [presencasEscopo, setPresencasEscopo] = useState<PresencaRecord[]>([])
   const [sessoes, setSessoes] = useState<SessaoAssembleiaRecord[]>([])
+
+  // Seletor de sessão do boletim (v0.0.443): a escolha É PROPAGADA até a
+  // montagem do documento (subtítulo HTML e .docx), mas NESTA fatia NÃO
+  // altera nenhum número — os dados continuam sendo do escopo completo
+  // (mesma apuração, mesmo quadro 2 de quórum).
+  const [sessaoBoletim, setSessaoBoletim] = useState<string>(SESSAO_FILTRO_TODAS)
+  const sessaoSelecionada = useMemo(
+    () =>
+      sessaoBoletim === SESSAO_FILTRO_TODAS
+        ? null
+        : sessoes.find((s) => s.id === sessaoBoletim) || null,
+    [sessaoBoletim, sessoes],
+  )
+  // Subtítulo com a sessão escolhida (ou rótulo do escopo completo).
+  const rotuloSessaoBoletim = sessaoSelecionada
+    ? tituloCurtoSessao(sessaoSelecionada)
+    : 'Todas as sessões (escopo completo)'
+  const subtituloSessaoBoletim = sessaoSelecionada
+    ? `Sessão: ${tituloCurtoSessao(sessaoSelecionada)} — ${janelaSessaoTextoCurto(sessaoSelecionada)}`
+    : ''
 
   useEffect(() => {
     let cancel = false
