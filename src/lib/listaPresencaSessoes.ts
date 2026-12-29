@@ -14,6 +14,32 @@ import type { PresencaAssinaturaRecord, PresencaRecord, SessaoAssembleiaRecord }
 
 export type PresencaQualquer = PresencaAssinaturaRecord | PresencaRecord
 
+/**
+ * Contagem de presenças por sessão (boletim de urna v0.0.442): mesmos critérios
+ * do "Presença por sessão" da ata (presencaNaSessao) — a fonte correta do quadro
+ * 2 do boletim, que nunca deve exibir credenciados gerais (comparecimentos).
+ */
+export interface PresencasPorSessao {
+  presencial: number
+  remoto: number
+  total: number
+}
+
+export function contarPresencasSessao(
+  presencas: PresencaQualquer[],
+  sessao?: SessaoAssembleiaRecord | null,
+): PresencasPorSessao {
+  let presencial = 0
+  let remoto = 0
+  for (const p of presencas) {
+    if (!presencaNaSessao(p, sessao)) continue
+    const tipo = 'forma' in p ? p.forma : p.tipo
+    if (tipo === 'presencial' || tipo === 'procuracao') presencial++
+    else remoto++
+  }
+  return { presencial, remoto, total: presencial + remoto }
+}
+
 /** Valor do seletor para "Todas as sessões" (Radix Select não aceita value="") */
 export const SESSAO_FILTRO_TODAS = '__todas__'
 

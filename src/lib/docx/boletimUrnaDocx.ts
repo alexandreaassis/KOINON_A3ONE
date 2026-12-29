@@ -20,6 +20,7 @@ import type {
   LancamentoFisicoRecord,
   AssinaturaDocumentoRecord,
 } from '@/lib/api'
+import type { PresencasPorSessao } from '@/lib/listaPresencaSessoes'
 
 // ---------------------------------------------------------------------------
 // Helpers de OOXML
@@ -142,6 +143,8 @@ export interface DadosBoletimDocx {
   nomeCondominio: string
   rotuloUnidade: string
   totalElegiveis: number
+  /** v0.0.442 — quadro 2: presenças REAIS do escopo (mesma fonte da ata), nunca comparecimentos */
+  quadroQuorum: PresencasPorSessao
   dataEmissao: Date
 }
 
@@ -178,8 +181,8 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
     dataEmissao,
   } = dados
   const ap = boletim.apuracao
-  const presencas = ap.presencas
-  const totalParticipantes = Math.max(presencas?.total || 0, ap.totalComparecimentos || 0)
+  const presencas = dados.quadroQuorum
+  const totalParticipantes = presencas.total
   const itens = (ap.itens || []).filter((item) => !itemEhInformativo(item))
 
   const partes: string[] = []

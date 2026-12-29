@@ -12,6 +12,7 @@ import {
   type FormatoAssinatura,
   type LancamentoFisicoRecord,
   type CandidatoEleicao,
+  type PresencaRecord,
 } from '@/lib/api'
 import { useCondoConfig } from '@/context/CondoConfigContext'
 import { useAuth } from '@/context/AuthContext'
@@ -20,6 +21,12 @@ import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
 import { consolidarFisicoDoItem } from '@/lib/consolidacaoFisico'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
+import {
+  contarPresencasSessao,
+  type PresencasPorSessao,
+  type PresencaQualquer,
+} from '@/lib/listaPresencaSessoes'
+import type { SessaoAssembleiaRecord } from '@/lib/api'
 import { Button } from '@/components/ui/button'
 import { toast } from '@/hooks/use-toast'
 import { BlocoAssinaturaCompacto } from '@/components/assinatura/BlocoAssinaturaCompacto'
@@ -67,6 +74,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // Lançamentos físicos (modalidade_presencial = 'manual', migration 0053)
   const [lancamentosFisicos, setLancamentosFisicos] = useState<LancamentoFisicoRecord[]>([])
 
+  // Presenças do escopo (quadro 2 do boletim, v0.0.442) + sessões (art. 1.353)
+  const [presencasEscopo, setPresencasEscopo] = useState<PresencaRecord[]>([])
+  const [sessoes, setSessoes] = useState<SessaoAssembleiaRecord[]>([])
+
   useEffect(() => {
     let cancel = false
 
@@ -96,14 +107,26 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           return
         }
 
-        const [boletimData, delibData, unidadesData, assinaturasDoc, lancamentosFis] =
-          await Promise.all([
-            api.getApuracao(idAlvo),
-            api.getDeliberacao(idAlvo).catch(() => null),
-            api.getUnidades().catch(() => [] as UnidadeRecord[]),
-            api.getAssinaturasPorDeliberacao(idAlvo).catch(() => [] as AssinaturaDocumentoRecord[]),
-            api.getLancamentosFisicos(idAlvo).catch(() => [] as LancamentoFisicoRecord[]),
-          ])
+        const [
+          boletimData,
+          delibData,
+          unidadesData,
+          assinaturasDoc,
+          lancamentosFis,
+          presencasData,
+          sessoesData,
+        ] = await Promise.all([
+          api.getApuracao(idAlvo),
+          api.getDeliberacao(idAlvo).catch(() => null),
+          api.getUnidades().catch(() => [] as UnidadeRecord[]),
+          api.getAssinaturasPorDeliberacao(idAlvo).catch(() => [] as AssinaturaDocumentoRecord[]),
+          api.getLancamentosFisicos(idAlvo).catch(() => [] as LancamentoFisicoRecord[]),
+          // Fonte do quadro 2 (v0.0.442): presenças reais do escopo, mesma
+          // fonte do "Presença por sessão" da ata — nunca comparecimentos
+          // (credenciados gerais).
+          api.getPresencasPorSessao(idAlvo).catch(() => []),
+          api.getSessoes(idAlvo).catch(() => [] as SessaoAssembleiaRecord[]),
+        ])
 
         if (cancel) return
 
@@ -111,6 +134,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         setDeliberacao(delibData)
         setUnidades(unidadesData)
         setLancamentosFisicos(lancamentosFis)
+        setPresencasEscopo(presencasData)
+        setSessoes(sessoesData)
 
         const docIdBoletim = `boletim_${idAlvo}`
         const presMesa = assinaturasDoc.find(
@@ -164,11 +189,18 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     return `Maioria absoluta (${metade} de ${totalElegiveis} unidades)`
   }, [deliberacao, boletim, totalElegiveis])
 
-  const comparecimentoTotal = boletim?.apuracao.totalComparecimentos || 0
-  const presencasInfo = boletim?.apuracao.presencas
-  // Total de PARTICIPANTES = presenças registradas pela mesa (presencial + remoto).
-  // comparecimentoTotal conta só quem efetivamente votou online (cédulas digitais).
-  const totalParticipantes = Math.max(presencasInfo?.total || 0, comparecimentoTotal)
+  // v0.0.442 — Quadro 2 usa as PRESENÇAS REAIS do escopo (mesma fonte do
+  // "Presença por sessão" da ata: presencaNaSessao, com dedupe de
+  // remota_intervalo_removida) — nunca comparecimentos/credenciados gerais.
+  const quadroQuorum = useMemo<PresencasPorSessao>(() => {
+    const presencas = presencasEscopo.map((p) => {
+      const s = sessoes.find((sx) => sx.id === p.sessao)
+      return { ...p, sessao: s || p.sessao }
+    }) as PresencaQualquer[]
+    return contarPresencasSessao(presencas)
+  }, [presencasEscopo, sessoes])
+
+  const totalParticipantes = quadroQuorum.total
   const percentualAtingido = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
 
   /**
@@ -263,6 +295,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           nomeCondominio: nomeCondominio || 'Condomínio',
           rotuloUnidade,
           totalElegiveis,
+          quadroQuorum,
           dataEmissao,
         },
         `boletim-urna-${deliberacao?.id || boletim.deliberacao.id}.docx`,
@@ -658,16 +691,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     Presencial Físico (Plenário Social)
                   </td>
                   <td className="border border-slate-300 p-2 text-center font-bold">
-                    {boletim.apuracao.presencas.presencial}
+                    {quadroQuorum.presencial}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(
-                      boletim.apuracao.presencas.presencial,
-                      totalParticipantes,
-                    )}
+                    {formatarPercentualPtBr(quadroQuorum.presencial, totalParticipantes)}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(boletim.apuracao.presencas.presencial, totalElegiveis)}
+                    {formatarPercentualPtBr(quadroQuorum.presencial, totalElegiveis)}
                   </td>
                 </tr>
                 <tr>
@@ -675,13 +705,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                     Remoto Eletrônico (Canal Digital Seguro)
                   </td>
                   <td className="border border-slate-300 p-2 text-center font-bold">
-                    {boletim.apuracao.presencas.remoto}
+                    {quadroQuorum.remoto}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(boletim.apuracao.presencas.remoto, totalParticipantes)}
+                    {formatarPercentualPtBr(quadroQuorum.remoto, totalParticipantes)}
                   </td>
                   <td className="border border-slate-300 p-2 text-center">
-                    {formatarPercentualPtBr(boletim.apuracao.presencas.remoto, totalElegiveis)}
+                    {formatarPercentualPtBr(quadroQuorum.remoto, totalElegiveis)}
                   </td>
                 </tr>
                 <tr className="bg-slate-50 font-bold">
@@ -704,7 +734,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               <span>
                 <strong>Condição Regimental:</strong>{' '}
                 <span className="font-semibold text-slate-900">
-                  {comparecimentoTotal >= (deliberacao?.quorum_instalacao || 0)
+                  {quadroQuorum.total >= (deliberacao?.quorum_instalacao || 0)
                     ? 'Quórum Atendido para Votação Válida'
                     : 'Quórum Registrado pela Mesa Diretora'}
                 </span>
