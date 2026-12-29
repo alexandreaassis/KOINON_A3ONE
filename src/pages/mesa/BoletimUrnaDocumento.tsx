@@ -68,7 +68,8 @@ import {
  */
 const nomeSessaoSemDuplicar = (s: SessaoAssembleiaRecord): string => {
   const titulo = (s.titulo || '').trim()
-  if (/^Sessão\s+\d+/i.test(titulo)) return titulo
+  const prefixo = titulo.match(/^Sessão\s+\d+/i)
+  if (prefixo) return prefixo[0]
   return tituloCurtoSessao(s)
 }
 
