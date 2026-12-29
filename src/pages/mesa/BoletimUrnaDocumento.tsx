@@ -247,7 +247,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   const quadroQuorum = useMemo<PresencasPorSessao>(() => {
     let presencial = 0
     let remoto = 0
-    for (const sessao of sessoes) {
+    // Sessão selecionada: conta SÓ as presenças dela (vínculo explícito via
+    // presencaNaSessao); "Todas as sessões": soma das três sessões (a avulsa
+    // sem vínculo fica fora de todos os quadros).
+    const escopoSessoes = sessaoSelecionada ? [sessaoSelecionada] : sessoes
+    for (const sessao of escopoSessoes) {
       const j = janelaDaSessao(sessao)
       if (!j.abertura) continue
       for (const p of presencasEscopo) {
@@ -258,7 +262,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
       }
     }
     return { presencial, remoto, total: presencial + remoto }
-  }, [presencasEscopo, sessoes])
+  }, [presencasEscopo, sessoes, sessaoSelecionada])
 
   const totalParticipantes = quadroQuorum.total
   const percentualAtingido = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
