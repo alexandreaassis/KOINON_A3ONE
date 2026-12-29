@@ -38,13 +38,17 @@ import type { ApuracaoFinalItemEntrada } from '@/lib/apuracaoFinalEncerramento'
  * - MODO ENCERRAMENTO (fatia 2b, caso orvq60ibgkilkbq): a Sessão 3 do edital de
  *   encerramento (15/12/2026) NÃO teve votação presencial — serviu só para
  *   ENCERRAR a coleta eletrônica às 20h e HOMOLOGAR o resultado. É narrada como
- *   SESSÃO DE ENCERRAMENTO (depois do bloco do intervalo), listando apenas as
- *   presenças com vínculo direto a ela (nada inventado), SEM frase de
+ *   SESSÃO DE ENCERRAMENTO (depois do bloco do intervalo), SEM frase de
  *   continuidade nos itens (não existe próxima sessão — é a última ata) e com
  *   o FECHAMENTO REGISTRAL (encerramentoAta.ts) antes do local/data e das
  *   assinaturas. Os 19 votos do período da coleta (18 cédulas eletrônicas
  *   válidas + 1 lançamento físico da mesa) são TODOS válidos — nunca narrar
  *   validação/anulação.
+ * - PRESENÇAS NUNCA nos quadros de votação (v0.0.440): o tópico "Presença por
+ *   sessão" é a ÚNICA seção que trata de presenças — nem o bloco do intervalo
+ *   nem o da sessão de encerramento as repetem. A linha do tópico usa o rótulo
+ *   de JANELA (janelaSessaoTexto, ex. "Sessão 3 — encerramento (15/12/2026, das
+ *   20h00 às 20h30)"), nunca o do quadro ("Sessão de encerramento — …").
  */
 
 export interface ItemPautaNarravel {
@@ -1088,24 +1092,12 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       const noPeriodo = (ts?: number | null): boolean =>
         ts !== undefined && ts !== null && ts > iniTs && (fimTs === undefined || ts <= fimTs)
 
-      // Presenças do intervalo, por tipo. 'remota_intervalo_removida' é registro
-      // de controle e fica fora (mesma regra do loop de presenças por sessão).
-      // Correção (pedido do usuário): as presenças VINCULADAS à sessão de
-      // encerramento (credenciamento para a Sessão 3 do caso real — 2
-      // presenciais + 1 procuração) NÃO são acessos do intervalo: saem deste
-      // bloco e contam no tópico "Presença por sessão" (Sessão de encerramento).
-      let presPresencial = 0
-      let presRemota = 0
-      let presProcuracao = 0
-      for (const p of presencas) {
-        if (p.tipo === 'remota_intervalo_removida') continue
-        if (p.sessao === idSessaoEnc) continue
-        if (!noPeriodo(paraData(p.data_hora || p.entrada_em || p.created)?.getTime())) continue
-        if (p.tipo === 'presencial') presPresencial += 1
-        else if (p.tipo === 'procuracao') presProcuracao += 1
-        else presRemota += 1
-      }
-      const totalPresencas = presPresencial + presRemota + presProcuracao
+      // Presenças NÃO são narradas neste quadro (pedido do usuário, v0.0.440):
+      // os quadros de votação (intervalo e sessões) falam apenas de VOTOS —
+      // presenças constam SOMENTE no tópico "Presença por sessão" (adiante).
+      // Antes da remoção, o quadro do intervalo repetia presenças da Sessão 2
+      // ("Registram-se ainda 10 presença(s)…") atribuídas indevidamente ao
+      // período. Nem cédulas nem totais mudam com esta remoção.
 
       // Cédulas da urna no período: todas, para citar anuladas; as válidas
       // dedupam por unidade/item (vale o ÚLTIMO voto — regra das sessões).
@@ -1187,12 +1179,6 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
       // Sessão da suspensão: a ÚLTIMA do escopo desta ata.
       const ultima = ordenadas.length ? ordenadas[ordenadas.length - 1] : null
-
-      const partesPresenca: string[] = []
-      if (presRemota) partesPresenca.push(`${presRemota} remota(s)`)
-      if (presPresencial) partesPresenca.push(`${presPresencial} presencial(is)`)
-      if (presProcuracao) partesPresenca.push(`${presProcuracao} por procuração`)
-
       const periodo =
         dFim && fimTs !== undefined && fimTs > iniTs
           ? `${fmtDataExtenso(dIni)} a ${fmtDataExtenso(dFim)}`
@@ -1236,16 +1222,11 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
             )
           return `<li><strong>${escapeHtml(rotuloItem(itensPorId.get(itemId) || { id: itemId }))}:</strong> ${cont.cedulas + totalFisicoItem} voto(s) no período${desglose.length ? ` (${desglose.join('; ')})` : ''}.</li>`
         })
-      const frasePresenca = totalPresencas
-        ? `Registram-se ainda ${totalPresencas} presença(s) no período do intervalo (${partesPresenca.join(', ')}), correspondente(s) ao acesso ao sistema de votação remota.`
-        : ''
-
       blocoIntervalo =
         `<h4>Do intervalo e da coleta eletrônica (${escapeHtml(periodo)})</h4>` +
         `<p>${pSuspensao} ${pColeta}</p>` +
         `<p>${notaVotos}</p>` +
-        (linhasItens.length ? `<ul>${linhasItens.join('')}</ul>` : '') +
-        (frasePresenca ? `<p>${frasePresenca}</p>` : '')
+        (linhasItens.length ? `<ul>${linhasItens.join('')}</ul>` : '')
     }
   }
 
@@ -1263,7 +1244,8 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
     const sEnc = todasOrdenadas.find((s) => s.id === dados.sessaoEncerramentoId)
     if (sEnc) {
       const bEnc = buckets.get(`sessao:${sEnc.id}`)
-      const totPres = bEnc ? bEnc.presencial + bEnc.remoto + bEnc.procuracao : 0
+      // Presenças desta sessão NÃO são repetidas aqui (v0.0.440): o tópico
+      // "Presença por sessão" é a única seção que trata de presenças.
       const itensVinculados: string[] = []
       bEnc?.contagens.forEach((c, itemId) => {
         if (totalVotosDe(c) > 0) itensVinculados.push(liItem(itemId, c, sEnc))
@@ -1279,15 +1261,21 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
           `<p>Votos presenciais lançados nesta sessão pela mesa diretora:</p><ul>${itensVinculados.join('')}</ul>`,
         )
       }
-      const frasePresencas =
-        totPres > 0
-          ? `<p>Registram-se nesta sessão ${totPres} presença(s)${bEnc && bEnc.presencial ? `, sendo ${bEnc.presencial} presencial(is)` : ''}${bEnc && bEnc.remoto ? `${bEnc.presencial ? ' e ' : ', sendo '}${bEnc.remoto} remota(s)` : ''}${bEnc && bEnc.procuracao ? `${bEnc.presencial || bEnc.remoto ? ' e ' : ', sendo '}${bEnc.procuracao} por procuração` : ''}.</p>`
-          : ''
-      partesSessao.push(frasePresencas)
       blocoSessaoEncerramento =
         `<h4>Sessão de encerramento — ${escapeHtml(rotuloSessaoBase(sEnc))}</h4>` +
         partesSessao.filter(Boolean).join('')
     }
+  }
+
+  // v0.0.440 — VERIFICAÇÃO DE INTEGRIDADE: os quadros de votação (intervalo e
+  // sessões) falam apenas de VOTOS; o tópico "Presença por sessão" é a única
+  // seção de presenças. Guarda contra regressão das linhas "Registram-se
+  // ainda…"/"Registram-se nesta sessão…" (v0.0.439 e antes). Silenciosa quando
+  // tudo certo — o teste de dedupe cobre os casos 5/7/9.
+  if (blocoIntervalo.includes('presença(s)') || blocoSessaoEncerramento.includes('presença(s)')) {
+    console.error(
+      '[Koinon] narrativaAtaSessoes: linha de presença dentro de quadro de votação — regra v0.0.440 violada',
+    )
   }
 
   // ── Fatia 2b (MODO ENCERRAMENTO): FECHAMENTO REGISTRAL ──

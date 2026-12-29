@@ -110,6 +110,10 @@ const presenca = (
   data_hora,
 })
 
+// Id da SESSÃO DE ENCERRAMENTO nos fixtures (Sessão 3 — 15/12/2026). Declarado
+// antes do uso (presencasSessao3 referencia-o na construção do array).
+const SESSAO_3_ENCERRAMENTO = 'enc-sessao3'
+
 const presencas: PresencaRecord[] = [
   ...Array.from({ length: 15 }, (_, i) =>
     presenca(`pres-s1-${i}`, SESSAO_1, 'presencial', '2026-10-16T19:40:00.000Z'),
@@ -120,6 +124,16 @@ const presencas: PresencaRecord[] = [
   ...Array.from({ length: 10 }, (_, i) =>
     presenca(`pres-s2-${i}`, SESSAO_2, 'presencial', '2026-11-16T19:40:00.000Z'),
   ),
+]
+
+// Presenças da SESSÃO DE ENCERRAMENTO (Sessão 3 — caso real: 2 presenciais +
+// 1 por procuração, credenciamento para a Sessão 3 de 15/12/2026). Usadas nos
+// casos 5/7 (modo encerramento): devem aparecer SOMENTE no tópico "Presença
+// por sessão" — nunca dentro do quadro de votação da Sessão 3.
+const presencasSessao3: PresencaRecord[] = [
+  presenca('pres-s3-a', SESSAO_3_ENCERRAMENTO, 'presencial', '2026-12-15T22:10:00.000Z'),
+  presenca('pres-s3-b', SESSAO_3_ENCERRAMENTO, 'presencial', '2026-12-15T22:12:00.000Z'),
+  presenca('pres-s3-c', SESSAO_3_ENCERRAMENTO, 'procuracao', '2026-12-15T22:14:00.000Z'),
 ]
 
 const base: DadosNarrativaSessoes = {
@@ -387,11 +401,11 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // presencial, fechamento registral com a hora no fuso de Brasília e NENHUMA
 // frase de continuidade ("prosseguirá" não pode aparecer — é a última ata).
 {
-  const SESSAO_3 = 'enc-sessao3'
+  const SESSAO_3 = SESSAO_3_ENCERRAMENTO
   const sessoesEnc: SessaoAssembleiaRecord[] = [
     ...sessoes,
     {
-      id: SESSAO_3,
+      id: SESSAO_3, // Sessão 3 — encerramento (constante única em todo o arquivo)
       collectionId: 'assembleias_sessoes',
       collectionName: 'assembleias_sessoes',
       deliberacao: 'orvq60ibgkilkbq',
@@ -421,6 +435,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   }))
   const html = montarNarrativaSessoes({
     ...base,
+    presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
     cedulas: cedulasIntervalo,
     lancamentosOrigem: {
@@ -463,6 +478,30 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   verificar(
     'fechamento vem DEPOIS do rodapé de presenças',
     html.indexOf('Do encerramento da assembleia') > html.indexOf('Presença por sessão'),
+  )
+  verificar(
+    'quadro do intervalo SEM linha de presenças ("Registram-se ainda")',
+    !html.includes('Registram-se ainda'),
+  )
+  verificar(
+    'quadro da Sessão de encerramento SEM linha de presenças ("Registram-se nesta sessão")',
+    !html.includes('Registram-se nesta sessão'),
+  )
+  verificar(
+    'presenças só no tópico "Presença por sessão" (Sessão 3 com 3 presenças lá)',
+    /Sessão 3 — encerramento \([^)]*\)<\/strong>: 3 presença\(s\), sendo 2 presencial\(is\) e 1 por procuração/.test(
+      html,
+    ),
+    html.slice(html.indexOf('Presença por sessão'), html.indexOf('Presença por sessão') + 600),
+  )
+  verificar(
+    'nenhuma linha de presença fora do tópico "Presença por sessão" (nenhuma antes dele, exceto o tópico)',
+    (() => {
+      const presencaPorSessao = html.indexOf('Presença por sessão')
+      const antes = html.slice(0, presencaPorSessao)
+      return !/presença\(s\), sendo/.test(antes)
+    })(),
+    html.match(/[^<]*presença\(s\), sendo[^<]*/)?.[0],
   )
   verificar(
     'cabeçalho do intervalo — período começa na INSTALAÇÃO (16 de outubro de 2026)',
@@ -552,6 +591,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   }))
   const html = montarNarrativaSessoes({
     ...base,
+    presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
     cedulas: cedulasIntervalo,
     lancamentosOrigem: {
@@ -681,6 +721,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
   ]
   const html = montarNarrativaSessoes({
     ...base,
+    presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
     cedulas: [],
     lancamentosOrigem: {
@@ -716,6 +757,16 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
       html,
     ),
     html.match(/Manutenção emergencial<\/strong>:[^<]*/)?.[0],
+  )
+  verificar(
+    'quadros de votação sem linhas de presença ("Registram-se ainda"/"Registram-se nesta sessão")',
+    !html.includes('Registram-se ainda') && !html.includes('Registram-se nesta sessão'),
+  )
+  verificar(
+    'presenças da Sessão 3 continuam no tópico "Presença por sessão" (3 lá)',
+    /Sessão 3 — encerramento \([^)]*\)<\/strong>: 3 presença\(s\), sendo 2 presencial\(is\) e 1 por procuração/.test(
+      html,
+    ),
   )
 }
 
