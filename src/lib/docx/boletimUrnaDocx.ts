@@ -427,9 +427,12 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
         }),
       )
     } else {
-      const pctFav = formatarPercentualPtBr(cons.fav, totalParticipantes)
-      const pctCont = formatarPercentualPtBr(cons.cont, totalParticipantes)
-      const pctAbs = formatarPercentualPtBr(cons.abst, totalParticipantes)
+      // Percentual das opções sobre o TOTAL DE VOTOS APURADOS do item (mesmo
+      // denominador da linha "Total de Votos Apurados" e do PDF): nenhuma
+      // opção passa de 100%.
+      const pctFav = formatarPercentualPtBr(cons.fav, totalItem)
+      const pctCont = formatarPercentualPtBr(cons.cont, totalItem)
+      const pctAbs = formatarPercentualPtBr(cons.abst, totalItem)
       const linhas: string[][] = [
         ['Favorável (Sim)', String(cons.fav), pctFav],
         ['Contrário (Não)', String(cons.cont), pctCont],
@@ -465,7 +468,7 @@ export function gerarCorpoBoletimDocx(dados: DadosBoletimDocx): string {
       partes.push(
         pTexto(
           aprovado
-            ? `APROVADO — ${cons.fav} votos favoráveis (${pctFav} dos participantes)`
+            ? `APROVADO — ${cons.fav} votos favoráveis (${pctFav} dos votos apurados)`
             : reprovado
               ? `REPROVADO — ${cons.cont} votos contrários`
               : 'Sem votos suficientes para deliberação',

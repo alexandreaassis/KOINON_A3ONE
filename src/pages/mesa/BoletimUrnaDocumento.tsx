@@ -61,6 +61,17 @@ import {
   PenLine,
 } from 'lucide-react'
 
+/**
+ * Nome da sessão para o subtítulo do cabeçalho. Quando o título do campo já
+ * começa com "Sessão N" (ex.: "Sessão 1 — 16/10/2026 (...)"), usa o título
+ * como está, sem antepor outro "Sessão N —" (evita "Sessão 1 — Sessão 1 — ...").
+ */
+const nomeSessaoSemDuplicar = (s: SessaoAssembleiaRecord): string => {
+  const titulo = (s.titulo || '').trim()
+  if (/^Sessão\s+\d+/i.test(titulo)) return titulo
+  return tituloCurtoSessao(s)
+}
+
 export const BoletimUrnaDocumentoPage: React.FC = () => {
   const { deliberacaoId } = useParams<{ deliberacaoId: string }>()
   const navigate = useNavigate()
@@ -109,12 +120,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         : sessoes.find((s) => s.id === sessaoBoletim) || null,
     [sessaoBoletim, sessoes],
   )
-  // Subtítulo com a sessão escolhida (ou rótulo do escopo completo).
-  const rotuloSessaoBoletim = sessaoSelecionada
-    ? tituloCurtoSessao(sessaoSelecionada)
-    : 'Todas as sessões (escopo completo)'
+  // Nome da sessão SEM prefixo duplicado: quando o título do campo já começa
+  // com "Sessão N", usa o título como está (evita "Sessão 1 — Sessão 1 — ...").
   const subtituloSessaoBoletim = sessaoSelecionada
-    ? `Sessão: ${tituloCurtoSessao(sessaoSelecionada)} — ${janelaSessaoTextoCurto(sessaoSelecionada)}`
+    ? `Sessão: ${nomeSessaoSemDuplicar(sessaoSelecionada)} — ${janelaSessaoTextoCurto(sessaoSelecionada)}`
     : ''
 
   useEffect(() => {
@@ -629,7 +638,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                             : ''
                         return (
                           <SelectItem key={s.id} value={s.id}>
-                            {`Sessão ${s.numero}${data ? ` ${data}` : ''}`}
+                            {`Sessão ${s.numero}${data ? ` - ${data}` : ''}`}
                           </SelectItem>
                         )
                       })}
@@ -930,14 +939,13 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 // aparecem como linha dedicada no quadro do item.
                 const anuladas = cons.anuladas
                 const totalItem = cons.total
-                // Percentuais de itens REGULARES sobre o TOTAL DE PARTICIPANTES
-                // (presenças presencial + remoto = votos válidos da eleição),
-                // NÃO sobre os votos do item — quem não votou na matéria conta
-                // como não respondedor. 2 decimais pt-BR (regra permanente do
-                // Koinon — nunca Math.round inteiro).
-                const pctFav = formatarPercentualPtBr(fav, totalParticipantes)
-                const pctCont = formatarPercentualPtBr(cont, totalParticipantes)
-                const pctAbs = formatarPercentualPtBr(abst, totalParticipantes)
+                // Percentuais de itens REGULARES sobre o TOTAL DE VOTOS APURADOS
+                // do item (mesmo denominador da linha "Total de Votos Apurados"),
+                // garantindo que nenhuma opção passe de 100%. 2 decimais pt-BR
+                // (regra permanente do Koinon — nunca Math.round inteiro).
+                const pctFav = formatarPercentualPtBr(fav, totalItem)
+                const pctCont = formatarPercentualPtBr(cont, totalItem)
+                const pctAbs = formatarPercentualPtBr(abst, totalItem)
                 // Largura da barra em percentual NUMÉRICO (0–100). pctFav já é
                 // "70,59%" — usá-lo em width gerava CSS inválido ("70,59%%") e
                 // TODAS as barras 100% cheias, inclusive opções com 0 voto
