@@ -1111,6 +1111,9 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       // dedupam por unidade/item (vale o ÚLTIMO voto — regra das sessões).
       const cedulasPeriodo = cedulas.filter((c) => noPeriodo(paraData(tsCedula(c))?.getTime()))
       const anuladasPeriodo = cedulasPeriodo.filter((c) => c.anulada).length
+      // Físico do período (categorias fisico* preenchidas abaixo): alimenta a
+      // frase do bloco ("X pela urna eletrônica e Y lançado(s) pela mesa").
+      let totalFisicoPeriodo = 0
       const validasPeriodo = cedulasPeriodo
         .filter((c) => !c.anulada && !!c.opcao && !itensInformativos.has(c.item))
         .slice()
@@ -1135,7 +1138,45 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         else if (c.opcao === 'branco') cont.brancos += 1
         else if (String(c.opcao).indexOf('candidato:') === 0) cont.candidatos += 1
       }
-      const totalVotos = [...contagensIntervalo.values()].reduce((s, c) => s + c.cedulas, 0)
+
+      // FATIA CORRENTE — LANÇAMENTOS FÍSICOS do período entram nas MESMAS
+      // contagens (categoria separada no ContagemItem — fisico*): o período da
+      // coleta tem 19 votos válidos no caso real = 18 cédulas eletrônicas + 1
+      // lançamento físico da mesa (recomposição do voto da unidade 301, registro
+      // ycdl23udmmbka0c da deliberação de ORIGEM). Os lançamentos elegíveis são
+      // os MESMOS da apuração por sessão — os de lancamentosOrigem (a chamada já
+      // passa os da deliberação de origem) e os do array `lancamentos` —
+      // filtrados pelo MESMO noPeriodo da coleta, SEM dedupe por unidade (o
+      // lançamento é um ato da mesa; a cédula anulado dele já está fora de
+      // ultimaPorUnidadeIntervalo). O total NUNCA é "cédulas brutas menos
+      // anuladas": é a soma das categorias (cédulas válidas + físico).
+      for (const lo of [
+        ...(dados.lancamentosOrigem?.lancamentos || []),
+        ...(dados.lancamentos || []),
+      ]) {
+        if (!lo.item || itensInformativos.has(lo.item)) continue
+        const fav = inteiro(lo.favoraveis)
+        const cont = inteiro(lo.contrarios)
+        const abs = inteiro(lo.abstencoes)
+        if (fav + cont + abs === 0) continue
+        if (!noPeriodo(paraData(lo.created)?.getTime())) continue
+        let contF = contagensIntervalo.get(lo.item)
+        if (!contF) {
+          contF = contagemVazia()
+          contagensIntervalo.set(lo.item, contF)
+        }
+        contF.fisicoFav += fav
+        contF.fisicoCont += cont
+        contF.fisicoAbs += abs
+      }
+      totalFisicoPeriodo = [...contagensIntervalo.values()].reduce(
+        (s, c) => s + c.fisicoFav + c.fisicoCont + c.fisicoAbs,
+        0,
+      )
+      const totalVotos = [...contagensIntervalo.values()].reduce(
+        (s, c) => s + c.cedulas + c.fisicoFav + c.fisicoCont + c.fisicoAbs,
+        0,
+      )
       totalVotosIntervalo = totalVotos
       contagensIntervaloEnc = contagensIntervalo
 
@@ -1163,20 +1204,33 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
 
       const notaVotos =
         totalVotos > 0
-          ? `No período do intervalo foram colhidos ${totalVotos} voto(s) pela urna eletrônica${
-              anuladasPeriodo > 0
-                ? `, dos quais ${anuladasPeriodo} anulada(s) pela mesa diretora e excluído(s) da apuração`
-                : ', todos válidos'
+          ? `No período do intervalo foram colhidos ${totalVotos} voto(s)${
+              totalFisicoPeriodo > 0
+                ? ` — ${totalVotos - totalFisicoPeriodo} pela urna eletrônica e ${totalFisicoPeriodo} lançado(s) pela mesa diretora${
+                    anuladasPeriodo > 0
+                      ? `, dos quais ${anuladasPeriodo} cédula(s) anulada(s) pela mesa diretora e excluída(s) da apuração`
+                      : ', todos válidos'
+                  }`
+                : anuladasPeriodo > 0
+                  ? ` pela urna eletrônica, dos quais ${anuladasPeriodo} anulada(s) pela mesa diretora e excluído(s) da apuração`
+                  : ' pela urna eletrônica, todos válidos'
             }:`
           : 'No período do intervalo não foram colhidos votos pela urna eletrônica.'
       const linhasItens = [...contagensIntervalo.entries()]
         .sort(
           (a, b) => (itensPorId.get(a[0])?.ordem ?? 9999) - (itensPorId.get(b[0])?.ordem ?? 9999),
         )
-        .map(
-          ([itemId, cont]) =>
-            `<li><strong>${escapeHtml(rotuloItem(itensPorId.get(itemId) || { id: itemId }))}:</strong> ${cont.cedulas} voto(s) pela urna eletrônica — ${escapeHtml(listaOpcoes(cont))}.</li>`,
-        )
+        .map(([itemId, cont]) => {
+          const totalFisicoItem = cont.fisicoFav + cont.fisicoCont + cont.fisicoAbs
+          const desglose: string[] = []
+          if (cont.cedulas > 0)
+            desglose.push(`${cont.cedulas} pela urna eletrônica — ${escapeHtml(listaOpcoes(cont))}`)
+          if (totalFisicoItem > 0)
+            desglose.push(
+              `${totalFisicoItem} lançado(s) pela mesa diretora — ${cont.fisicoFav} favorável(is), ${cont.fisicoCont} contrário(s), ${cont.fisicoAbs} abstenção(ões)`,
+            )
+          return `<li><strong>${escapeHtml(rotuloItem(itensPorId.get(itemId) || { id: itemId }))}:</strong> ${cont.cedulas + totalFisicoItem} voto(s) no período${desglose.length ? ` (${desglose.join('; ')})` : ''}.</li>`
+        })
       const frasePresenca = totalPresencas
         ? `Registram-se ainda ${totalPresencas} presença(s) no período do intervalo (${partesPresenca.join(', ')}), correspondente(s) ao acesso ao sistema de votação remota.`
         : ''
@@ -1244,6 +1298,13 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   let totalVotosValidosPeriodo = totalVotosIntervalo
   let anulacoesPeriodo: AnulacaoIntervalo[] = []
   if (dados?.modoEncerramento) {
+    // Fatia corrente: o total de votos VÁLIDOS do período JÁ é a soma das
+    // categorias certas (cédulas eletrônicas válidas dedupadas + lançamentos
+    // físicos do período), derivada acima em totalVotosIntervalo. Não há mais
+    // segunda passada sobre os lançamentos: a antiga adição "+1" (sem saber de
+    // qual item) dobrava risco de divergência com o bloco do intervalo e com a
+    // apuração consolidada — a única fonte do total do período é a contagem
+    // do bloco, a MESMA que alimenta a apuração final consolidada.
     const dIniEnc = paraData(dados.intervaloInicioIso)
     const iniTs = dIniEnc?.getTime()
     const dFim = paraDataPrazo(dados.prazoFimVotacaoEletronica)
@@ -1253,19 +1314,6 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         ? (ts?: number | null): boolean =>
             ts !== undefined && ts !== null && ts > iniTs && (fimTs === undefined || ts <= fimTs)
         : undefined
-
-    // Lançamentos físicos DENTRO do período: os de lancamentosOrigem (a chamada
-    // já passa os retroativos da deliberação de origem — caso real: a
-    // recomposição da unidade 301, gravada em 04/12/2026) e os do array
-    // geral `lancamentos` (lançados no próprio escopo desta ata).
-    if (noPeriodoFech) {
-      for (const lo of [
-        ...(dados.lancamentosOrigem?.lancamentos || []),
-        ...(dados.lancamentos || []),
-      ]) {
-        if (noPeriodoFech(paraData(lo.created)?.getTime())) totalVotosValidosPeriodo += 1
-      }
-    }
 
     // Anulações narradas: cédulas do período com anulada=true, no formato
     // derivado dos dados (unidade do hash, recibo, data e justificativa).
@@ -1395,15 +1443,18 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
               }
             })
             // Intervalo: contagem POR ITEM do bloco dedicado do encerramento
-            // (mesma dedupe/validação de fatia 2a) — null quando não há.
+            // (mesma dedupe/validação de fatia 2a) — null quando não há. Os
+            // lançamentos físicos do PERÍODO já estão DENTRO dessa contagem
+            // (categoria fisico* adicionada em fatia corrente): o desglose do
+            // item consolida os 19 do caso real (18 urna + 1 físico).
             const contIntervaloMap = contagensIntervaloEnc
             const cInt = contIntervaloMap
               ? contIntervaloMap.get(it.id) || contIntervaloMap.get(origensItem[0] || '')
               : undefined
             const intervalo = {
-              favoraveis: cInt?.favoraveis || 0,
-              contrarios: cInt?.contrarios || 0,
-              abstencoes: cInt?.abstencoes || 0,
+              favoraveis: (cInt?.favoraveis || 0) + (cInt?.fisicoFav || 0),
+              contrarios: (cInt?.contrarios || 0) + (cInt?.fisicoCont || 0),
+              abstencoes: (cInt?.abstencoes || 0) + (cInt?.fisicoAbs || 0),
               nulos: cInt?.nulos || 0,
               brancos: cInt?.brancos || 0,
             }
