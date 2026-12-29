@@ -1118,17 +1118,21 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         .filter((c) => !c.anulada && !!c.opcao && !itensInformativos.has(c.item))
         .slice()
         .sort((a, b) => tsCedula(a).localeCompare(tsCedula(b)))
+      // Item DUPLICADO por ordem (mesmo item lógico, títulos divergentes): o
+      // período conta para o item MANTIDO pelo dedupe (remapContagens).
+      const destinoIntervalo = (id: string): string => remapContagens.get(id) ?? id
       const ultimaPorUnidadeIntervalo = new Map<string, CedulaRecord>()
       for (const c of validasPeriodo) {
         const unidadeKey = c.expand?.unidade?.id || c.unidade_hash || c.recibo_codigo || c.id
-        ultimaPorUnidadeIntervalo.set(`${c.item}::${unidadeKey}`, c)
+        ultimaPorUnidadeIntervalo.set(`${destinoIntervalo(c.item)}::${unidadeKey}`, c)
       }
       const contagensIntervalo = new Map<string, ContagemItem>()
       for (const c of ultimaPorUnidadeIntervalo.values()) {
-        let cont = contagensIntervalo.get(c.item)
+        const chaveItem = destinoIntervalo(c.item)
+        let cont = contagensIntervalo.get(chaveItem)
         if (!cont) {
           cont = contagemVazia()
-          contagensIntervalo.set(c.item, cont)
+          contagensIntervalo.set(chaveItem, cont)
         }
         cont.cedulas += 1
         if (c.opcao === 'favoravel') cont.favoraveis += 1
@@ -1150,20 +1154,21 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
       // lançamento é um ato da mesa; a cédula anulado dele já está fora de
       // ultimaPorUnidadeIntervalo). O total NUNCA é "cédulas brutas menos
       // anuladas": é a soma das categorias (cédulas válidas + físico).
-      for (const lo of [
-        ...(dados.lancamentosOrigem?.lancamentos || []),
-        ...(dados.lancamentos || []),
-      ]) {
+      // Só os lançamentos da deliberação de encerramento (dados.lancamentos):
+      // os de lancamentosOrigem são da Sessão 1/2 (retroativos, já atribuídos
+      // à sessão) e NÃO entram na conta do período do intervalo.
+      for (const lo of dados.lancamentos || []) {
         if (!lo.item || itensInformativos.has(lo.item)) continue
         const fav = inteiro(lo.favoraveis)
         const cont = inteiro(lo.contrarios)
         const abs = inteiro(lo.abstencoes)
         if (fav + cont + abs === 0) continue
         if (!noPeriodo(paraData(lo.created)?.getTime())) continue
-        let contF = contagensIntervalo.get(lo.item)
+        const chaveItem = destinoIntervalo(lo.item)
+        let contF = contagensIntervalo.get(chaveItem)
         if (!contF) {
           contF = contagemVazia()
-          contagensIntervalo.set(lo.item, contF)
+          contagensIntervalo.set(chaveItem, contF)
         }
         contF.fisicoFav += fav
         contF.fisicoCont += cont
