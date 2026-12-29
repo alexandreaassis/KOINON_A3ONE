@@ -1,4 +1,5 @@
-import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord } from '@/lib/api'
+import type { CedulaRecord, PresencaRecord, SessaoAssembleiaRecord, UnidadeRecord } from '@/lib/api'
+import { api } from '@/lib/api'
 import { FUSO_BRASILIA } from '@/lib/dataHoraBrasilia'
 import { AnulacaoIntervalo, montarFechamentoRegistralEncerramento } from '@/lib/encerramentoAta'
 import { montarApuracaoFinalConsolidada } from '@/lib/apuracaoFinalEncerramento'
@@ -337,21 +338,24 @@ const inteiro = (v: string | number | undefined | null): number => {
  * Retorna '' quando a assembleia não tem sessões nem votos fora de sessão
  * (atas antigas continuam como estão).
  */
-export const montarNarrativaSessoes = (dados: DadosNarrativaSessoes): string => {
+export const montarNarrativaSessoes = async (dados: DadosNarrativaSessoes): Promise<string> => {
   // Blindagem de boot: qualquer exceção aqui (dado inesperado da base, campo
   // ausente, sessão órfã) NUNCA pode derrubar a árvore React — era isso que
   // produzia tela branca no app inteiro (a página de ata é importada
   // estaticamente pelo App.tsx, então um throw em render/init mata "/" e
   // /login junto). Degrada para narrativa ausente e registra o erro no console.
+  // v0.0.441: ASSÍNCRONA — o fechamento registral do modo encerramento resolve
+  // o rótulo real da unidade das cédulas anuladas (collection unidades, campo
+  // identificador) por rede (api.getUnidade), com cache e degradação graciosa.
   try {
-    return montarNarrativaSessoesInterna(dados)
+    return await montarNarrativaSessoesInterna(dados)
   } catch (erro) {
     console.error('[Koinon] narrativa da ata por sessão falhou — narrativa omitida:', erro)
     return ''
   }
 }
 
-const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => {
+const montarNarrativaSessoesInterna = async (dados: DadosNarrativaSessoes): Promise<string> => {
   const { sessoes = [], cedulas = [], presencas = [], itens = [], lancamentos = [] } = dados || {}
 
   const itensPorId = new Map<string, ItemPautaNarravel>()
@@ -1292,6 +1296,33 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   let totalVotosValidosPeriodo = totalVotosIntervalo
   let anulacoesPeriodo: AnulacaoIntervalo[] = []
   if (dados?.modoEncerramento) {
+    // v0.0.441 — RÓTULO REAL DA UNIDADE nas anulações narradas: unidade_hash
+    // guarda o id interno da collection unidades (UNIDADE_<id14>), nunca o
+    // número do apartamento. Resolvedor por id/hash → campo `identificador`
+    // de unidades (fonte única: a MESMA tabela que a mesa usa), com cache em
+    // módulo (um fetch por sessão de página, idempotente). Falha de rede,
+    // 404 ou id sem cadastro → rótulo vazio (o fechamento registral OMITE o
+    // rótulo — nunca imprime "unidade 0" nem o id interno).
+    const resolverRotuloUnidade = async (
+      unidadeHash: string,
+      cache: Map<string, string>,
+    ): Promise<string> => {
+      const chave = (unidadeHash || '').trim()
+      if (!chave) return ''
+      if (cache.has(chave)) return cache.get(chave) as string
+      // Aceita o id cru E o prefixo "UNIDADE_<id>" (formato gravado na urna).
+      const idCandidato = chave.replace(/^UNIDADE_/i, '')
+      let rotulo = ''
+      try {
+        const u: UnidadeRecord | null = await api.getUnidade(idCandidato)
+        rotulo = (u?.identificador || '').trim()
+      } catch {
+        rotulo = ''
+      }
+      cache.set(chave, rotulo)
+      return rotulo
+    }
+
     // Fatia corrente: o total de votos VÁLIDOS do período JÁ é a soma das
     // categorias certas (cédulas eletrônicas válidas dedupadas + lançamentos
     // físicos do período), derivada acima em totalVotosIntervalo. Não há mais
@@ -1310,30 +1341,37 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
         : undefined
 
     // Anulações narradas: cédulas do período com anulada=true, no formato
-    // derivado dos dados (unidade do hash, recibo, data e justificativa).
-    anulacoesPeriodo = noPeriodoFech
-      ? cedulas
-          .filter((c) => c.anulada && noPeriodoFech(paraData(tsCedula(c))?.getTime()))
-          .map((c) => {
-            const unidadeHash = c.unidade_hash || ''
-            const mUnid = unidadeHash.match(/(\d+[a-z]?)$/i)
-            const unidadeRotulo = mUnid ? mUnid[1] : unidadeHash
-            const dAnul = paraData(c.anulada_em || c.updated || tsCedula(c))
-            const just = (c.anulada_justificativa || '').trim()
-            const alteracaoVoto =
-              /^voto alterado/i.test(just) || (c.anulada_por || '').startsWith('Votante:')
-            return {
-              unidade: unidadeRotulo,
-              recibo: c.recibo_codigo || undefined,
-              dataExtenso: dAnul ? fmtDataExtenso(dAnul) : undefined,
-              descricao: alteracaoVoto
-                ? 'anulada por alteração de voto pelo próprio condômino, com nova cédula válida registrada em seguida'
-                : just
-                  ? `cédula anulada pela mesa diretora — ${just}`
-                  : 'cédula anulada pela mesa diretora',
-            }
-          })
+    // derivado dos dados (RÓTULO REAL da unidade via collection unidades —
+    // campo identificador, ex. "301"/"1103"; recibo, data e justificativa).
+    // Montagem assíncrona só quando há cédulas anuladas no período (a
+    // continuação, modo padrão, não entra aqui).
+    const cedulasAnuladasPeriodo = noPeriodoFech
+      ? cedulas.filter((c) => c.anulada && noPeriodoFech(paraData(tsCedula(c))?.getTime()))
       : []
+    if (cedulasAnuladasPeriodo.length === 0) {
+      anulacoesPeriodo = []
+    } else {
+      const cacheUnidades = new Map<string, string>()
+      anulacoesPeriodo = await Promise.all(
+        cedulasAnuladasPeriodo.map(async (c) => {
+          const unidadeRotulo = await resolverRotuloUnidade(c.unidade_hash || '', cacheUnidades)
+          const dAnul = paraData(c.anulada_em || c.updated || tsCedula(c))
+          const just = (c.anulada_justificativa || '').trim()
+          const alteracaoVoto =
+            /^voto alterado/i.test(just) || (c.anulada_por || '').startsWith('Votante:')
+          return {
+            unidade: unidadeRotulo,
+            recibo: c.recibo_codigo || undefined,
+            dataExtenso: dAnul ? fmtDataExtenso(dAnul) : undefined,
+            descricao: alteracaoVoto
+              ? 'anulada por alteração de voto pelo próprio condômino, com nova cédula válida registrada em seguida'
+              : just
+                ? `cédula anulada pela mesa diretora — ${just}`
+                : 'cédula anulada pela mesa diretora',
+          }
+        }),
+      )
+    }
   }
 
   const fechamentoRegistral = dados?.modoEncerramento

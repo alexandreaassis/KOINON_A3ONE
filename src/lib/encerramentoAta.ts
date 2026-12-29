@@ -257,13 +257,29 @@ export function montarFechamentoRegistralEncerramento(
   // (c2) Anulações do período, quando houver — sempre com menção ao registro
   // na trilha de auditoria encadeada. Sem anulações informadas, nada é narrado
   // (nunca "sem qualquer anulação": a ausência não é afirmada sem dados).
+  //
+  // v0.0.441 — GUARD do rótulo da unidade: documento registral NUNCA exibe
+  // "unidade 0" nem o id interno da collection unidades ("UNIDADE_r5nt5c3n7abi3cw"
+  // — hash gravado pela urna em cedulas.unidade_hash quando a resolução do
+  // número falha no gerador). Rótulo ausente, zero, prefixado com UNIDADE_ ou
+  // com cara de id do PocketBase (>= 10 chars alfanuméricos sem hífen, ex.
+  // "r5nt5c3n7abi3cw") → o trecho "unidade X — " é OMITIDO e a anulação é
+  // narrada só com data, motivo e recibo (fallback seguro; nunca dado corrompido).
+  const rotuloUnidadeSeguro = (bruto: string): string => {
+    const t = (bruto || '').trim()
+    if (!t || t === '0' || /^unidade/i.test(t) || /^UNIDADE_/i.test(t)) return ''
+    if (t.length >= 10 && /^[A-Za-z0-9]+$/.test(t)) return ''
+    return t
+  }
   const paragrafoAnulacoes =
     anulacoes && anulacoes.length > 0
       ? `<p>Registrou-se, ainda, ${anulacoes.length} (${extensoMinusculas(anulacoes.length)}) anulação(ões) de cédula(s) no período, devidamente registrada(s) na trilha de auditoria encadeada do sistema: ${anulacoes
-          .map(
-            (a) =>
-              `unidade ${escapeHtml(a.unidade)} — ${a.dataExtenso ? `em ${escapeHtml(a.dataExtenso)}, ` : ''}${escapeHtml(a.descricao)}${a.recibo ? ` (recibo ${escapeHtml(a.recibo)})` : ''}`,
-          )
+          .map((a) => {
+            const rotulo = rotuloUnidadeSeguro(a.unidade)
+            return `${rotulo ? `unidade ${escapeHtml(rotulo)} — ` : ''}${
+              a.dataExtenso ? `em ${escapeHtml(a.dataExtenso)}, ` : ''
+            }${escapeHtml(a.descricao)}${a.recibo ? ` (recibo ${escapeHtml(a.recibo)})` : ''}`
+          })
           .join('; ')}.</p>`
       : ''
 

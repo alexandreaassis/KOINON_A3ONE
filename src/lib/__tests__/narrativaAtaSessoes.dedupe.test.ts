@@ -21,6 +21,7 @@
  * Execução local (a plataforma não roda a suíte):
  *   npx tsx scripts/run-test.ts src/lib/__tests__/narrativaAtaSessoes.dedupe.test.ts
  */
+import { api } from '@/lib/api'
 import { montarNarrativaSessoes } from '../narrativaAtaSessoes'
 import type {
   ItemPautaNarravel,
@@ -162,11 +163,29 @@ const verificar = (nome: string, cond: boolean, detalhe?: string) => {
   }
 }
 
+// Stub do api.getUnidade: o modo encerramento resolve o rótulo real da unidade
+// (campo identificador da collection unidades, ex. "301"/"1103") via rede. Em
+// teste, sem rede, o stub devolve pelo mapa de fixtures — e '' para id
+// desconhecido (o guard do fechamento registral OMITE o rótulo; nunca
+// "unidade 0" nem o id interno UNIDADE_*).
+;(api as any).getUnidade = async (id: string) => {
+  const mapa: Record<string, string> = {
+    // ids reais da base (Lago Azul): 35uvwf7iuwx9zo0 = apto 301;
+    // r5nt5c3n7abi3cw = apto 1103 (collection unidades, campo identificador).
+    UNIDADE_35uvwf7iuwx9zo0: '301',
+    '35uvwf7iuwx9zo0': '301',
+    UNIDADE_r5nt5c3n7abi3cw: '1103',
+    r5nt5c3n7abi3cw: '1103',
+  }
+  const numero = mapa[id]
+  return numero ? { id, identificador: numero } : null
+}
+
 console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1 (orvq60ibgkilkbq)')
 
 // Caso 1: lançamentos de origem atribuídos à Sessão 1 (lancamentosOrigem)
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -250,7 +269,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // Caso 2: sem lancamentosOrigem — os 17 favoráveis NÃO existem; pauta unificada
 // continua correta (dedupe independe da contagem quando ninguém tem votos).
 {
-  const html = montarNarrativaSessoes({ ...base })
+  const html = await montarNarrativaSessoes({ ...base })
 
   console.log('\nCaso 2 — sem lancamentosOrigem (nenhum item com contagem)')
 
@@ -274,7 +293,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // "Aprovado na sessão anterior por maioria simples." (regra dinâmica); item SEM
 // aprovação anterior (quórum 2/3) continua com a frase de continuidade.
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -313,7 +332,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // contrários/abstenções, ou nenhuma contagem) → frase de continuidade, NUNCA a
 // linha de aprovação anterior.
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -347,7 +366,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // Caso 3: self-remap dobrando contagem — o item da origem passado 2x (a página
 // faz isso) não pode receber a contagem duas vezes.
 {
-  const html1 = montarNarrativaSessoes({
+  const html1 = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -367,7 +386,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // Caso 4: lançamentos SEM sessao e fora de janela (sem lancamentosOrigem) —
 // o fallback da lib aloca na PRIMEIRA sessão do escopo (nunca descartar voto).
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentos: [
       lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id),
@@ -433,7 +452,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     hash_cedula: '',
     recibo_codigo: `rc-${i}`,
   }))
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
@@ -522,7 +541,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // Caso 6 — MODO CONTINUAÇÃO (padrão) NÃO muda: sem fechamento registral e sem
 // bloco de intervalo; Sessões 1 e 2 exatamente como estavam.
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -589,7 +608,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     hash_cedula: '',
     recibo_codigo: `rc-${i}`,
   }))
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
@@ -677,7 +696,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
 // fatia 3 pode vazar para o modo padrão — sem apuração final, sem hash, e o
 // fechamento continua neutro quanto à quantidade (sem "Os 18 votos...").
 {
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     lancamentosOrigem: {
       sessaoId: SESSAO_1,
@@ -719,7 +738,7 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
       status: 'encerrada',
     },
   ]
-  const html = montarNarrativaSessoes({
+  const html = await montarNarrativaSessoes({
     ...base,
     presencas: [...presencas, ...presencasSessao3],
     sessoes: sessoesEnc,
@@ -767,6 +786,123 @@ console.log('\nnarrativaAtaSessoes — dedupe por ORDEM + contagens da Sessão 1
     /Sessão 3 — encerramento \([^)]*\)<\/strong>: 3 presença\(s\), sendo 2 presencial\(is\) e 1 por procuração/.test(
       html,
     ),
+  )
+}
+
+// Caso 10 — RÓTULO REAL DA UNIDADE no parágrafo das anulações do fechamento
+// registral (v0.0.441): cédulas anuladas no período com unidade_hash no formato
+// gravado pela urna (UNIDADE_<id>) — o rótulo narrado é o campo identificador
+// da collection unidades ("301"/"1103"), NUNCA "0" nem o id interno.
+{
+  const SESSAO_3 = 'enc-sessao3'
+  const sessoesEnc: SessaoAssembleiaRecord[] = [
+    ...sessoes,
+    {
+      id: SESSAO_3,
+      collectionId: 'assembleias_sessoes',
+      collectionName: 'assembleias_sessoes',
+      deliberacao: 'orvq60ibgkilkbq',
+      numero: 3,
+      titulo: 'Sessão 3 — encerramento',
+      abertura_em: '2026-12-15T22:00:00.000Z',
+      encerramento_em: '2026-12-15T22:30:00.000Z',
+      status: 'encerrada',
+    },
+  ]
+  // 18 cédulas válidas do intervalo + 2 anuladas (dados reais do caso):
+  // unidade 301 (recibo ZJAJUZN9, falha de interface) e 1103 (recibo EYLJ7CE2,
+  // alteração de voto pelo próprio condômino).
+  const cedulasComAnuladas: DadosNarrativaSessoes['cedulas'] = [
+    ...Array.from({ length: 18 }, (_, i) => ({
+      id: `ced-iv-${i}`,
+      collectionId: 'cedulas',
+      collectionName: 'cedulas',
+      deliberacao: 'orvq60ibgkilkbq',
+      item: ITEM_ORIGEM_1.id,
+      unidade_hash: `unh-${i}`,
+      opcao: 'favoravel',
+      timestamp: `2026-11-25T${String(10 + (i % 9)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`,
+      hash_anterior: '',
+      hash_cedula: '',
+      recibo_codigo: `rc-${i}`,
+    })),
+    // Dados REAIS (base Lago Azul): yg5vihldi0zcw8o = apto 301 (ZJAJUZN9,
+    // anulada pela mesa 04/12/2026); kjo6nxrz7d5mh2c = apto 1103 (EYLJ7CE2,
+    // voto alterado pelo votante 07/12/2026).
+    {
+      id: 'yg5vihldi0zcw8o',
+      collectionId: 'pbc_707567874',
+      collectionName: 'cedulas',
+      deliberacao: 'orvq60ibgkilkbq',
+      item: ITEM_ORIGEM_1.id,
+      unidade_hash: 'UNIDADE_35uvwf7iuwx9zo0',
+      opcao: '',
+      anulada: true,
+      anulada_em: '2026-12-04T02:22:06.000Z',
+      anulada_justificativa:
+        'Cédula registrada sem opção por falha de interface em 30/11/2026; a unidade confirma voto Favorável.',
+      anulada_por: 'Alexandre Assis',
+      timestamp: '2026-11-30T22:27:55.000Z',
+      hash_anterior: '',
+      hash_cedula: '',
+      recibo_codigo: 'ZJAJUZN9',
+    },
+    {
+      id: 'kjo6nxrz7d5mh2c',
+      collectionId: 'pbc_707567874',
+      collectionName: 'cedulas',
+      deliberacao: 'orvq60ibgkilkbq',
+      item: ITEM_ORIGEM_1.id,
+      unidade_hash: 'UNIDADE_r5nt5c3n7abi3cw',
+      opcao: '',
+      anulada: true,
+      anulada_em: '2026-12-07T15:02:21.000Z',
+      anulada_justificativa: 'Voto alterado pelo votante em 2026-12-07 15:02:21',
+      anulada_por: 'Votante: Bruno Diehl Barbosa',
+      timestamp: '2026-12-04T12:04:59.000Z',
+      hash_anterior: '',
+      hash_cedula: '',
+      recibo_codigo: 'EYLJ7CE2',
+    },
+  ]
+  const html = await montarNarrativaSessoes({
+    ...base,
+    presencas: [...presencas, ...presencasSessao3],
+    sessoes: sessoesEnc,
+    cedulas: cedulasComAnuladas,
+    lancamentosOrigem: {
+      sessaoId: SESSAO_1,
+      lancamentos: [lancamentoOrigem('ld307i579tt3zop', ITEM_ORIGEM_1.id)],
+    },
+    modoEncerramento: true,
+    sessaoEncerramentoId: SESSAO_3,
+    encerramentoAssembleiaIso: '2026-12-15T22:00:00Z',
+    intervaloInicioIso: '2026-10-16T22:30:00Z',
+  })
+
+  console.log('\nCaso 10 — rótulo real da unidade nas anulações (301/1103, nunca 0/id interno)')
+
+  verificar(
+    'parágrafo das anulações presente com 2 anulações',
+    html.includes('Registrou-se, ainda, 2 (dois) anulação(ões) de cédula(s)'),
+  )
+  verificar(
+    'unidade 301 narrada (recibo ZJAJUZN9, falha de interface)',
+    /unidade 301 — [^<]*cédula anulada pela mesa diretora[^<]*ZJAJUZN9/.test(html),
+    html.match(/Registrou-se, ainda[^<]*/)?.[0],
+  )
+  verificar(
+    'unidade 1103 narrada (recibo EYLJ7CE2, alteração de voto)',
+    /unidade 1103 — [^<]*anulada por alteração de voto[^<]*EYLJ7CE2/.test(html),
+  )
+  verificar(
+    'NUNCA "unidade 0" no parágrafo das anulações (nem em lugar algum da narrativa)',
+    !html.includes('unidade 0'),
+  )
+  verificar(
+    'NUNCA id interno (UNIDADE_) no parágrafo das anulações',
+    !/unidade\s*[^;<]*UNIDADE_/.test(html),
+    html.match(/Registrou-se, ainda[^<]*/)?.[0],
   )
 }
 

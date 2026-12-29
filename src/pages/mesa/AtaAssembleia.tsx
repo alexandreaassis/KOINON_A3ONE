@@ -94,6 +94,7 @@ import type {
   SessaoAssembleiaRecord,
 } from '@/lib/api'
 import { montarNarrativaSessoes } from '@/lib/narrativaAtaSessoes'
+import { useAsyncMemo } from '@/hooks/useAsyncMemo'
 import { separarPartesCorpoAta } from '@/lib/encerramentoAta'
 
 export const AtaAssembleiaPage: React.FC = () => {
@@ -1510,9 +1511,9 @@ export const AtaAssembleiaPage: React.FC = () => {
   })
   // Sessão 1 (16/10): recebe os votos presenciais da deliberação de origem.
   const sessaoUmAta = [...sessoesAtaPadrao].sort((a, b) => (a.numero ?? 0) - (b.numero ?? 0))[0]
-  const narrativaSessoesHtml = useMemo(
-    () =>
-      montarNarrativaSessoes({
+  const narrativaSessoesHtml = useAsyncMemo<string>(
+    async () =>
+      await montarNarrativaSessoes({
         sessoes: sessoesNarrativa,
         cedulas: cedulasNarrativa,
         presencas: presencasNarrativa,
@@ -1538,6 +1539,7 @@ export const AtaAssembleiaPage: React.FC = () => {
       lancamentosOrigemNarrativa,
       prazoFimVotacaoEletronica,
     ],
+    '',
   )
 
   // Fatia 2a: narrativa do MODO ENCERRAMENTO — mesmos dados, parâmetros
@@ -1547,9 +1549,9 @@ export const AtaAssembleiaPage: React.FC = () => {
   // "Do intervalo e da coleta eletrônica", que entra ANTES das sessões.
   // A continuação (modoAta='padrao') permanece EXATAMENTE como validada
   // (v0.0.412–v0.0.424): mesmos parâmetros, sem bloco novo.
-  const narrativaSessoesHtmlEncerramento = useMemo(
-    () =>
-      montarNarrativaSessoes({
+  const narrativaSessoesHtmlEncerramento = useAsyncMemo<string>(
+    async () =>
+      await montarNarrativaSessoes({
         sessoes: sessoesNarrativa,
         cedulas: cedulasNarrativa,
         presencas: presencasNarrativa,
@@ -1595,6 +1597,7 @@ export const AtaAssembleiaPage: React.FC = () => {
       hashRaizUrna,
       deliberacaoAtiva?.hash_raiz,
     ],
+    '',
   )
 
   const narrativaSessoesHtmlModo =
