@@ -589,80 +589,83 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     <div className="min-h-screen bg-slate-200/70 text-slate-900 print:bg-white print:p-0">
       {/* Barra superior de controle (NÃO APARECE NA IMPRESSÃO) */}
       <header className="sticky top-0 z-20 bg-slate-900 text-white px-4 py-3 shadow-md print:hidden">
-        <div className="max-w-[210mm] mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate('/mesa/auditoria')}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700 text-xs h-8"
-            >
-              <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Voltar à Auditoria
-            </Button>
-            <div className="hidden sm:block">
-              <span className="text-xs font-semibold text-slate-200 block">
-                Exportação: PDF (Imprimir) ou .docx (Word)
-              </span>
-              <span className="text-[11px] text-slate-400">
-                Formato Folha A4 • Padrão Jurídico para Ata de Assembleia
-              </span>
+        {/* Linha 1: ações alinhadas (voltar, seletor de sessão, exportações).
+            Linha 2: informações textuais da exportação, compactas. */}
+        <div className="max-w-[210mm] mx-auto flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate('/mesa/auditoria')}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-700 text-xs h-8"
+              >
+                <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> Voltar à Auditoria
+              </Button>
+
+              {/* Seletor de sessão do boletim (alimenta sessaoBoletim). Fica na
+                 barra escura, que já é print:hidden — não aparece na impressão. */}
+              {sessoes.length > 0 && (
+                <Select value={sessaoBoletim} onValueChange={setSessaoBoletim}>
+                  <SelectTrigger
+                    aria-label="Sessão do boletim"
+                    className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 text-xs h-8 w-[200px]"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={SESSAO_FILTRO_TODAS}>Todas as sessões</SelectItem>
+                    {[...sessoes]
+                      .sort((a, b) => (a.numero || 0) - (b.numero || 0))
+                      .map((s) => {
+                        const abertura = s.abertura_em ? new Date(s.abertura_em) : null
+                        const data =
+                          abertura && !Number.isNaN(abertura.getTime())
+                            ? abertura.toLocaleDateString('pt-BR', {
+                                day: '2-digit',
+                                month: '2-digit',
+                                timeZone: 'America/Sao_Paulo',
+                              })
+                            : ''
+                        return (
+                          <SelectItem key={s.id} value={s.id}>
+                            {`Sessão ${s.numero}${data ? ` ${data}` : ''}`}
+                          </SelectItem>
+                        )
+                      })}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+
+            {/* Escolha do formato de exportação: PDF (impressão nativa do
+               navegador) ou .docx (Word editável, download direto). */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                onClick={handlePrint}
+                className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm"
+              >
+                <Printer className="h-3.5 w-3.5" /> Gerar PDF (Imprimir)
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleBaixarDocx}
+                disabled={gerandoDocx}
+                className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm disabled:opacity-60"
+              >
+                <FileDown className="h-3.5 w-3.5" />
+                {gerandoDocx ? 'Gerando .docx...' : 'Baixar .docx'}
+              </Button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Seletor de sessão do boletim (alimenta sessaoBoletim). Fica na
-               barra escura, que já é print:hidden — não aparece na impressão. */}
-            {sessoes.length > 0 && (
-              <Select value={sessaoBoletim} onValueChange={setSessaoBoletim}>
-                <SelectTrigger
-                  aria-label="Sessão do boletim"
-                  className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 text-xs h-8 w-[200px]"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={SESSAO_FILTRO_TODAS}>Todas as sessões</SelectItem>
-                  {[...sessoes]
-                    .sort((a, b) => (a.numero || 0) - (b.numero || 0))
-                    .map((s) => {
-                      const abertura = s.abertura_em ? new Date(s.abertura_em) : null
-                      const data =
-                        abertura && !Number.isNaN(abertura.getTime())
-                          ? abertura.toLocaleDateString('pt-BR', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              timeZone: 'America/Sao_Paulo',
-                            })
-                          : ''
-                      return (
-                        <SelectItem key={s.id} value={s.id}>
-                          {`Sessão ${s.numero}${data ? ` ${data}` : ''}`}
-                        </SelectItem>
-                      )
-                    })}
-                </SelectContent>
-              </Select>
-            )}
-            {/* Escolha do formato de exportação: PDF (impressão nativa do
-               navegador) ou .docx (Word editável, download direto). */}
-            <Button
-              size="sm"
-              onClick={handlePrint}
-              className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm"
-            >
-              <Printer className="h-3.5 w-3.5" /> Gerar PDF (Imprimir)
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleBaixarDocx}
-              disabled={gerandoDocx}
-              className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 font-bold text-xs h-8 px-4 gap-1.5 shadow-sm disabled:opacity-60"
-            >
-              <FileDown className="h-3.5 w-3.5" />
-              {gerandoDocx ? 'Gerando .docx...' : 'Baixar .docx'}
-            </Button>
-          </div>
+          <p className="text-[11px] text-slate-400 leading-snug">
+            <span className="font-semibold text-slate-200">Exportação:</span> PDF (Imprimir) ou
+            .docx (Word) <span className="mx-1">•</span> Formato Folha A4{' '}
+            <span className="mx-1">•</span> Padrão Jurídico para Ata de Assembleia
+          </p>
         </div>
       </header>
 
