@@ -21,6 +21,9 @@ import { consolidarItemApuracao } from '@/lib/consolidacaoApuracao'
 import { consolidarFisicoDoItem } from '@/lib/consolidacaoFisico'
 import { apurarEleicaoPorCargo } from '@/lib/eleicaoPorCargo'
 import { formatarPercentualPtBr } from '@/lib/eleicaoCabine'
+import type { CedulaRecord } from '@/lib/api'
+import { apuracaoExibidaBoletim, apurarItensPorSessao } from '@/lib/apuracaoPorSessao'
+import { lancamentosDaSessao } from '@/lib/escopoSessaoVotos'
 import {
   contarPresencasSessao,
   janelaSessaoTextoCurto,
@@ -84,14 +87,20 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // Lançamentos físicos (modalidade_presencial = 'manual', migration 0053)
   const [lancamentosFisicos, setLancamentosFisicos] = useState<LancamentoFisicoRecord[]>([])
 
+  // Trilha da urna (v0.0.447): cédulas digitais — matéria-prima do recálculo
+  // POR SESSÃO da apuração (apuracaoPorSessao.ts). Sem sessão selecionada o
+  // recálculo é identidade e estas cédulas não alteram número nenhum.
+  const [cedulasUrna, setCedulasUrna] = useState<CedulaRecord[]>([])
+
   // Presenças do escopo (quadro 2 do boletim, v0.0.442) + sessões (art. 1.353)
   const [presencasEscopo, setPresencasEscopo] = useState<PresencaRecord[]>([])
   const [sessoes, setSessoes] = useState<SessaoAssembleiaRecord[]>([])
 
-  // Seletor de sessão do boletim (v0.0.443): a escolha É PROPAGADA até a
-  // montagem do documento (subtítulo HTML e .docx), mas NESTA fatia NÃO
-  // altera nenhum número — os dados continuam sendo do escopo completo
-  // (mesma apuração, mesmo quadro 2 de quórum).
+  // Seletor de sessão do boletim (v0.0.443): com o motor apuracaoPorSessao
+  // (v0.0.447) a escolha ESCOPA A APURAÇÃO (cédulas da urna + lançamentos
+  // físicos recalcados no cliente, dedupe/escrutínio espelhando o hook
+  // apuracao_boletim.js). O quadro 2 de quórum (presenças) NÃO muda —
+  // presenças reais por sessão desde a v0.0.442.
   const [sessaoBoletim, setSessaoBoletim] = useState<string>(SESSAO_FILTRO_TODAS)
   const sessaoSelecionada = useMemo(
     () =>
@@ -145,6 +154,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           lancamentosFis,
           presencasData,
           sessoesData,
+          cedulasData,
         ] = await Promise.all([
           api.getApuracao(idAlvo),
           api.getDeliberacao(idAlvo).catch(() => null),
@@ -156,6 +166,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           // (credenciados gerais).
           api.getPresencasPorSessao(idAlvo).catch(() => []),
           api.getSessoes(idAlvo).catch(() => [] as SessaoAssembleiaRecord[]),
+          // Trilha da urna (v0.0.447): matéria-prima do recálculo POR SESSÃO
+          // da apuração (apuracaoPorSessao.ts). Com 'Todas as sessões' não é
+          // usada — identidade, números intactos.
+          api.getCedulas(idAlvo).catch(() => [] as CedulaRecord[]),
         ])
 
         if (cancel) return
@@ -166,6 +180,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
         setLancamentosFisicos(lancamentosFis)
         setPresencasEscopo(presencasData)
         setSessoes(sessoesData)
+        setCedulasUrna(cedulasData)
 
         const docIdBoletim = `boletim_${idAlvo}`
         const presMesa = assinaturasDoc.find(
@@ -234,9 +249,51 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   const percentualAtingido = formatarPercentualPtBr(totalParticipantes, totalElegiveis)
 
   /**
+   * Apuração exibida (v0.0.447): com uma sessão selecionada, RECALCULA os
+   * votos por item restritos ao escopo da sessão (cédulas da urna +
+   * lançamentos físicos, motor apuracaoPorSessao.ts — dedupe por unidade,
+   * escrutínio por opção, modos físicos individual/totais/legado). Com
+   * 'Todas as sessões' devolve a apuração do hook INTACTA (identidade —
+   * números de antes, regressão zero).
+   */
+  const boletimExibido = useMemo(
+    () =>
+      boletim
+        ? apuracaoExibidaBoletim(
+            boletim,
+            cedulasUrna,
+            lancamentosFisicos,
+            sessaoSelecionada,
+            sessoes,
+            deliberacao,
+          )
+        : null,
+    [boletim, cedulasUrna, lancamentosFisicos, sessaoSelecionada, sessoes, deliberacao],
+  )
+  // Todos os quadros de VOTO do boletim (seções 3 e 5) consomem este alias —
+  // nunca o estado bruto `boletim` diretamente.
+  const apuracaoExibida = boletimExibido
+
+  /**
+   * Lançamentos físicos do ESCOPO da sessão selecionada (identidade = todos
+   * quando nenhuma sessão escolhida): alimenta a consolidação digital+físico
+   * e o rótulo "Urna digital + lançamento físico da mesa" — na sessão, só o
+   * que foi lançado na reunião daquela sessão.
+   */
+  const lancamentosEscopo = useMemo(
+    () => lancamentosDaSessao(lancamentosFisicos, sessaoSelecionada, sessoes, deliberacao),
+    [lancamentosFisicos, sessaoSelecionada, sessoes, deliberacao],
+  )
+
+  /** Itens da apuração EXIBIDA (escopados quando há sessão selecionada). */
+  const itensApuracaoExibida = apuracaoExibida?.apuracao.itens ?? []
+
+  /**
    * Consolidação digital + físico por item (migration 0053): soma os votos da
    * urna eletrônica (voto remoto e/ou estação presencial) com os totais das
-   * cédulas de papel lançados pela mesa (modalidade 'manual').
+   * cédulas de papel lançados pela mesa (modalidade 'manual'). Com sessão
+   * selecionada trabalha sobre os itens RECALCADOS e os lançamentos DO ESCOPO
+   * — item.votos já inclui o físico do escopo (mesma regra do hook).
    */
   const consolidacaoPorItem = useMemo(() => {
     const porItem = new Map<
@@ -254,20 +311,19 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
       }
     >()
     if (!boletim) return porItem
-    for (const item of boletim.apuracao.itens) {
+    for (const item of itensApuracaoExibida) {
       const ehEleicao =
         item.tipo_eleicao === 'eleicao' &&
         Array.isArray(item.candidatos_eleicao) &&
         item.candidatos_eleicao.length > 0
       const pc = Array.isArray(item.porCandidato) ? item.porCandidato : []
-      // Físico = somatório de TODOS os lançamentos do item (0065: individuais
-      // + totais) — consolidarFisicoDoItem, mesma regra do hook
+      // Físico = somatório de TODOS os lançamentos DO ESCOPO do item (0065:
+      // individuais + totais) — consolidarFisicoDoItem, mesma regra do hook
       // apuracao_boletim.js. O loop antigo sobrescrevia a cada lançamento
       // (last-wins) e ignorava o voto individual, inflando o Digital.
-      const fis = consolidarFisicoDoItem(item, lancamentosFisicos)
-      // item.votos do hook JÁ inclui os lançamentos físicos — agregados modo
-      // 'totais' (inclusive lançamento retroativo) e voto individual 0065:
-      // Digital exibida = votos − físico — nunca somar físico de novo.
+      const fis = consolidarFisicoDoItem(item, lancamentosEscopo)
+      // item.votos (hook ou recálculo por sessão) JÁ inclui os lançamentos
+      // físicos do escopo — Digital exibida = votos − físico do escopo.
       porItem.set(item.id, {
         digital: {
           favoravel: Math.max(0, (item.votos.favoravel || 0) - fis.favoraveis),
@@ -279,7 +335,7 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           contrarios: fis.contrarios,
           abstencoes: fis.abstencoes,
         },
-        lancamento: lancamentosFisicos.find((l) => l.item === item.id),
+        lancamento: lancamentosEscopo.find((l) => l.item === item.id),
         eleicao: ehEleicao,
         candidatos: ehEleicao ? item.candidatos_eleicao : [],
         porCandidatoConsolidado: pc.map((p) => p.total || 0),
@@ -287,9 +343,9 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
       })
     }
     return porItem
-  }, [boletim, lancamentosFisicos])
+  }, [boletim, itensApuracaoExibida, lancamentosEscopo])
 
-  const temLancamentosFisicos = lancamentosFisicos.length > 0
+  const temLancamentosFisicos = lancamentosEscopo.length > 0
   const modalidadePresencialAtual = normalizarModalidadePresencial(
     deliberacao?.modalidade_presencial ?? boletim?.deliberacao.modalidade_presencial,
   )
@@ -299,8 +355,8 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // nenhum — mesma regra do hook apuracao_boletim.js v0.0.286 (contagem de
   // cédulas), Auditoria, Relatórios e Relatório Consolidado em PDF.
   const itensApuradosBoletim = useMemo(
-    () => boletim?.apuracao.itens.filter((item) => !itemEhInformativo(item)) ?? [],
-    [boletim],
+    () => itensApuracaoExibida.filter((item) => !itemEhInformativo(item)),
+    [itensApuracaoExibida],
   )
 
   const handlePrint = () => {
@@ -312,14 +368,16 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
   // mesmo gerador do roteiroDocx) — sem dependência nova e sem servidor.
   const [gerandoDocx, setGerandoDocx] = useState(false)
   const handleBaixarDocx = async () => {
-    if (!boletim) return
+    if (!boletimExibido) return
     setGerandoDocx(true)
     try {
       await baixarBoletimDocx(
         {
-          boletim,
+          // Apuração do ESCOPO da sessão selecionada (identidade = a do hook)
+          // e lançamentos do escopo — .docx espelha o documento exibido.
+          boletim: boletimExibido,
           deliberacao,
-          lancamentosFisicos,
+          lancamentosFisicos: lancamentosEscopo,
           assinaturaPresidente,
           assinaturaSecretario,
           nomeCondominio: nomeCondominio || 'Condomínio',
@@ -494,6 +552,9 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
     )
   }
 
+  // Integridade e total de cédulas (seções 1 e 4) permanecem GLOBAIS (escopo
+  // completo da assembleia): apuracaoExibidaBoletim só substitui `itens` —
+  // a conferência de custódia da urna não é recortável por sessão.
   const integridadeValida = boletim.apuracao.integridadeMatematica
 
   // Hash raiz honesto (v0.0.329): numa assembleia sem cédulas digitais o
@@ -615,6 +676,11 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
               <p className="text-sm font-semibold text-slate-800 mt-1">
                 {boletim.deliberacao.titulo}
               </p>
+              {subtituloSessaoBoletim && (
+                <p className="text-xs font-semibold text-slate-700 mt-0.5 font-sans">
+                  {subtituloSessaoBoletim}
+                </p>
+              )}
               <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-xs text-slate-700 mt-2 font-sans">
                 <span className="inline-flex items-center gap-1">
                   <MapPin className="h-3 w-3 text-slate-500" />
@@ -795,10 +861,10 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
                 // item.votos direto aqui: ele traz só as cédulas da urna
                 // digital (ex.: 5) e omite o lançamento físico da mesa
                 // (ex.: 12 → 17 Sim no caso de teste mt6dwxfs1t4zj64).
-                const cons = consolidarItemApuracao(item, lancamentosFisicos)
+                const cons = consolidarItemApuracao(item, lancamentosEscopo)
                 // Houve lançamento físico da mesa NESTE item (rótulo "Urna
                 // digital + lançamento físico da mesa" no total do quadro).
-                const temFisicoNoItem = (lancamentosFisicos || []).some((l) => l.item === item.id)
+                const temFisicoNoItem = (lancamentosEscopo || []).some((l) => l.item === item.id)
                 const fav = cons.fav
                 const cont = cons.cont
                 const abst = cons.abst
