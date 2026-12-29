@@ -42,9 +42,9 @@ import type { ApuracaoFinalItemEntrada } from '@/lib/apuracaoFinalEncerramento'
  *   presenças com vínculo direto a ela (nada inventado), SEM frase de
  *   continuidade nos itens (não existe próxima sessão — é a última ata) e com
  *   o FECHAMENTO REGISTRAL (encerramentoAta.ts) antes do local/data e das
- *   assinaturas. Os 18 votos da urna do intervalo (inclui GEY63MJD 17h56 e
- *   FWETY2L4 18h00 de Brasília) são TODOS válidos — nunca narrar validação/
- *   anulação.
+ *   assinaturas. Os 19 votos do período da coleta (18 cédulas eletrônicas
+ *   válidas + 1 lançamento físico da mesa) são TODOS válidos — nunca narrar
+ *   validação/anulação.
  */
 
 export interface ItemPautaNarravel {
@@ -1250,8 +1250,9 @@ const montarNarrativaSessoesInterna = (dados: DadosNarrativaSessoes): string => 
   // prazo do edital (20h) e homologar o resultado. Nada é inventado: votos
   // presenciais/presenças só entram quando a base tem registros VINCULADOS a
   // essa sessão (vínculo direto no bucket dela — o mesmo critério das sessões).
-  // NUNCA narra validação/anulação: os 18 votos da urna do intervalo são todos
-  // válidos (o bloco do intervalo já os conta com essa regra).
+  // NUNCA narra validação/anulação: os 19 votos do período da coleta (18
+  // cédulas da urna + 1 lançamento físico da mesa) são todos válidos (o bloco
+  // do intervalo já os conta com essa regra).
   let blocoSessaoEncerramento = ''
   if (dados?.modoEncerramento && dados?.sessaoEncerramentoId) {
     const sEnc = todasOrdenadas.find((s) => s.id === dados.sessaoEncerramentoId)
