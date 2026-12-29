@@ -610,6 +610,39 @@ export const BoletimUrnaDocumentoPage: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-2">
+            {/* Seletor de sessão do boletim (alimenta sessaoBoletim). Fica na
+               barra escura, que já é print:hidden — não aparece na impressão. */}
+            {sessoes.length > 0 && (
+              <Select value={sessaoBoletim} onValueChange={setSessaoBoletim}>
+                <SelectTrigger
+                  aria-label="Sessão do boletim"
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-100 border-slate-600 text-xs h-8 w-[200px]"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={SESSAO_FILTRO_TODAS}>Todas as sessões</SelectItem>
+                  {[...sessoes]
+                    .sort((a, b) => (a.numero || 0) - (b.numero || 0))
+                    .map((s) => {
+                      const abertura = s.abertura_em ? new Date(s.abertura_em) : null
+                      const data =
+                        abertura && !Number.isNaN(abertura.getTime())
+                          ? abertura.toLocaleDateString('pt-BR', {
+                              day: '2-digit',
+                              month: '2-digit',
+                              timeZone: 'America/Sao_Paulo',
+                            })
+                          : ''
+                      return (
+                        <SelectItem key={s.id} value={s.id}>
+                          {`Sessão ${s.numero}${data ? ` ${data}` : ''}`}
+                        </SelectItem>
+                      )
+                    })}
+                </SelectContent>
+              </Select>
+            )}
             {/* Escolha do formato de exportação: PDF (impressão nativa do
                navegador) ou .docx (Word editável, download direto). */}
             <Button
