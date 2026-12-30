@@ -71,23 +71,27 @@ export function janelaSessaoTextoCurto(s?: SessaoAssembleiaRecord | null): strin
   return `${data} ${ini} – ${fim}`
 }
 
+/** "Sessão N" a partir de um título que começa com esse prefixo (senão, null) */
+const PREFIXO_SESSAO_RE = /^Sessão\s+\d+/i
+
 /**
- * Rótulo curto da sessão para cabeçalho de PDF: "Sessão 2 — Título".
- * v0.0.456: quando o próprio título da sessão JÁ começa com "Sessão N"
- * (ex.: "Sessão 1 — 16/10/2026 (...)"), o título é usado como está —
- * sem antepor outro "Sessão N —" (evita "Sessão: Sessão 1 — Sessão 1 — ...").
+ * Nome curto da sessão: "Sessão 1".
+ * Se o título gravado começa com "Sessão N" (padrão atual do banco), o número
+ * vem dele; se vier um título fora do padrão, cai no campo `numero` da sessão.
+ * O restante do título (texto descritivo) é descartado.
  */
 export function tituloCurtoSessao(s?: SessaoAssembleiaRecord | null): string {
   if (!s) return ''
   const titulo = (s.titulo || '').trim()
-  if (/^Sessão\s+\d+/i.test(titulo)) return titulo
-  return `Sessão ${s.numero}${titulo ? ` — ${titulo}` : ''}`
+  if (PREFIXO_SESSAO_RE.test(titulo)) return titulo.match(PREFIXO_SESSAO_RE)![0]
+  return `Sessão ${s.numero}`
 }
 
 /**
- * Cabeçalho da Lista de Presença por sessão (v0.0.456):
- * "Sessão 1 - 16/10/2026 - 19:30 - 21:30" — nome (sem duplicar o prefixo,
- * ver tituloCurtoSessao), hífen, data e horário de início/encerramento.
+ * Cabeçalho da Lista de Presença por sessão (v0.0.457): formato EXATO definido
+ * pelo usuário — "Sessão 1 - 16/10/2026 - 19:30 - 21:30" — usando apenas o
+ * nome curto ("Sessão N") e a janela (abertura_em–encerramento_em) da sessão.
+ * O restante do título descritivo do banco NÃO entra no cabeçalho.
  * Campos ausentes saem da linha (retrocompatível).
  */
 export function rotuloSessaoCabecalho(s?: SessaoAssembleiaRecord | null): string {
