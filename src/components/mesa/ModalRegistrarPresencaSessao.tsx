@@ -33,7 +33,7 @@ export interface SessaoDialogo {
   encerramento_em?: string
 }
 
-export type FormaPresencaSessao = 'presencial' | 'procuracao'
+export type FormaPresencaSessao = 'presencial' | 'remoto' | 'procuracao'
 
 export interface ModalRegistrarPresencaSessaoProps {
   aberto: boolean
@@ -182,15 +182,13 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
 
           <div className="grid gap-1.5">
             <Label htmlFor="pr-forma">Forma do comparecimento</Label>
-            <Select
-              value={forma}
-              onValueChange={(v) => onFormaChange(v === 'procuracao' ? 'procuracao' : 'presencial')}
-            >
+            <Select value={forma} onValueChange={(v) => onFormaChange(v as FormaPresencaSessao)}>
               <SelectTrigger id="pr-forma" aria-label="Selecionar forma do comparecimento">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="presencial">Presencial (no salão)</SelectItem>
+                <SelectItem value="remoto">Remoto (canal digital)</SelectItem>
                 <SelectItem value="procuracao">Por procuração</SelectItem>
               </SelectContent>
             </Select>

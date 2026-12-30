@@ -1,6 +1,7 @@
 import pb from '@/lib/pocketbase/client'
 import { getErrorMessage } from '@/lib/pocketbase/errors'
 import type { RecordModel } from 'pocketbase'
+import type { FormaPresencaSessao } from '@/components/mesa/ModalRegistrarPresencaSessao'
 
 export type UserRole = 'morador' | 'mesa' | 'admin'
 
@@ -1671,11 +1672,13 @@ export const api = {
    * registro apontado (nunca delete/duplicado), valores anteriores preservados na
    * auditoria encadeada 'presenca_corrigida' com a justificativa do operador
    * (obrigatória, mín. 5 caracteres). Justificativa validada também no cliente.
+   * v0.0.454: a forma 'remoto' passa a ser aceita (terceira forma — participação
+   * pelo canal digital, quadro 2 do boletim: "Remoto Eletrônico").
    */
   async corrigirPresenca(payload: {
     presencaId: string
-    /** Forma corrigida do comparecimento: presencial ou por procuração */
-    forma: 'presencial' | 'procuracao'
+    /** Forma corrigida do comparecimento: presencial, remoto ou por procuração */
+    forma: FormaPresencaSessao
     /** Por procuração: nome e CPF de quem representa a unidade */
     nomeProcurador?: string
     cpfProcurador?: string
@@ -1698,8 +1701,8 @@ export const api = {
     retroativo: boolean
     justificativa: string
     dataHoraComparecimento?: string
-    /** Forma do comparecimento: presencial (padrão) ou por procuração */
-    forma?: 'presencial' | 'procuracao'
+    /** Forma do comparecimento: presencial (padrão), remoto ou por procuração */
+    forma?: FormaPresencaSessao
     /** Por procuração: nome e CPF de quem representa a unidade */
     nomeProcurador?: string
     cpfProcurador?: string

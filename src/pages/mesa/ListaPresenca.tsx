@@ -1071,8 +1071,14 @@ export const ListaPresencaPage: React.FC = () => {
       return
     }
     const procDados = dadosProcuradorDePresenca(presFiltrada)
+    // v0.0.454: 'remoto' entra como forma corrigível (a 3ª forma) — pré-carregada
+    // quando o registro da sessão está gravado como remoto (caso: unidade 701).
     const formaAtual: FormaPresencaSessao =
-      presFiltrada.tipo === 'procuracao' ? 'procuracao' : 'presencial'
+      presFiltrada.tipo === 'procuracao'
+        ? 'procuracao'
+        : presFiltrada.tipo === 'remoto'
+          ? 'remoto'
+          : 'presencial'
     setSessaoIdSessao(sessaoId)
     setUnidadeIdSessao(unidadeId)
     setFormaSessao(formaAtual)

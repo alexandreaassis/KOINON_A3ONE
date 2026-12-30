@@ -88,7 +88,8 @@ routerAdd('POST', '/backend/v1/presencas/corrigir', (e) => {
 
   const body = e.requestInfo().body || {}
   const presencaId = (body.presencaId || '').trim()
-  const forma = (body.forma || '') + '' === 'procuracao' ? 'procuracao' : 'presencial'
+  const formaBruta = (body.forma || '') + ''
+  const forma = formaBruta === 'procuracao' || formaBruta === 'remoto' ? formaBruta : 'presencial'
   const nomeProcurador = ((body.nomeProcurador || '') + '').trim().substring(0, 200)
   const cpfProcurador = ((body.cpfProcurador || '') + '').replace(/\D/g, '').substring(0, 11)
   const justificativa = ((body.justificativa || '') + '').trim().substring(0, 1000)
@@ -150,6 +151,11 @@ routerAdd('POST', '/backend/v1/presencas/corrigir', (e) => {
   let mudouProcurador = false
 
   // ---------- UPDATE in place ----------
+  // v0.0.454: a forma 'remoto' entra como terceira opção — a presença de uma
+  // unidade que participou pelo canal digital (não no plenário) pode ser
+  // corrigida de presencial para remoto (caso: unidade 701, Sessão 1), e
+  // vice-versa. O quadro 2 do boletim de urna (BoletimUrnaDocumento.tsx)
+  // classifica tipo='remoto' como "Remoto Eletrônico".
   if (forma === 'procuracao') {
     if (tipoAnterior !== 'procuracao') mudouForma = true
     if (nomeProcurador !== nomeProcAnterior || cpfProcurador !== cpfProcAnterior)
@@ -165,6 +171,21 @@ routerAdd('POST', '/backend/v1/presencas/corrigir', (e) => {
     presenca.set('tipo', 'procuracao')
     presenca.set('procurador_nome', nomeProcurador)
     presenca.set('procurador_documento', cpfProcurador)
+  } else if (forma === 'remoto') {
+    if (tipoAnterior === 'remoto' && !nomeProcAnterior && !cpfProcAnterior) {
+      return e.json(409, {
+        success: false,
+        message:
+          'A presença desta unidade já está registrada como remota, sem procurador — nada foi alterado.',
+        codigo: 'NADA_A_CORRIGIR',
+      })
+    }
+    mudouForma = tipoAnterior !== 'remoto'
+    mudouProcurador = !!(nomeProcAnterior || cpfProcAnterior)
+    // forma remota: os dados do procurador deixam de valer no registro
+    presenca.set('tipo', 'remoto')
+    presenca.set('procurador_nome', '')
+    presenca.set('procurador_documento', '')
   } else {
     if (tipoAnterior === 'presencial' && !nomeProcAnterior && !cpfProcAnterior) {
       return e.json(409, {
@@ -204,7 +225,7 @@ routerAdd('POST', '/backend/v1/presencas/corrigir', (e) => {
       : ', sem procurador')
   const depoisTxt =
     'DEPOIS: forma=' +
-    (forma === 'procuracao' ? 'procuracao' : 'presencial') +
+    forma + // já normalizada (presencial | remoto | procuracao)
     (forma === 'procuracao'
       ? ', procurador=' + nomeProcurador + ' (CPF ' + cpfProcurador + ')'
       : ', sem procurador')

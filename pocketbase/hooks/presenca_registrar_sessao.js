@@ -98,7 +98,10 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
   const retroativo = !!body.retroativo
   const justificativa = ((body.justificativa || '') + '').trim()
   const dataHoraComparecimento = (body.dataHoraComparecimento || '').trim()
-  const forma = (body.forma || 'presencial') + '' === 'procuracao' ? 'procuracao' : 'presencial'
+  // v0.0.454: forma pode ser presencial | remoto | procuracao (a opção 'remoto'
+  // registra a presença já como participação pelo canal digital).
+  const formaBruta = (body.forma || 'presencial') + ''
+  const forma = formaBruta === 'procuracao' || formaBruta === 'remoto' ? formaBruta : 'presencial'
   const nomeProcurador = ((body.nomeProcurador || '') + '').trim().substring(0, 200)
   const cpfProcurador = ((body.cpfProcurador || '') + '').replace(/\D/g, '').substring(0, 11)
 
@@ -204,7 +207,9 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
   const novo = new Record(presCol)
   novo.set('deliberacao', deliberacaoId)
   novo.set('unidade', unidadeId)
-  novo.set('tipo', forma === 'procuracao' ? 'procuracao' : 'presencial')
+  // v0.0.454: 'remoto' grava tipo='remoto' (presença pelo canal digital —
+  // quadro 2 do boletim classifica como "Remoto Eletrônico").
+  novo.set('tipo', forma)
   novo.set('sessao', sessaoId)
   if (forma === 'procuracao') {
     if (nomeProcurador.length < 3) {
@@ -249,7 +254,9 @@ routerAdd('POST', '/backend/v1/presencas/registrar-sessao', (e) => {
     evento: 'presenca_vinculada_sessao',
     unidade: unidadeId,
     fator:
-      'Presença presencial registrada na sessão ' +
+      'Presença ' +
+      (forma === 'procuracao' ? 'por procuração' : forma) +
+      ' registrada na sessão ' +
       numeroSessao +
       (tituloSessao ? ' — ' + tituloSessao : '') +
       ' (' +
