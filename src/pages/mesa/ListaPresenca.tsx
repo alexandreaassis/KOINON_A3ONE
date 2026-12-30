@@ -1341,7 +1341,8 @@ export const ListaPresencaPage: React.FC = () => {
       </div>
     </div>
     <p style="margin-top:24px;padding-top:10px;border-top:1px solid #D5DCE5;text-align:center;font-size:9px;color:#5C6B7A;">
-      Documento emitido pela Plataforma Virtual Koinon — ${esc(nomeCondominio)} em conformidade com a Lei 10.406/2002 e LGPD (Lei 13.709/2018).
+      Documento emitido pela Plataforma Virtual Koinon<br />
+      ${esc(nomeCondominio)} em conformidade com a Lei 10.406/2002 e LGPD (Lei 13.709/2018).
     </p>
   </footer>
 </body>
@@ -2240,10 +2241,8 @@ export const ListaPresencaPage: React.FC = () => {
           </div>
 
           <div className="mt-6 pt-3 border-t border-slate-200 text-center text-[10px] text-slate-500 space-y-1">
-            <p>
-              Documento emitido pela Plataforma Virtual Koinon — {nomeCondominio} em conformidade
-              com a Lei 10.406/2002 e LGPD (Lei 13.709/2018).
-            </p>
+            <p>Documento emitido pela Plataforma Virtual Koinon</p>
+            <p>{nomeCondominio} em conformidade com a Lei 10.406/2002 e LGPD (Lei 13.709/2018).</p>
             <p className="text-slate-400 text-[9px]">
               Assinaturas eletrônicas com integridade criptográfica SHA-256 vinculadas aos registros
               de auditoria.

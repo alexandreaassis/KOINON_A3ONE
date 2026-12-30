@@ -466,6 +466,21 @@ export const gerarPdfListaPresencaBytes = async (
     y += 30
   }
 
+  // v0.0.459: nota de emissão em DUAS linhas literais (sem travessão) —
+  // mesmo texto do rodapé da tela e da impressão limpa da Lista de Presença.
+  const LINHA_NOTA_1 = 'Documento emitido pela Plataforma Virtual Koinon'
+  const LINHA_NOTA_2 = `${dados.nomeCondominio || 'Condomínio'} em conformidade com a Lei 10.406/2002 e LGPD (Lei 13.709/2018).`
+  if (y > pageH - MARGEM_RODAPE - 14) {
+    doc.addPage()
+    y = MARGEM_TOPO
+  }
+  doc.setFont('helvetica', 'normal')
+  doc.setFontSize(7.5)
+  doc.setTextColor(100, 116, 139)
+  doc.text(LINHA_NOTA_1, MARGEM_LATERAL, y + 6, { maxWidth: LARGURA_UTIL })
+  doc.text(LINHA_NOTA_2, MARGEM_LATERAL, y + 10, { maxWidth: LARGURA_UTIL })
+  y += 14
+
   // Rodapé (nota de emissão)
   const paginas = doc.getNumberOfPages()
   for (let p = 1; p <= paginas; p++) {
