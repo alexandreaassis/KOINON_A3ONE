@@ -1031,6 +1031,10 @@ export const ListaPresencaPage: React.FC = () => {
   const desdobramentoQuorum = partesDesdobramento.length
     ? ` — sendo ${partesDesdobramento.join(', ')}`
     : ''
+  // v0.0.457: linha única do Quórum Presente, compartilhada pelas três saídas
+  // da Lista de Presença (tela, impressão limpa e PDF ZapSign) — texto idêntico,
+  // impresso em linha PRÓPRIA abaixo do título da assembleia (nunca sobreposto).
+  const textoQuorumPresente = `Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)${desdobramentoQuorum}`
 
   // v0.0.386: fluxo oficial — REGISTRAR PRESENÇA EM SESSÃO (inclusive retroativa).
   // Grava via hook oficial (presenca_registrar_sessao.js) com evento de auditoria
@@ -1299,9 +1303,11 @@ export const ListaPresencaPage: React.FC = () => {
       </div>
       <div style="text-align:right;font-size:11px;font-family:monospace;color:#5C6B7A;">Emissão:<br /><strong style="color:#12314F;">${new Date().toLocaleDateString('pt-BR')}</strong></div>
     </div>
-    <div style="background:#F1F4F8;border:1px solid #D5DCE5;padding:8px 10px;border-radius:4px;font-size:12px;font-weight:600;margin-top:8px;display:flex;justify-content:space-between;gap:12px;white-space:nowrap;">
-      <span style="overflow:hidden;text-overflow:ellipsis;min-width:0;">Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
-      <span style="flex-shrink:0;white-space:nowrap;">Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
+    <!-- v0.0.457: título SEM o prefixo "Assembleia:" e quórum em linha PRÓPRIA
+         abaixo — duas linhas empilhadas, nunca sobrepostas (recorte do usuário). -->
+    <div style="background:#F1F4F8;border:1px solid #D5DCE5;padding:8px 10px;border-radius:4px;font-size:12px;font-weight:600;margin-top:8px;">
+      <div style="overflow-wrap:anywhere;line-height:1.4;">${esc(deliberacaoAtiva?.titulo || '—')}</div>
+      <div style="white-space:nowrap;line-height:1.6;">${esc(textoQuorumPresente)}</div>
     </div>
     ${sessaoRotuloImpressao ? `<div style="background:#F1F4F8;border:1px solid #D5DCE5;border-top:none;padding:6px 10px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sessaoRotuloImpressao)}</div>` : ''}
   </header>
@@ -1444,6 +1450,10 @@ export const ListaPresencaPage: React.FC = () => {
         // "Sessão N" do título, que já vem dedupe em rotuloSessaoCabecalho)
         sessaoTitulo: sessaoSelecionada ? rotuloSessaoCabecalho(sessaoSelecionada) : undefined,
         sessaoJanela: undefined,
+        // v0.0.457: linha do Quórum Presente no PDF ZapSign — MESMO texto da tela
+        // e da impressão limpa (textoQuorumPresente), em linha própria abaixo
+        // do título da assembleia.
+        quorumTexto: textoQuorumPresente,
         presidente: assinaturaPresidente
           ? { nome: assinaturaPresidente.assinante_nome, cpf: assinaturaPresidente.assinante_cpf }
           : null,
@@ -1752,17 +1762,13 @@ export const ListaPresencaPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="bg-[#F1F4F8] border border-[#D5DCE5] p-2.5 rounded text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] flex items-center justify-between gap-3 mt-2 font-mono whitespace-nowrap overflow-x-auto">
-            <span className="min-w-0 truncate">Assembleia: {deliberacaoAtiva?.titulo || '—'}</span>
-            <span className="shrink-0 whitespace-nowrap">
-              Quórum Presente: {totalPresentes} de {unidades.length} unidades (
-              {((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)
-              {desdobramentoQuorum && (
-                <span className="font-normal text-[10px] text-[#5C6B7A]">
-                  {desdobramentoQuorum}
-                </span>
-              )}
-            </span>
+          {/* v0.0.457: título SEM o prefixo "Assembleia:" e quórum em linha PRÓPRIA
+              abaixo — duas linhas empilhadas, nunca sobrepostas (recorte do usuário). */}
+          <div className="bg-[#F1F4F8] border border-[#D5DCE5] p-2.5 rounded text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] mt-2 font-mono space-y-1">
+            <div className="min-w-0 break-words leading-snug">
+              {deliberacaoAtiva?.titulo || '—'}
+            </div>
+            <div className="whitespace-nowrap leading-snug">{textoQuorumPresente}</div>
           </div>
           {sessaoRotuloImpressao && (
             <div className="bg-[#F1F4F8] border border-t-0 border-[#D5DCE5] p-2 rounded-b text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] font-mono whitespace-nowrap overflow-x-auto">

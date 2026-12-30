@@ -44,6 +44,10 @@ export interface DadosListaPresencaPdf {
   sessaoTitulo?: string
   /** Janela curta da sessão: "16/10/2026 19:30 – 21:30" */
   sessaoJanela?: string
+  /** v0.0.457: linha do Quórum Presente ("Quórum Presente: 17 de 52 unidades (32.7%) —
+   *  sendo 15 no salão, 2 por procuração") — MESMA linha usada pela tela e pela
+   * impressão limpa; impressa em linha PRÓPRIA, nunca sobreposta ao título. */
+  quorumTexto?: string
   presidente?: SignatarioListaPresenca | null
   secretario?: SignatarioListaPresenca | null
   viaZapsign: true
@@ -128,6 +132,21 @@ export const gerarPdfListaPresencaBytes = async (
     y,
   )
   y += 8
+
+  // v0.0.457: linha do Quórum Presente em linha PRÓPRIA, logo abaixo do título —
+  // o MESMO texto da tela e da impressão limpa (textoQuorumPresente), sem
+  // sobreposição com a linha do título (recorte do usuário).
+  if (dados.quorumTexto) {
+    doc.setFont('helvetica', 'normal')
+    doc.setFontSize(9)
+    doc.setTextColor(100, 116, 139)
+    doc.text(
+      ajustarTextoLinha(doc, dados.quorumTexto, LARGURA_UTIL, 'normal', 9, 7),
+      MARGEM_LATERAL,
+      y,
+    )
+    y += 5
+  }
 
   // Filtro por sessão (art. 1.353 CC): linha "Sessão N — Título — janela" logo
   // abaixo do título; campos ausentes = nada impresso (retrocompatível).
