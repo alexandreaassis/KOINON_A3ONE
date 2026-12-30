@@ -21,7 +21,7 @@ import {
 } from '@/components/ui/select'
 import { AlertTriangle, Loader2 } from 'lucide-react'
 import { formatarUnidadeComBloco } from '@/lib/formatadorUnidade'
-import { janelaSessaoTextoCurto, tituloCurtoSessao } from '@/lib/listaPresencaSessoes'
+import { rotuloSessaoCabecalho } from '@/lib/listaPresencaSessoes'
 import { formatarCpf, limparCpf, validarCpf, MSG_CPF_INVALIDO } from '@/lib/cpf'
 
 export interface SessaoDialogo {
@@ -153,10 +153,7 @@ export const ModalRegistrarPresencaSessao: React.FC<ModalRegistrarPresencaSessao
               <SelectContent>
                 {sessoes.map((s) => (
                   <SelectItem key={s.id} value={s.id}>
-                    {tituloCurtoSessao(s as never)}
-                    {janelaSessaoTextoCurto(s as never)
-                      ? ` — ${janelaSessaoTextoCurto(s as never)}`
-                      : ''}
+                    {rotuloSessaoCabecalho(s as never)}
                     {s.status === 'encerrada' ? ' (encerrada)' : ''}
                   </SelectItem>
                 ))}

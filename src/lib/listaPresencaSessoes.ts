@@ -71,11 +71,36 @@ export function janelaSessaoTextoCurto(s?: SessaoAssembleiaRecord | null): strin
   return `${data} ${ini} – ${fim}`
 }
 
-/** Rótulo curto da sessão para cabeçalho de PDF: "Sessão 2 — Título" */
+/**
+ * Rótulo curto da sessão para cabeçalho de PDF: "Sessão 2 — Título".
+ * v0.0.456: quando o próprio título da sessão JÁ começa com "Sessão N"
+ * (ex.: "Sessão 1 — 16/10/2026 (...)"), o título é usado como está —
+ * sem antepor outro "Sessão N —" (evita "Sessão: Sessão 1 — Sessão 1 — ...").
+ */
 export function tituloCurtoSessao(s?: SessaoAssembleiaRecord | null): string {
   if (!s) return ''
   const titulo = (s.titulo || '').trim()
+  if (/^Sessão\s+\d+/i.test(titulo)) return titulo
   return `Sessão ${s.numero}${titulo ? ` — ${titulo}` : ''}`
+}
+
+/**
+ * Cabeçalho da Lista de Presença por sessão (v0.0.456):
+ * "Sessão 1 - 16/10/2026 - 19:30 - 21:30" — nome (sem duplicar o prefixo,
+ * ver tituloCurtoSessao), hífen, data e horário de início/encerramento.
+ * Campos ausentes saem da linha (retrocompatível).
+ */
+export function rotuloSessaoCabecalho(s?: SessaoAssembleiaRecord | null): string {
+  if (!s) return ''
+  const { abertura, encerramento } = janelaDaSessao(s)
+  const data = abertura ? abertura.toLocaleDateString('pt-BR') : ''
+  const ini = abertura
+    ? abertura.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    : ''
+  const fim = encerramento
+    ? encerramento.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+    : ''
+  return [tituloCurtoSessao(s), data, ini, fim].filter(Boolean).join(' - ')
 }
 
 const momentoPresenca = (p: PresencaQualquer): string =>

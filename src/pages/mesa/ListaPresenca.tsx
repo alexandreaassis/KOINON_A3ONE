@@ -88,6 +88,7 @@ import {
   SESSAO_FILTRO_TODAS,
   janelaSessaoTextoCurto,
   presencaNaSessao,
+  rotuloSessaoCabecalho,
   tituloCurtoSessao,
   type PresencaQualquer,
 } from '@/lib/listaPresencaSessoes'
@@ -801,12 +802,10 @@ export const ListaPresencaPage: React.FC = () => {
       }
     })
   }
-  // Rótulo da sessão para o quadro "Assembleia:" da impressão limpa / tela
-  const sessaoRotuloImpressao = sessaoSelecionada
-    ? [tituloCurtoSessao(sessaoSelecionada), janelaSessaoTextoCurto(sessaoSelecionada)]
-        .filter(Boolean)
-        .join(' — ')
-    : ''
+  // Rótulo da sessão para o quadro "Sessão:" da impressão limpa / tela
+  // (v0.0.456): "Sessão 1 - 16/10/2026 - 19:30 - 21:30" — UMA ocorrência do
+  // nome da sessão, sem duplicar o prefixo do título nem o "Sessão: " da linha.
+  const sessaoRotuloImpressao = rotuloSessaoCabecalho(sessaoSelecionada)
 
   // Calibração por MEDIDA DE TEXTO real (canvas) — v0.0.193:
   //   Nome          = maior nome de TITULAR em UMA linha, sem folga excessiva;
@@ -1304,7 +1303,7 @@ export const ListaPresencaPage: React.FC = () => {
       <span style="overflow:hidden;text-overflow:ellipsis;min-width:0;">Assembleia: ${esc(deliberacaoAtiva?.titulo || '—')}</span>
       <span style="flex-shrink:0;white-space:nowrap;">Quórum Presente: ${totalPresentes} de ${unidades.length} unidades (${((totalPresentes / (unidades.length || 1)) * 100).toFixed(1)}%)<span style="font-weight:normal;font-size:10px;color:#5C6B7A;">${esc(desdobramentoQuorum)}</span></span>
     </div>
-    ${sessaoRotuloImpressao ? `<div style="background:#F1F4F8;border:1px solid #D5DCE5;border-top:none;padding:6px 10px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Sessão: ${esc(sessaoRotuloImpressao)}</div>` : ''}
+    ${sessaoRotuloImpressao ? `<div style="background:#F1F4F8;border:1px solid #D5DCE5;border-top:none;padding:6px 10px;font-size:11px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(sessaoRotuloImpressao)}</div>` : ''}
   </header>
 
   <table>
@@ -1440,9 +1439,11 @@ export const ListaPresencaPage: React.FC = () => {
           : null,
         localAssembleia: deliberacaoAtiva.local_assembleia || null,
         linhas,
-        // v0.0.385: cabeçalho ZapSign com título/janela da sessão selecionada
-        sessaoTitulo: sessaoSelecionada ? tituloCurtoSessao(sessaoSelecionada) : undefined,
-        sessaoJanela: sessaoSelecionada ? janelaSessaoTextoCurto(sessaoSelecionada) : undefined,
+        // v0.0.456: cabeçalho ZapSign com o rótulo ÚNICO da sessão no formato
+        // "Sessão 1 - 16/10/2026 - 19:30 - 21:30" (sem duplicar o prefixo
+        // "Sessão N" do título, que já vem dedupe em rotuloSessaoCabecalho)
+        sessaoTitulo: sessaoSelecionada ? rotuloSessaoCabecalho(sessaoSelecionada) : undefined,
+        sessaoJanela: undefined,
         presidente: assinaturaPresidente
           ? { nome: assinaturaPresidente.assinante_nome, cpf: assinaturaPresidente.assinante_cpf }
           : null,
@@ -1765,7 +1766,7 @@ export const ListaPresencaPage: React.FC = () => {
           </div>
           {sessaoRotuloImpressao && (
             <div className="bg-[#F1F4F8] border border-t-0 border-[#D5DCE5] p-2 rounded-b text-[clamp(9px,1.5vw,12px)] font-semibold text-[#12314F] font-mono whitespace-nowrap overflow-x-auto">
-              Sessão: {sessaoRotuloImpressao}
+              {sessaoRotuloImpressao}
             </div>
           )}
         </header>
